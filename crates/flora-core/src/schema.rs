@@ -115,9 +115,10 @@ pub trait Module: Default {
     fn fields() -> &'static [Field];
     /// The value of `field`, or `None` if there is no such field.
     fn get(&self, field: &str) -> Option<Value>;
-    /// Sets `field` to `v`. Returns `false`, changing nothing, for an unknown field or a value that doesn't
-    /// fit the field's Rust type (`Int(300)` into a `u8`, an unknown name). Hard ranges are not checked here.
-    fn set(&mut self, field: &str, v: Value) -> bool;
+    /// A copy of `self` with `field` set to `v`; `self` is unchanged. Returns `None` for an unknown field or a
+    /// value that doesn't fit the field's Rust type (`Int(300)` into a `u8`, an unknown name). Hard ranges are
+    /// not checked here.
+    fn with(&self, field: &str, v: Value) -> Option<Self>;
 }
 
 /// A Rust type that a field can have, and its conversion to and from `Value`.
@@ -208,13 +209,11 @@ macro_rules! schema {
                     _ => None,
                 }
             }
-            fn set(&mut self, field: &str, v: $crate::schema::Value) -> bool {
+            #[allow(clippy::needless_update)] // a one-field module has nothing left to copy
+            fn with(&self, field: &str, v: $crate::schema::Value) -> ::core::option::Option<Self> {
                 match field {
-                    $($json => match $crate::schema::FieldValue::from_value(v) {
-                        Some(x) => { self.$field = x; true }
-                        None => false,
-                    },)+
-                    _ => false,
+                    $($json => $crate::schema::FieldValue::from_value(v).map(|x| Self { $field: x, ..self.clone() }),)+
+                    _ => None,
                 }
             }
         }
@@ -302,20 +301,29 @@ mod tests {
     }
 
     #[test]
-    fn set_checks_the_type_and_name() {
-        let mut f = Form::default();
-        assert!(f.set("depth", Value::Int(5)) && f.depth == 5);
-        assert!(!f.set("depth", Value::Bool(true)) && f.depth == 5);
-        assert!(!f.set("dept", Value::Int(5)) && f.get("dept").is_none());
+    fn with_returns_a_new_value_and_leaves_the_old_one() {
+        let f = Form::default();
+        let g = f.with("depth", Value::Int(5)).unwrap();
+        assert_eq!((g.depth, f.depth), (5, 8));
     }
 
     #[test]
-    fn set_parses_names_and_refuses_what_does_not_fit() {
-        let mut f = Form::default();
-        assert!(f.set("phyllo", Value::Name("planar")) && f.phyllo == Phyllo::Planar);
-        assert!(!f.set("phyllo", Value::Name("spiral")) && f.phyllo == Phyllo::Planar);
+    fn with_refuses_a_wrong_type_or_name() {
+        let f = Form::default();
+        assert!(f.with("depth", Value::Bool(true)).is_none());
+        assert!(f.with("dept", Value::Int(5)).is_none());
+    }
+
+    #[test]
+    fn with_parses_names_and_refuses_what_does_not_fit() {
+        let f = Form::default();
+        assert_eq!(
+            f.with("phyllo", Value::Name("planar")).map(|g| g.phyllo),
+            Some(Phyllo::Planar)
+        );
+        assert!(f.with("phyllo", Value::Name("spiral")).is_none());
         assert!(
-            !f.set("depth", Value::Int(256)) && !f.set("depth", Value::Int(-1)) && f.depth == 8
+            f.with("depth", Value::Int(256)).is_none() && f.with("depth", Value::Int(-1)).is_none()
         );
     }
 
