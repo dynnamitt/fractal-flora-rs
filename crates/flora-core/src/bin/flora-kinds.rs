@@ -10,7 +10,7 @@ fn run(args: &[String]) -> Result<String, (u8, String)> {
     match args {
         [] => Ok(KINDS
             .iter()
-            .map(|k| format!("{}: {}\n", k.what, k.names.join(" ")))
+            .map(|k| format!("{}: {}\n", k.arg(), k.names.join(" ")))
             .collect()),
         [what, name] => {
             let k = KINDS.iter().find(|k| k.arg() == *what).ok_or_else(|| {

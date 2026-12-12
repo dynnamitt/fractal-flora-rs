@@ -74,7 +74,7 @@ macro_rules! kebab_enum {
 
         impl ::std::str::FromStr for $name {
             type Err = $crate::kinds::UnknownName;
-            fn from_str(s: &str) -> Result<Self, Self::Err> { $crate::kinds::parse(s) }
+            fn from_str(s: &str) -> ::core::result::Result<Self, Self::Err> { $crate::kinds::parse(s) }
         }
 
         impl ::std::fmt::Display for $name {
@@ -155,6 +155,24 @@ mod tests {
         assert_eq!(
             parse::<Phyllo>("spiral").unwrap_err().to_string(),
             r#"phyllo "spiral" is not one of planar, golden, decussate, random."#
+        );
+    }
+
+    /// A caller with its own `Result` alias in scope can still use the macro.
+    #[allow(dead_code)]
+    mod shadowed_result {
+        type Result<T> = std::result::Result<T, ()>;
+        crate::kebab_enum! {
+            /// Test-only.
+            pub enum Probe: "probe" { One => "one" }
+        }
+    }
+
+    #[test]
+    fn empty_name_gets_the_usual_message() {
+        assert_eq!(
+            parse::<Phyllo>("").unwrap_err().to_string(),
+            r#"phyllo "" is not one of planar, golden, decussate, random."#
         );
     }
 

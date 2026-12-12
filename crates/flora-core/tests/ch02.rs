@@ -8,6 +8,7 @@ fn lists_every_kind() {
     let r = run(KINDS, &[]);
     assert_eq!(r.code, 0);
     assert!(r.out.contains("phyllo: planar golden decussate random"));
+    assert!(r.out.contains("foliage-kind: needles leaves none"));
 }
 
 #[test]
