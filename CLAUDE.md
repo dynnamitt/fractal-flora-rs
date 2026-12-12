@@ -19,6 +19,12 @@ crate and build to wasm. Hosted at `github.com/dynnamitt/fractal-flora-rs`; `mai
 - Low-poly contract for meshes: tubes always have 6 rings around. Needles are kept. A hexa/low-poly leaf exists only here, not in the JS.
 - The book never frames itself as a port. Checks against the JS reference are repo-only tests, not book material.
 
+## Style
+
+- Functional and immutable by default: iterator pipelines, `match` and `?` as expressions, `fold`/`try_fold` over a mutable accumulator, const tables over branching code.
+- APIs return new values instead of mutating: `fn with(&self, field: &str, v: Value) -> Option<Self>` over `fn set(&mut self, …) -> bool`. `Module::set` (ch03) becomes `with` in ch04, so ch07's resolve is a real `try_fold`.
+- `/simplify` and the final review check this style and name every imperative spot (loop, `let mut`, `&mut self` API) with its pipeline form.
+
 ## Workflow per chapter
 
 1. Read the chapter's entry in `book/TOC.md`.
