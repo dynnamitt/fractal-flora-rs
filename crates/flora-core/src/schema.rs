@@ -115,7 +115,8 @@ pub trait Module: Default {
     fn fields() -> &'static [Field];
     /// The value of `field`, or `None` if there is no such field.
     fn get(&self, field: &str) -> Option<Value>;
-    /// Sets `field` to `v`. Returns `false`, changing nothing, for an unknown field or a value of the wrong type.
+    /// Sets `field` to `v`. Returns `false`, changing nothing, for an unknown field or a value that doesn't
+    /// fit the field's Rust type (`Int(300)` into a `u8`, an unknown name). Hard ranges are not checked here.
     fn set(&mut self, field: &str, v: Value) -> bool;
 }
 
@@ -306,6 +307,16 @@ mod tests {
         assert!(f.set("depth", Value::Int(5)) && f.depth == 5);
         assert!(!f.set("depth", Value::Bool(true)) && f.depth == 5);
         assert!(!f.set("dept", Value::Int(5)) && f.get("dept").is_none());
+    }
+
+    #[test]
+    fn set_parses_names_and_refuses_what_does_not_fit() {
+        let mut f = Form::default();
+        assert!(f.set("phyllo", Value::Name("planar")) && f.phyllo == Phyllo::Planar);
+        assert!(!f.set("phyllo", Value::Name("spiral")) && f.phyllo == Phyllo::Planar);
+        assert!(
+            !f.set("depth", Value::Int(256)) && !f.set("depth", Value::Int(-1)) && f.depth == 8
+        );
     }
 
     #[test]
