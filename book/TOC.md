@@ -37,7 +37,7 @@ Every chapter ends with one small binary that works, and starts with a failing t
 Classes: conifer, broadleaf (natural), experimental. Species: pine, maple, seeker (alien).
 
 1. **A workspace for a tree.** *Goal:* a workspace, an allowed-crates list (serde, serde_json, insta), a named-const block, and a way to test binaries.
-   Bin `flora --version` / `--help` lists the tools built so far. *First test:* `--help` names `flora-kinds`.
+   Bin `flora --version` / `--help` lists the tools built so far. *First test:* `--version` prints `flora 0.1.0`; `--help` lists every tool.
    [RPL 7.2](https://doc.rust-lang.org/book/ch07-02-defining-modules-to-control-scope-and-privacy.html), [RPL 11.3](https://doc.rust-lang.org/book/ch11-03-test-organization.html), [RPL 14.3](https://doc.rust-lang.org/book/ch14-03-cargo-workspaces.html)
 2. **Field kinds as types.** *Goal:* every named choice is an enum whose names parse and print the same way.
    Bin `flora-kinds phyllo spiral` → error listing the allowed names. *First test:* every value in `ALL` round-trips; `spiral` is refused.
