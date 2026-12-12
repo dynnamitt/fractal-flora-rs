@@ -100,6 +100,35 @@ kebab_enum! {
     pub enum Tier: "tier" { Primary => "primary", Detail => "detail" }
 }
 
+/// One named choice, with its type erased: what it's called, its names, and a check for one name.
+pub struct Kind {
+    /// `Named::WHAT` of the enum.
+    pub what: &'static str,
+    /// `Named::NAMES` of the enum.
+    pub names: &'static [&'static str],
+    /// Parses one name, keeping only whether it was accepted.
+    pub check: fn(&str) -> Result<(), UnknownName>,
+}
+
+impl Kind {
+    /// The command-line spelling of this kind: spaces become dashes (`foliage-kind`).
+    pub fn arg(&self) -> String {
+        self.what.replace(' ', "-")
+    }
+}
+
+/// The `Kind` entry for the enum `T`.
+pub const fn kind<T: Named>() -> Kind {
+    Kind {
+        what: T::WHAT,
+        names: T::NAMES,
+        check: |s| parse::<T>(s).map(drop),
+    }
+}
+
+/// Every named choice in the schema. A new `kebab_enum!` that users pick from belongs here.
+pub const KINDS: &[Kind] = &[kind::<Phyllo>(), kind::<FoliageKind>(), kind::<Tier>()];
+
 #[cfg(test)]
 mod tests {
     use super::*;

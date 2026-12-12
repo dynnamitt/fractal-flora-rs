@@ -1,5 +1,7 @@
 //! Shared pieces of the command-line tools.
 
+use std::process::ExitCode;
+
 /// Success.
 pub const EXIT_OK: u8 = 0;
 /// Bad input; the messages go to stderr.
@@ -12,3 +14,20 @@ pub const TOOLS: &[(&str, &str)] = &[
     ("flora", "lists the tools"),
     ("flora-kinds", "lists every named choice, or checks one"),
 ];
+
+/// Ends a tool's run: prints the output, or the message on stderr, and returns the exit code.
+///
+/// `result`: the text for stdout, or an exit code with the message for stderr.
+/// Returns `EXIT_OK` for output, otherwise the given code.
+pub fn finish(result: Result<String, (u8, String)>) -> ExitCode {
+    match result {
+        Ok(out) => {
+            print!("{out}");
+            ExitCode::from(EXIT_OK)
+        }
+        Err((code, msg)) => {
+            eprintln!("{msg}");
+            ExitCode::from(code)
+        }
+    }
+}
