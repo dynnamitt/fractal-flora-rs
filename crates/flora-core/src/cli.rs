@@ -14,6 +14,7 @@ pub const TOOLS: &[(&str, &str)] = &[
     ("flora", "lists the tools"),
     ("flora-kinds", "lists every named choice, or checks one"),
     ("flora-fields", "prints a module's fields"),
+    ("flora-variant", "prints a variant kind's fields"),
 ];
 
 /// Ends a tool's run: prints the output, or the message on stderr, and returns the exit code.
