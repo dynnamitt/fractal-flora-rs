@@ -41,7 +41,7 @@ Classes: conifer, broadleaf (natural), experimental. Species: pine, maple, seeke
    [RPL 7.2](https://doc.rust-lang.org/book/ch07-02-defining-modules-to-control-scope-and-privacy.html), [RPL 11.3](https://doc.rust-lang.org/book/ch11-03-test-organization.html), [RPL 14.3](https://doc.rust-lang.org/book/ch14-03-cargo-workspaces.html)
 2. **Field kinds as types.** *Goal:* every named choice is an enum whose names parse and print the same way.
    Bin `flora-kinds phyllo spiral` → error listing the allowed names. *First test:* every value in `ALL` round-trips; `spiral` is refused.
-   *Shows:* `trait Named: Copy + FromStr { const ALL: &'static [Self]; fn as_str(self) -> &'static str; }`, `kebab_enum!` [P1].
+   *Shows:* `trait Named: Copy + Eq + Debug { const WHAT; const ALL: &'static [Self]; const NAMES; fn as_str(self) -> &'static str; }`, `kebab_enum!` [P1] (which also writes `FromStr` and `Display`).
    [RPL 6.1](https://doc.rust-lang.org/book/ch06-01-defining-an-enum.html), [RPL 3.2](https://doc.rust-lang.org/book/ch03-02-data-types.html)
 3. **One field list.** *Goal:* each field is declared once, with its hard range, default, tier, label and unit.
    Bin `flora-fields form` prints the rows a panel would show. *First test:* `depth` reads `int 1–12 def 8`.
