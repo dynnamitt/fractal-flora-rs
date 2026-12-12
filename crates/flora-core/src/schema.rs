@@ -79,6 +79,17 @@ impl Ty {
         }
     }
 
+    /// Whether `v` has this type and lies within its hard range (or among its names).
+    pub fn admits(&self, v: &Value) -> bool {
+        match (self, v) {
+            (Ty::Int { min, max }, Value::Int(i)) => (min..=max).contains(&i),
+            (Ty::Num { min, max }, Value::Num(x)) => (min..=max).contains(&x),
+            (Ty::Bool, Value::Bool(_)) => true,
+            (Ty::Name(names), Value::Name(n)) => names.contains(n),
+            _ => false,
+        }
+    }
+
     /// The allowed values as text: `1–12`, `planar/golden/…`, or `—` for a bool.
     pub fn range_text(&self) -> String {
         match self {
@@ -189,7 +200,7 @@ macro_rules! schema {
         #[derive(Clone, Debug, PartialEq)]
         pub struct $module { $(#[doc = $label] pub $field: $rty),+ }
 
-        impl Default for $module {
+        impl ::core::default::Default for $module {
             fn default() -> Self {
                 Self { $($field: $crate::schema::FieldValue::from_value($def).expect("default fits its field")),+ }
             }
@@ -205,15 +216,15 @@ macro_rules! schema {
             }
             fn get(&self, field: &str) -> ::core::option::Option<$crate::schema::Value> {
                 match field {
-                    $($json => Some($crate::schema::FieldValue::to_value(self.$field)),)+
-                    _ => None,
+                    $($json => ::core::option::Option::Some($crate::schema::FieldValue::to_value(self.$field)),)+
+                    _ => ::core::option::Option::None,
                 }
             }
             #[allow(clippy::needless_update)] // a one-field module has nothing left to copy
             fn with(&self, field: &str, v: $crate::schema::Value) -> ::core::option::Option<Self> {
                 match field {
                     $($json => $crate::schema::FieldValue::from_value(v).map(|x| Self { $field: x, ..self.clone() }),)+
-                    _ => None,
+                    _ => ::core::option::Option::None,
                 }
             }
         }
@@ -333,6 +344,50 @@ mod tests {
         assert!(
             f.with("depth", Value::Int(256)).is_none() && f.with("depth", Value::Int(-1)).is_none()
         );
+    }
+
+    /// A caller whose glob import shadows `None` (as `FoliageKind::*` does) can still use the macro.
+    #[allow(dead_code)]
+    mod shadowed_none {
+        #[allow(unused_imports)] // only there to shadow the prelude's `None`
+        use crate::kinds::FoliageKind::*;
+        use crate::schema::{Ty, Value};
+        crate::schema! {
+            /// Test-only.
+            pub struct Probe: "probe" {
+                on "on": bool = Value::Bool(false), Ty::Bool, Primary, "On", ::core::option::Option::None;
+            }
+        }
+    }
+
+    #[test]
+    fn admits_checks_type_and_range() {
+        let depth = Ty::Int { min: 1, max: 12 };
+        assert!(
+            depth.admits(&Value::Int(12))
+                && !depth.admits(&Value::Int(13))
+                && !depth.admits(&Value::Num(8.0))
+        );
+        assert!(
+            Ty::Name(Phyllo::NAMES).admits(&Value::Name("golden"))
+                && !Ty::Name(Phyllo::NAMES).admits(&Value::Name("x"))
+        );
+        assert!(
+            Ty::Num {
+                min: -0.5,
+                max: 1.5
+            }
+            .admits(&Value::Num(-0.5))
+                && Ty::Bool.admits(&Value::Bool(true))
+        );
+    }
+
+    #[test]
+    fn every_default_fits_its_type() {
+        FIXED
+            .iter()
+            .flat_map(|(_, fields)| fields().iter())
+            .for_each(|f| assert!(f.ty.admits(&f.def), "{}", f.name));
     }
 
     #[test]

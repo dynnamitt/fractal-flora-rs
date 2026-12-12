@@ -4,6 +4,9 @@ use crate::kinds::{FoliageKind, Named};
 use crate::schema::{Field, Module, Ty, Value};
 use std::fmt;
 
+/// The selector key in every variant module.
+pub const SELECTOR: &str = "kind";
+
 crate::schema! {
     /// Needles, on the youngest shoots.
     pub struct Needle: "needles" {
@@ -106,9 +109,6 @@ pub fn homes<V: Variant>(field: &str) -> Vec<V::Kind> {
         .filter(|&k| V::fields_of(k).iter().any(|f| f.name == field))
         .collect()
 }
-
-/// The selector key in every variant module.
-pub const SELECTOR: &str = "kind";
 
 /// Why a name isn't a field of the current kind.
 #[derive(Clone, Debug, PartialEq)]
@@ -259,6 +259,14 @@ mod tests {
             field_in::<Foliage>(FoliageKind::Leaves, "years"),
             Err(FieldMiss::WrongKind(_))
         ));
+    }
+
+    #[test]
+    fn every_kind_default_fits_its_type() {
+        FoliageKind::ALL
+            .iter()
+            .flat_map(|&k| Foliage::fields_of(k).iter())
+            .for_each(|f| assert!(f.ty.admits(&f.def), "{}", f.name));
     }
 
     #[test]
