@@ -163,7 +163,7 @@ impl FieldValue for bool {
     }
 }
 
-impl FieldValue for Phyllo {
+impl<T: Named> FieldValue for T {
     fn to_value(self) -> Value {
         Value::Name(self.as_str())
     }
@@ -245,20 +245,25 @@ schema! {
     }
 }
 
-/// The modules whose fields don't depend on a kind.
-pub const FIXED: [&str; 3] = [Form::NAME, World::NAME, Wood::NAME];
+/// A module's field table, as a function so it can sit in a const list.
+pub type FieldTable = fn() -> &'static [Field];
+
+/// The modules whose fields don't depend on a kind, as (name, field table), in species-file order.
+pub const FIXED: [(&str, FieldTable); 3] = [
+    (Form::NAME, Form::fields),
+    (World::NAME, World::fields),
+    (Wood::NAME, Wood::fields),
+];
 
 /// The field table of a fixed module.
 ///
-/// `module`: a name from `FIXED`.
-/// Returns its fields, or `None` for any other name.
+/// `module`: a module name.
+/// Returns its fields, or `None` if it isn't a fixed module.
 pub fn fixed_fields(module: &str) -> Option<&'static [Field]> {
-    match module {
-        Form::NAME => Some(Form::fields()),
-        World::NAME => Some(World::fields()),
-        Wood::NAME => Some(Wood::fields()),
-        _ => None,
-    }
+    FIXED
+        .iter()
+        .find(|(name, _)| *name == module)
+        .map(|(_, fields)| fields())
 }
 
 /// One field as a table row: name, type, range, default, tier, label and unit.
@@ -318,10 +323,25 @@ mod tests {
         assert_eq!(Value::Num(-0.5).to_string(), "-0.5");
     }
 
+    fn defaults_match<M: Module>() {
+        let m = M::default();
+        M::fields()
+            .iter()
+            .for_each(|fd| assert_eq!(m.get(fd.name), Some(fd.def), "{}.{}", M::NAME, fd.name));
+    }
+
+    #[test]
+    fn every_module_default_matches_its_table() {
+        defaults_match::<Form>();
+        defaults_match::<World>();
+        defaults_match::<Wood>();
+    }
+
     #[test]
     fn every_fixed_module_has_a_table() {
         FIXED
             .iter()
-            .for_each(|m| assert!(fixed_fields(m).is_some_and(|f| !f.is_empty()), "{m}"));
+            .for_each(|(m, _)| assert!(fixed_fields(m).is_some_and(|f| !f.is_empty()), "{m}"));
+        assert!(fixed_fields("forms").is_none());
     }
 }

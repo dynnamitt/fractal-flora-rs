@@ -15,7 +15,7 @@ fn run(args: &[String]) -> Result<String, (u8, String)> {
             EXIT_INVALID,
             format!(
                 "\"{module}\" is not a module. Modules are {}.",
-                FIXED.join(", ")
+                FIXED.map(|(name, _)| name).join(", ")
             ),
         )
     })?;

@@ -126,7 +126,7 @@ pub const fn kind<T: Named>() -> Kind {
     }
 }
 
-/// Every named choice in the schema. A new `kebab_enum!` that users pick from belongs here.
+/// Every named choice in the schema, as `flora-kinds` lists them. A new `kebab_enum!` used by a field belongs here.
 pub const KINDS: &[Kind] = &[kind::<Phyllo>(), kind::<FoliageKind>(), kind::<Tier>()];
 
 #[cfg(test)]
