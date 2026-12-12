@@ -13,16 +13,20 @@ fn version_names_the_crate() {
 fn help_lists_every_tool() {
     let r = run(FLORA, &["--help"]);
     assert_eq!(r.code, 0);
-    flora_core::cli::TOOLS
-        .iter()
-        .for_each(|(name, _)| {
-            assert!(r.out.lines().any(|l| l.split_whitespace().next() == Some(name)), "{name}")
-        });
+    flora_core::cli::TOOLS.iter().for_each(|(name, _)| {
+        assert!(
+            r.out
+                .lines()
+                .any(|l| l.split_whitespace().next() == Some(name)),
+            "{name}"
+        )
+    });
 }
 
 #[test]
 fn no_arguments_prints_help() {
-    assert_eq!(run(FLORA, &[]).out, run(FLORA, &["--help"]).out);
+    let bare = run(FLORA, &[]);
+    assert_eq!((bare.code, bare.out), (0, run(FLORA, &["--help"]).out));
 }
 
 #[test]

@@ -9,11 +9,13 @@ pub struct Ran {
 
 /// Runs `exe` with `args` and captures its exit code, stdout and stderr.
 pub fn run(exe: &str, args: &[&str]) -> Ran {
-    let o = Command::new(exe).args(args).output().expect("binary starts");
+    let o = Command::new(exe)
+        .args(args)
+        .output()
+        .expect("binary starts");
     Ran {
         code: o.status.code().expect("exited normally"),
         out: String::from_utf8(o.stdout).expect("utf-8 stdout"),
         err: String::from_utf8(o.stderr).expect("utf-8 stderr"),
     }
 }
-
