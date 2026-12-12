@@ -266,6 +266,14 @@ pub fn fixed_fields(module: &str) -> Option<&'static [Field]> {
         .map(|(_, fields)| fields())
 }
 
+/// Every field as a table row, one per line.
+///
+/// `fields`: the fields to describe.
+/// Returns the rows, each ending in a newline.
+pub fn rows(fields: &[Field]) -> String {
+    fields.iter().map(|f| row(f) + "\n").collect()
+}
+
 /// One field as a table row: name, type, range, default, tier, label and unit.
 ///
 /// `f`: the field to describe.

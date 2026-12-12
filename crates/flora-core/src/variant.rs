@@ -107,6 +107,58 @@ pub fn homes<V: Variant>(field: &str) -> Vec<V::Kind> {
         .collect()
 }
 
+/// The selector key in every variant module.
+pub const SELECTOR: &str = "kind";
+
+/// Why a name isn't a field of the current kind.
+#[derive(Clone, Debug, PartialEq)]
+pub enum FieldMiss {
+    /// `kind` picks the kind; it isn't a field.
+    Selector {
+        /// `module.kind`.
+        path: String,
+    },
+    /// No kind has a field with this name.
+    NotAField {
+        /// `module.field`.
+        path: String,
+    },
+    /// Other kinds have it, this one doesn't.
+    WrongKind(WrongKind),
+}
+
+impl fmt::Display for FieldMiss {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            FieldMiss::Selector { path } => write!(f, "{path} is the selector, not a field."),
+            FieldMiss::NotAField { path } => write!(f, "{path} is not a field."),
+            FieldMiss::WrongKind(w) => w.fmt(f),
+        }
+    }
+}
+
+/// Looks `name` up among the fields of `kind`, and says why when it isn't there.
+///
+/// `kind`: the kind in use; `name`: the key as written in a species file.
+/// Returns the field, or the reason it doesn't fit: the selector, no such field, or another kind's field.
+pub fn field_in<V: Variant>(kind: V::Kind, name: &str) -> Result<&'static Field, FieldMiss> {
+    let path = format!("{}.{name}", V::NAME);
+    match (
+        name,
+        V::fields_of(kind).iter().find(|f| f.name == name),
+        homes::<V>(name),
+    ) {
+        (SELECTOR, _, _) => Err(FieldMiss::Selector { path }),
+        (_, Some(f), _) => Ok(f),
+        (_, None, h) if h.is_empty() => Err(FieldMiss::NotAField { path }),
+        (_, None, h) => Err(FieldMiss::WrongKind(WrongKind {
+            path,
+            homes: h.into_iter().map(Named::as_str).collect(),
+            kind: kind.as_str(),
+        })),
+    }
+}
+
 /// A field used with a kind that doesn't have it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WrongKind {
@@ -134,8 +186,6 @@ impl fmt::Display for WrongKind {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kinds::{FoliageKind, Named};
-    use crate::schema::Value;
 
     #[test]
     fn years_lives_in_needles() {
@@ -185,6 +235,30 @@ mod tests {
                 .iter()
                 .for_each(|fd| assert_eq!(f.get(fd.name), Some(fd.def), "{k}.{}", fd.name));
         });
+    }
+
+    #[test]
+    fn field_in_sorts_every_miss() {
+        assert_eq!(
+            field_in::<Foliage>(FoliageKind::Leaves, "size").map(|f| f.name),
+            Ok("size")
+        );
+        assert_eq!(
+            field_in::<Foliage>(FoliageKind::Leaves, "kind")
+                .unwrap_err()
+                .to_string(),
+            "foliage.kind is the selector, not a field."
+        );
+        assert_eq!(
+            field_in::<Foliage>(FoliageKind::Leaves, "xyz")
+                .unwrap_err()
+                .to_string(),
+            "foliage.xyz is not a field."
+        );
+        assert!(matches!(
+            field_in::<Foliage>(FoliageKind::Leaves, "years"),
+            Err(FieldMiss::WrongKind(_))
+        ));
     }
 
     #[test]

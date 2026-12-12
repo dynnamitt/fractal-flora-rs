@@ -1,7 +1,7 @@
 //! `flora-fields`: prints a module's fields as a table.
 
 use flora_core::cli::{EXIT_INVALID, EXIT_USAGE, finish};
-use flora_core::schema::{FIXED, fixed_fields, row};
+use flora_core::schema::{FIXED, fixed_fields, rows};
 use std::process::ExitCode;
 
 const USAGE: &str = "usage: flora-fields <module>";
@@ -19,7 +19,7 @@ fn run(args: &[String]) -> Result<String, (u8, String)> {
             ),
         )
     })?;
-    Ok(fields.iter().map(|f| row(f) + "\n").collect())
+    Ok(rows(fields))
 }
 
 fn main() -> ExitCode {
