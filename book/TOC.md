@@ -1,4 +1,4 @@
-# Growing Trees in Rust: porting Fractal Growth Lab
+# Growing Trees in Rust
 
 *A course for readers who have finished [The Rust Programming Language](https://doc.rust-lang.org/book/) (RPL).*
 
