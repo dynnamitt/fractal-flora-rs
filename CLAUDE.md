@@ -1,0 +1,37 @@
+# CLAUDE.md
+
+Guidance for Claude Code in this repository.
+
+## What this is
+
+A Rust tree generator (one recursive branch rule + world-space gravity/light + seeded noise), built
+chapter by chapter alongside a tutorial book. It will link into `../zig-fatmile` through a C ABI
+crate and build to wasm. Hosted at `github.com/dynnamitt/fractal-flora-rs`; `main` is the default branch.
+
+- `../fract-tree-gen` (JS, `github.com/dynnamitt/fractal_flora-js`) is the **reference only**: read it, never edit it from here. Its design log `start-fractal-growth-lab.md` holds decisions that carry over.
+- `book/TOC.md` is the plan: every chapter has a goal, one binary and a first test. Part I is fixed; Parts II–VII get adapted once Part I is written.
+- Patterns: bonsai-gen-rs's [rust-patterns.md](https://github.com/Webstep/bonsai-gen-rs/blob/main/docs/rust-patterns.md), cited as `[P5]` etc.
+
+## Decided
+
+- Input is JSON through serde + serde_json. Allowed crates so far: serde, serde_json, insta (libm comes in Part II). Ask before adding one.
+- Chapters 1–11 use the **seedling schema** (table in `book/TOC.md`); chapter 12 adds the full schema.
+- Low-poly contract for meshes: tubes always have 6 rings around. Needles are kept. A hexa/low-poly leaf exists only here, not in the JS.
+- The book never frames itself as a port. Checks against the JS reference are repo-only tests, not book material.
+
+## Workflow per chapter
+
+1. Read the chapter's entry in `book/TOC.md`.
+2. Write its first test, red: `crates/flora-core/tests/chNN.rs` runs the chapter's binary through `env!("CARGO_BIN_EXE_<bin>")`.
+3. Implement until green; the binary lives in `crates/flora-core/src/bin/<bin>.rs`.
+4. Run `/simplify` on the chapter's code, then commit as `simplify(chNN): <what changed>`. Commit it even if nothing changed, with `--allow-empty`, so the gate below sees it.
+5. Run `/book-writer NN`. It refuses a chapter that has no `simplify(chNN)` commit.
+
+## Commands
+
+```sh
+cargo test                          # everything
+cargo test -p flora-core --test ch05  # one chapter's tests
+```
+
+(Planned layout: no crates exist yet. Chapter 1 creates the workspace.)
