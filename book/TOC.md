@@ -30,7 +30,7 @@ and does not replace it.
    [RPL 20.5](https://doc.rust-lang.org/book/ch20-05-macros.html)
 5. **Variants: bark and foliage.** `Foliage::Needles(NeedleF)`, `Mixed(NeedleF, LeafF)`: once resolved, a field of the wrong kind can't be represented.
    [RPL 6.2](https://doc.rust-lang.org/book/ch06-02-match.html), [RPL 19](https://doc.rust-lang.org/book/ch19-00-patterns.html)
-6. **Sparse specs.** `Option` on every field; the JSON boundary; unknown keys rejected with the JS messages ("only exists for foliage kind needles"). *Open: hand-written parser or serde + `deny_unknown_fields`.*
+6. **Sparse specs.** `Option` on every field; the JSON boundary with serde + serde_json (decided 2026-12-12); `deny_unknown_fields`, then the JS messages ("only exists for foliage kind needles") on top.
    [RPL 5.1](https://doc.rust-lang.org/book/ch05-01-defining-structs.html)
 7. **Parse, don't validate.** Hard ranges checked once, at the boundary [P5].
    [RPL 9.2](https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html), [RPL 9.3](https://doc.rust-lang.org/book/ch09-03-to-panic-or-not-to-panic.html) (the `Guess` type)
