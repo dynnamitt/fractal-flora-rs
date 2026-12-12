@@ -1,5 +1,3 @@
-#![allow(dead_code)] // not every test file uses every helper
-
 use std::process::Command;
 
 /// What a finished binary run left behind.
@@ -19,7 +17,3 @@ pub fn run(exe: &str, args: &[&str]) -> Ran {
     }
 }
 
-/// Absolute path of the fixture `tests/specs/<name>.json`.
-pub fn spec(name: &str) -> String {
-    format!("{}/tests/specs/{name}.json", env!("CARGO_MANIFEST_DIR"))
-}

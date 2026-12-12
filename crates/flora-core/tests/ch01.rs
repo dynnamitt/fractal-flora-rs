@@ -15,7 +15,9 @@ fn help_lists_every_tool() {
     assert_eq!(r.code, 0);
     flora_core::cli::TOOLS
         .iter()
-        .for_each(|(name, _)| assert!(r.out.contains(name), "{name}"));
+        .for_each(|(name, _)| {
+            assert!(r.out.lines().any(|l| l.split_whitespace().next() == Some(name)), "{name}")
+        });
 }
 
 #[test]

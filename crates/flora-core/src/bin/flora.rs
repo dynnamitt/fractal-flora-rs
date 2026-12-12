@@ -6,13 +6,13 @@ use std::process::ExitCode;
 const USAGE: &str = "usage: flora [--help | --version]";
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        [] | ["-h" | "--help"] => {
+    let mut args = std::env::args().skip(1);
+    match (args.next().as_deref(), args.next()) {
+        (None | Some("-h" | "--help"), None) => {
             TOOLS.iter().for_each(|(name, purpose)| println!("{name:<14}{purpose}"));
             ExitCode::from(EXIT_OK)
         }
-        ["-V" | "--version"] => {
+        (Some("-V" | "--version"), None) => {
             println!("flora {}", env!("CARGO_PKG_VERSION"));
             ExitCode::from(EXIT_OK)
         }
