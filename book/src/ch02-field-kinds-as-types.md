@@ -1,6 +1,6 @@
 # 2. Field kinds as types
 
-*Code at [`c293dce`](https://github.com/dynnamitt/fractal-flora-rs/tree/c293dce).*
+*Code at [`ch02`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch02).*
 
 A species makes a few choices by name. How are its branches arranged around the stem: `planar`,
 `golden`, `decussate` or `random`? Does it carry `needles`, `leaves` or `none`? In a species file
@@ -20,7 +20,7 @@ arguments it lists every choice and its names. Given a choice and a name, it che
 Start with what all these enums have in common. Each has a fixed set of values, each value has one
 external name, and the set as a whole has a name to use in messages.
 
-**`crates/flora-core/src/kinds.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/c293dce/crates/flora-core/src/kinds.rs))
+**`crates/flora-core/src/kinds.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02/crates/flora-core/src/kinds.rs))
 
 ```rust
 /// An enum with a fixed external name for each value.
@@ -56,7 +56,7 @@ pass. `Eq` and `Debug` are there for the tests and for `find`, which compares va
 
 There is one function that turns a name into a value, for every `Named` type:
 
-**`crates/flora-core/src/kinds.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/c293dce/crates/flora-core/src/kinds.rs))
+**`crates/flora-core/src/kinds.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02/crates/flora-core/src/kinds.rs))
 
 ```rust
 /// Finds the value of `T` whose external name is exactly `s`.
@@ -86,7 +86,7 @@ person, but it is also read back by tools, and a name with one spelling is easie
 
 The error is a value with fields, not a string:
 
-**`crates/flora-core/src/kinds.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/c293dce/crates/flora-core/src/kinds.rs))
+**`crates/flora-core/src/kinds.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02/crates/flora-core/src/kinds.rs))
 
 ```rust
 /// A name that isn't one of an enum's values.
@@ -131,7 +131,7 @@ The fix is to write the list once and let a macro
 [P1](https://github.com/Webstep/bonsai-gen-rs/blob/main/docs/rust-patterns.md): a declarative macro
 that keeps parallel lists in step.
 
-**`crates/flora-core/src/kinds.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/c293dce/crates/flora-core/src/kinds.rs))
+**`crates/flora-core/src/kinds.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02/crates/flora-core/src/kinds.rs))
 
 ```rust
 /// Declares a fieldless enum from one `Variant => "name"` list, and implements `Named`,
@@ -187,13 +187,13 @@ That full path is not just tidiness. The first version of the macro missed it in
 
 > **Review lesson: a macro names everything by its full path**
 >
-> **Before:** **`crates/flora-core/src/kinds.rs`** at `0de2058` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/0de2058/crates/flora-core/src/kinds.rs))
+> **Before:** **`crates/flora-core/src/kinds.rs`** at `ch02-simplify` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02-simplify/crates/flora-core/src/kinds.rs))
 >
 > ```rust
 > fn from_str(s: &str) -> Result<Self, Self::Err> { $crate::kinds::parse(s) }
 > ```
 >
-> **After:** **`crates/flora-core/src/kinds.rs`** at `7db95e6` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/7db95e6/crates/flora-core/src/kinds.rs))
+> **After:** **`crates/flora-core/src/kinds.rs`** at `ch02-review` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02-review/crates/flora-core/src/kinds.rs))
 >
 > ```rust
 > fn from_str(s: &str) -> ::core::result::Result<Self, Self::Err> { $crate::kinds::parse(s) }
@@ -215,7 +215,7 @@ That full path is not just tidiness. The first version of the macro missed it in
 
 Here are the three enums the seedling schema needs so far:
 
-**`crates/flora-core/src/kinds.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/c293dce/crates/flora-core/src/kinds.rs))
+**`crates/flora-core/src/kinds.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02/crates/flora-core/src/kinds.rs))
 
 ```rust
 kebab_enum! {
@@ -249,7 +249,7 @@ now it is only the name of the kind.
 The tool doesn't need the values, though. It needs each kind's name, its list of names, and a way
 to ask "is this name valid?". All three can be written without mentioning `T`:
 
-**`crates/flora-core/src/kinds.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/c293dce/crates/flora-core/src/kinds.rs))
+**`crates/flora-core/src/kinds.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02/crates/flora-core/src/kinds.rs))
 
 ```rust
 /// One named choice, with its type erased: what it's called, its names, and a check for one name.
@@ -302,7 +302,7 @@ word. More on that in a moment.
 > In the first working version, `Kind`, `kind` and `KINDS` were all private to the binary, with the
 > dash rule as a free function:
 >
-> **Before:** **`crates/flora-core/src/bin/flora-kinds.rs`** at `0f17b16` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/0f17b16/crates/flora-core/src/bin/flora-kinds.rs))
+> **Before:** **`crates/flora-core/src/bin/flora-kinds.rs`** at `ch02-impl` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02-impl/crates/flora-core/src/bin/flora-kinds.rs))
 >
 > ```rust
 > /// One named choice: what it's called, its names, and a check for one name.
@@ -320,8 +320,8 @@ word. More on that in a moment.
 > }
 > ```
 >
-> **After:** the public items shown above, in **`crates/flora-core/src/kinds.rs`** at `0de2058`
-> (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/0de2058/crates/flora-core/src/kinds.rs)).
+> **After:** the public items shown above, in **`crates/flora-core/src/kinds.rs`** at `ch02-simplify`
+> (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02-simplify/crates/flora-core/src/kinds.rs)).
 >
 > The list of every named choice in the schema is a fact about the schema, not about one tool. A
 > binary is a separate crate, and nothing can import from it, so the next tool that needed the list
@@ -392,7 +392,7 @@ Every step is an expression:
 `main` is one line. It hands the arguments to `run` and the result to `cli::finish`, which is new in
 the library this chapter:
 
-**`crates/flora-core/src/cli.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/c293dce/crates/flora-core/src/cli.rs))
+**`crates/flora-core/src/cli.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02/crates/flora-core/src/cli.rs))
 
 ```rust
 /// Ends a tool's run: prints the output, or the message on stderr, and returns the exit code.
@@ -422,7 +422,7 @@ at first.
 > `println!` or `eprintln!` and its own `ExitCode`, and the lookup and the check were two nested
 > `match`es:
 >
-> **Before:** **`crates/flora-core/src/bin/flora-kinds.rs`** at `0f17b16` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/0f17b16/crates/flora-core/src/bin/flora-kinds.rs))
+> **Before:** **`crates/flora-core/src/bin/flora-kinds.rs`** at `ch02-impl` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02-impl/crates/flora-core/src/bin/flora-kinds.rs))
 >
 > ```rust
 > [what, name] => match KINDS.iter().find(|k| arg_name(k.what) == *what) {
@@ -444,7 +444,7 @@ at first.
 > },
 > ```
 >
-> **After:** **`crates/flora-core/src/bin/flora-kinds.rs`** at `0de2058` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/0de2058/crates/flora-core/src/bin/flora-kinds.rs))
+> **After:** **`crates/flora-core/src/bin/flora-kinds.rs`** at `ch02-simplify` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02-simplify/crates/flora-core/src/bin/flora-kinds.rs))
 >
 > ```rust
 > [what, name] => {
@@ -504,13 +504,13 @@ One last fix came from reading the tool's output as a user would.
 
 > **Review lesson: output you can paste back as input**
 >
-> **Before:** **`crates/flora-core/src/bin/flora-kinds.rs`** at `0de2058` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/0de2058/crates/flora-core/src/bin/flora-kinds.rs))
+> **Before:** **`crates/flora-core/src/bin/flora-kinds.rs`** at `ch02-simplify` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02-simplify/crates/flora-core/src/bin/flora-kinds.rs))
 >
 > ```rust
 > .map(|k| format!("{}: {}\n", k.what, k.names.join(" ")))
 > ```
 >
-> **After:** **`crates/flora-core/src/bin/flora-kinds.rs`** at `7db95e6` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/7db95e6/crates/flora-core/src/bin/flora-kinds.rs))
+> **After:** **`crates/flora-core/src/bin/flora-kinds.rs`** at `ch02-review` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02-review/crates/flora-core/src/bin/flora-kinds.rs))
 >
 > ```rust
 > .map(|k| format!("{}: {}\n", k.arg(), k.names.join(" ")))
@@ -530,7 +530,7 @@ One last fix came from reading the tool's output as a user would.
 The chapter's first test asks for one thing above all: a name that isn't a choice is refused, and
 the refusal lists the names that are.
 
-**`crates/flora-core/tests/ch02.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/c293dce/crates/flora-core/tests/ch02.rs))
+**`crates/flora-core/tests/ch02.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02/crates/flora-core/tests/ch02.rs))
 
 ```rust
 r.err.contains(r#"phyllo "spiral" is not one of planar, golden, decussate, random."#)

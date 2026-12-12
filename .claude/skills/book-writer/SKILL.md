@@ -18,12 +18,13 @@ Chapter: **$ARGUMENTS** (call it NN, two digits, e.g. 05).
 1. `git log --oneline -E --grep='^simplify\(chNN\)'` must show a commit. If it doesn't, stop and report
    "Chapter NN has no simplify commit yet", and write nothing.
 2. `cargo test -p flora-core --test chNN` must pass. If it fails, stop and report the failure, and write nothing.
+3. `git rev-parse --verify chNN` must find the tag. If it doesn't, stop and report "Chapter NN isn't tagged yet", and write nothing.
 
 ## Sources
 
 - The chapter's entry in `book/TOC.md`: its goal, binary, first test, the RPL links and the `[P#]` patterns.
 - The code: the chapter's binary in `crates/flora-core/src/bin/`, the library code it calls, and `crates/flora-core/tests/chNN.rs`.
-- `git show` of the simplify commit, and of any review-fix commit after it: their before/after is the chapter's best material.
+- `git show chNN-simplify` and `git show chNN-review` (when that tag exists): their before/after is the chapter's best material. `chNN-impl` is the code before simplify.
 - Earlier chapters in `book/src/`, for continuity and so you don't explain something twice.
 
 ## The reader
@@ -35,8 +36,8 @@ Is a coder who enjoys reading: give them the problem first, then the shape of th
 
 - **Design over implementation.** Lead with types, traits, signatures and one call that uses them. Show a body when it carries the point.
 - **Real code, named.** Every sample is copied from the repo; never invent an API. Put its path in bold on its own line just above the fence: **`crates/flora-core/src/cli.rs`**. Console output needs no label.
-- **Whole code by default.** Show the whole file, or the whole item when the file is long. Hiding code is the exception: a block that trims (`// …`) or quotes a few lines labels itself `(excerpt, [full file](<permalink>))`, a GitHub permalink at the chapter's commit: `https://github.com/dynnamitt/fractal-flora-rs/blob/<sha>/<path>`. Only if a permalink is impossible, use a footnote to a closing "Full code" section. Don't explain why a block is shown in full.
-- **Pin the commit.** Under the chapter title, one line: `*Code at [`<sha>`](https://github.com/dynnamitt/fractal-flora-rs/tree/<sha>).*`, using the `main` commit you read the code from (`git rev-parse --short HEAD`). Code from an older commit (a "before" from the simplify commit) names that commit in its label.
+- **Whole code by default.** Show the whole file, or the whole item when the file is long. Hiding code is the exception: a block that trims (`// …`) or quotes a few lines labels itself `(excerpt, [full file](<permalink>))`, a GitHub permalink at the chapter's tag: `https://github.com/dynnamitt/fractal-flora-rs/blob/chNN/<path>`. Only if a permalink is impossible, use a footnote to a closing "Full code" section. Don't explain why a block is shown in full.
+- **Pin the tag.** Under the chapter title, one line: `*Code at [`chNN`](https://github.com/dynnamitt/fractal-flora-rs/tree/chNN).*`. Before/after code names its tag in the label (`at `chNN-impl``, `chNN-simplify`, `chNN-review`) and links `blob/<tag>/<path>`. Never use a bare SHA.
 - **Review lessons stand out.** Each before/after from a simplify or review commit is a set-apart lesson: a blockquote that opens with `> **Review lesson: <what it teaches>**`, then a **Before:** and an **After:** block (each labelled with its file and commit, as excerpt links), then why the change is better. One idea per lesson. A chapter with a simplify commit has at least one.
 - **Point out the functional choices.** The code is functional by default (see `CLAUDE.md` § Style). When a sample uses a pipeline, a fold, or returns a new value instead of mutating, say so in a sentence and why it helps. A change that turned a loop or a mutation into one of those makes a good review lesson.
 - **Barely any test code.** At most one line of the first test, to show what "done" meant.

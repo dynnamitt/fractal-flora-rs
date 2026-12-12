@@ -1,6 +1,6 @@
 # 1. A workspace for a tree
 
-*Code at [`e325f4f`](https://github.com/dynnamitt/fractal-flora-rs/tree/e325f4f).*
+*Code at [`ch01`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch01).*
 
 This book grows a tree generator one small piece at a time. In each chapter we add one idea to the
 library and one command-line tool that uses it. The tool is how we know the chapter is finished: it
@@ -215,7 +215,7 @@ the first is an error, whatever it says.
 >
 > The first working version said this with a slice pattern:
 >
-> **Before:** **`crates/flora-core/src/bin/flora.rs`** at `721b3d1` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/721b3d1/crates/flora-core/src/bin/flora.rs))
+> **Before:** **`crates/flora-core/src/bin/flora.rs`** at `ch01-impl` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch01-impl/crates/flora-core/src/bin/flora.rs))
 >
 > ```rust
 > let args: Vec<String> = std::env::args().skip(1).collect();
@@ -230,7 +230,7 @@ the first is an error, whatever it says.
 > simplify pass for this chapter replaced it with the version above, which pulls exactly two items
 > from the iterator and matches a tuple.
 >
-> **After:** **`crates/flora-core/src/bin/flora.rs`** at `1ba50e0` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/1ba50e0/crates/flora-core/src/bin/flora.rs))
+> **After:** **`crates/flora-core/src/bin/flora.rs`** at `ch01-simplify` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch01-simplify/crates/flora-core/src/bin/flora.rs))
 >
 > ```rust
 > let mut args = std::env::args().skip(1);
@@ -269,7 +269,7 @@ Each file there is its own crate, and Cargo builds the package's binaries before
 also tells the test where each binary ended up, through an environment variable read at compile
 time:
 
-**`crates/flora-core/tests/ch01.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/e325f4f/crates/flora-core/tests/ch01.rs))
+**`crates/flora-core/tests/ch01.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch01/crates/flora-core/tests/ch01.rs))
 
 ```rust
 const FLORA: &str = env!("CARGO_BIN_EXE_flora");
@@ -315,7 +315,7 @@ pub fn run(exe: &str, args: &[&str]) -> Ran {
 into `String`s. Most assertions compare a tuple of these, so one line checks both the code and the
 text. Here is the line that defines "done" for `--version`:
 
-**`crates/flora-core/tests/ch01.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/e325f4f/crates/flora-core/tests/ch01.rs))
+**`crates/flora-core/tests/ch01.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch01/crates/flora-core/tests/ch01.rs))
 
 ```rust
 assert_eq!((r.code, r.out.trim()), (0, "flora 0.1.0"));
@@ -333,13 +333,13 @@ usage line. They are in `tests/ch01.rs`.
 > with `flora`, so that check would soon prove nothing. The simplify pass tightened it to compare
 > the first word of each line.
 >
-> **Before:** **`crates/flora-core/tests/ch01.rs`** at `721b3d1` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/721b3d1/crates/flora-core/tests/ch01.rs))
+> **Before:** **`crates/flora-core/tests/ch01.rs`** at `ch01-impl` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch01-impl/crates/flora-core/tests/ch01.rs))
 >
 > ```rust
 > .for_each(|(name, _)| assert!(r.out.contains(name), "{name}"));
 > ```
 >
-> **After:** **`crates/flora-core/tests/ch01.rs`** at `1ba50e0` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/1ba50e0/crates/flora-core/tests/ch01.rs))
+> **After:** **`crates/flora-core/tests/ch01.rs`** at `ch01-simplify` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch01-simplify/crates/flora-core/tests/ch01.rs))
 >
 > ```rust
 > .for_each(|(name, _)| {
