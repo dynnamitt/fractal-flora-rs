@@ -1,0 +1,5 @@
+[package]
+name = "flora-core"
+version.workspace = true
+edition.workspace = true
+publish = false
