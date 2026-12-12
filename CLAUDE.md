@@ -34,4 +34,4 @@ cargo test                          # everything
 cargo test -p flora-core --test ch05  # one chapter's tests
 ```
 
-(Planned layout: no crates exist yet. Chapter 1 creates the workspace.)
+Binaries are `fn run(args) -> Result<String, (u8, String)>` ending in `cli::finish`; every chapter adds its binary to `cli::TOOLS`.
