@@ -1,0 +1,8 @@
+---
+source: crates/flora-core/tests/ch03.rs
+expression: r.out
+---
+depth    int   1–12                             def 8      primary  Generations (max)
+kids     int   2–8                              def 2      primary  Children per fork
+phyllo   enum  planar/golden/decussate/random   def golden primary  Azimuth from fork to fork
+angle    num   0–120                            def 55     primary  Fork angle θ (°)
