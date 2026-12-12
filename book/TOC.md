@@ -19,29 +19,65 @@ and does not replace it.
 - How each chapter works: JS reference → Rust → test → the RPL chapter to reread
 - Phrasebook, JS → Rust: `Math.imul` → `wrapping_mul`, `>>>0` → `u32`, `Object.assign` → struct update, labelled blocks, closures that hold state → `Iterator`
 
-## Part I: The input (the species spec, parsed)
+## Part I: The input (a species, described and checked)
 
-1. **The reference and the promise.** Reading `schema.js` and the golden signatures. *JS:* `src/core/schema.js`
-2. **A workspace for a tree.** `flora-core`, `flora-ffi`, later `flora-wasm`; the named-const block; which crates are allowed.
-   [RPL 7.2](https://doc.rust-lang.org/book/ch07-02-defining-modules-to-control-scope-and-privacy.html), [RPL 14.3](https://doc.rust-lang.org/book/ch14-03-cargo-workspaces.html)
-3. **Field kinds as types.** int / num / enum / bool; `Phyllo`, `Taper` and the bark kinds through `kebab_enum!` [P1].
+**Part goal:** a species written by hand as JSON goes in; checked, layered engine parameters come out.
+Every chapter ends with one small binary that works, and starts with a failing test that runs it
+(`env!("CARGO_BIN_EXE_…")`). Book samples show types, traits and one call; the implementation stays in `src/`.
+
+**The seedling schema.** Chapters 1–11 use a small schema that still has every shape the full one has:
+
+| module | fields |
+|---|---|
+| form | `depth` int 1–12 (8) · `kids` int 2–8 (2) · `phyllo` enum planar/golden/decussate/random (golden) · `angle` num 0–120° (55) |
+| world | `gravity` num −0.5–1.5 (0.9) · `light` num −1–1.5 (0.7) |
+| wood | `domes` bool (false) |
+| foliage (variant) | `needles`: `years` int 1–5 (3), `len` num 0.5–8 cm (3.2) · `leaves`: `perTip` int 0–16 (7), `size` num 0.3–5 cm (2.2) · `none` |
+
+Classes: conifer, broadleaf (natural), experimental. Species: pine, maple, seeker (alien).
+
+1. **A workspace for a tree.** *Goal:* a workspace, an allowed-crates list (serde, serde_json, insta), a named-const block, and a way to test binaries.
+   Bin `flora --version` / `--help` lists the tools built so far. *First test:* `--help` names `flora-kinds`.
+   [RPL 7.2](https://doc.rust-lang.org/book/ch07-02-defining-modules-to-control-scope-and-privacy.html), [RPL 11.3](https://doc.rust-lang.org/book/ch11-03-test-organization.html), [RPL 14.3](https://doc.rust-lang.org/book/ch14-03-cargo-workspaces.html)
+2. **Field kinds as types.** *Goal:* every named choice is an enum whose names parse and print the same way.
+   Bin `flora-kinds phyllo spiral` → error listing the allowed names. *First test:* every value in `ALL` round-trips; `spiral` is refused.
+   *Shows:* `trait Named: Copy + FromStr { const ALL: &'static [Self]; fn as_str(self) -> &'static str; }`, `kebab_enum!` [P1].
    [RPL 6.1](https://doc.rust-lang.org/book/ch06-01-defining-an-enum.html), [RPL 3.2](https://doc.rust-lang.org/book/ch03-02-data-types.html)
-4. **One field list.** A `schema!` macro gives each field its hard range, default, tier and label, written once [P15]. *JS:* `F(type,hard,def,tier,label)`.
+3. **One field list.** *Goal:* each field is declared once, with its hard range, default, tier, label and unit.
+   Bin `flora-fields form` prints the rows a panel would show. *First test:* `depth` reads `int 1–12 def 8`.
+   *Shows:* `struct Field`, `trait Module { const NAME: &str; fn fields() -> &'static [Field]; }`, the `schema!` macro [P15].
    [RPL 20.5](https://doc.rust-lang.org/book/ch20-05-macros.html)
-5. **Variants: bark and foliage.** `Foliage::Needles(NeedleF)`, `Mixed(NeedleF, LeafF)`: once resolved, a field of the wrong kind can't be represented.
+4. **Variants.** *Goal:* foliage carries only the fields of its kind; a resolved value can't hold the wrong ones.
+   Bin `flora-variant foliage leaves --field years` → "only exists for foliage kind needles". *First test:* that message.
+   *Shows:* `enum Foliage { Needles(Needle), Leaves(Leaf), None }`, `trait Variant { type Kind: Named; fn kind(&self) -> Self::Kind; }`.
    [RPL 6.2](https://doc.rust-lang.org/book/ch06-02-match.html), [RPL 19](https://doc.rust-lang.org/book/ch19-00-patterns.html)
-6. **Sparse specs.** `Option` on every field; the JSON boundary with serde + serde_json (decided 2026-12-12); `deny_unknown_fields`, then the JS messages ("only exists for foliage kind needles") on top.
+5. **Sparse specs.** *Goal:* read JSON that names only what differs; unknown keys are refused with a useful message.
+   Bin `flora-parse spec.json` echoes normalized JSON or the errors. *First test:* `{"form":{"dept":3}}` → `form.dept is not a field.`
+   *Shows:* why the sparse shape is a flat bag of `Option`s (`kind` may come from below), `#[serde(deny_unknown_fields)]`.
    [RPL 5.1](https://doc.rust-lang.org/book/ch05-01-defining-structs.html)
-7. **Parse, don't validate.** Hard ranges checked once, at the boundary [P5].
-   [RPL 9.2](https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html), [RPL 9.3](https://doc.rust-lang.org/book/ch09-03-to-panic-or-not-to-panic.html) (the `Guess` type)
-8. **Layers and provenance.** core → class → species → you as a fold; a `Layer` enum records who set each value; switching kind halfway.
+6. **Parse, don't validate.** *Goal:* type and hard-range checks happen once and report every error, not just the first.
+   Bin `flora-check spec.json` exits 0, or prints the errors and exits 1. *First test:* two bad fields give two errors.
+   *Shows:* `fn check(SparseSpec) -> Result<Checked, Vec<SpecError>>`; collecting all errors vs stopping at the first [P5].
+   [RPL 9.2](https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html), [RPL 9.3](https://doc.rust-lang.org/book/ch09-03-to-panic-or-not-to-panic.html)
+7. **Layers and provenance.** *Goal:* core → class → species → you, each value remembering who set it.
+   Bin `flora-resolve spec.json --user edits.json` prints `form.depth = 8 (core)`. *First test:* a user edit wins and says `(you)`.
+   *Shows:* `enum Layer`, resolving as a fold over `[(Layer, &SparseSpec)]`.
    [RPL 13.2](https://doc.rust-lang.org/book/ch13-02-iterators.html)
-9. **Classes and advice.** Natural ranges, warnings and alien traits as tables of `fn` pointers [P16]; `CLASSES` as const presets [P2]
-10. **The species library.** `const` species with `..BASE` [P2]; `SpeciesId` as a newtype, because ids are persistent [P4]
-11. **`toEngine`, the only adapter.** `impl From<&Resolved> for Engine`.
+8. **Classes and advice.** *Goal:* classes add defaults and natural ranges; leaving them is advice, never an error.
+   Bin `flora-advise spec.json` prints warnings and alien traits, always exits 0. *First test:* seeker is alien on `light`.
+   *Shows:* `type Rule = fn(&Resolved, &Class) -> Vec<Advice>`, `const RULES: &[Rule]` [P16], const classes [P2].
+9. **The species library.** *Goal:* named presets as const data, with ids that never change.
+   Bin `flora-species` lists them; `show pine` prints its JSON. *First test:* `show pine` parses back to the same spec.
+   *Shows:* `..SparseSpec::EMPTY` [P2], `SpeciesId` newtype [P4].
+10. **The engine adapter.** *Goal:* one place turns a resolved species into flat engine parameters.
+    Bin `flora-engine pine --seed 7` prints them: the exact input of Part III. *First test:* `domes` and the foliage kind arrive flat.
+    *Shows:* `Engine::new(&Resolved, Seed)` vs `impl From`, and why there is only one adapter.
     [RPL 10.2](https://doc.rust-lang.org/book/ch10-02-traits.html)
-12. **Back to sparse.** `sparse(resolve(s)) == s` checked over every species and many seeds [P8].
-    [RPL 11.3](https://doc.rust-lang.org/book/ch11-03-test-organization.html)
+11. **Back to sparse.** *Goal:* store only what differs, and offer `prepare(spec, seed) -> Result<Engine, Errors>` as the part's API.
+    Bin `flora-sparse spec.json` strips values equal to the defaults. *First test:* the round trip holds with every field at its min, max and default [P8].
+12. **The full schema** *(placeholder, written last).* The verbose part: all modules and fields (noise, bark with 7 kinds, taper, the rest of form),
+    a `mixed` foliage kind whose fields are a union, every class and species, a rule across two fields (`radSide` vs `kids`),
+    and the info message when a layer switches kind. The payoff: most of it is new declarations, not new code.
 
 - *Learn more (placeholder):* serde internals and zero-copy parsing · declarative vs procedural macros · typestate builders
 
