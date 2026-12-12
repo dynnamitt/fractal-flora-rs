@@ -33,8 +33,10 @@ Is a coder who enjoys reading: give them the problem first, then the shape of th
 
 ## How to write
 
-- **Design over implementation.** Show types, traits, signatures and one call that uses them. Leave function bodies in `src/` and say where: "the body is in `src/schema.rs`".
-- **Real code only.** Every sample is copied from the repo, trimmed with `// …`. Never invent an API.
+- **Design over implementation.** Lead with types, traits, signatures and one call that uses them. Show a body when it carries the point.
+- **Real code, named.** Every sample is copied from the repo; never invent an API. Put its path in bold on its own line just above the fence: **`crates/flora-core/src/cli.rs`**. Console output needs no label.
+- **Whole code by default.** Show the whole file, or the whole item when the file is long. Hiding code is the exception: a block that trims (`// …`) or quotes a few lines labels itself `(excerpt, [full file](<permalink>))`, a GitHub permalink at the chapter's commit: `https://github.com/dynnamitt/fractal-flora-rs/blob/<sha>/<path>`. Only if a permalink is impossible, use a footnote to a closing "Full code" section. Don't explain why a block is shown in full.
+- **Pin the commit.** Under the chapter title, one line: `*Code at [`<sha>`](https://github.com/dynnamitt/fractal-flora-rs/tree/<sha>).*`, using the `main` commit you read the code from (`git rev-parse --short HEAD`). Code from an older commit (a "before" from the simplify commit) names that commit in its label.
 - **Barely any test code.** At most one line of the first test, to show what "done" meant.
 - **End with the binary running:** the command and its real output (run it with `cargo run --bin <bin>` only if the chapter's tests passed).
 - Link the RPL chapters and patterns from the TOC entry where they help, not as a list.

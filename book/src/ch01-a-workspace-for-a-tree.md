@@ -1,5 +1,7 @@
 # 1. A workspace for a tree
 
+*Code at [`e325f4f`](https://github.com/dynnamitt/fractal-flora-rs/tree/e325f4f).*
+
 This book grows a tree generator one small piece at a time. In each chapter we add one idea to the
 library and one command-line tool that uses it. The tool is how we know the chapter is finished: it
 runs, it prints something real, and a test runs it the same way you would.
@@ -16,6 +18,8 @@ list grows without anyone forgetting to update it.
 ## A workspace with one member
 
 The repository root holds a manifest with no package in it:
+
+**`Cargo.toml`**
 
 ```toml
 [workspace]
@@ -37,6 +41,8 @@ move when they arrive.
 from. The `[workspace.package]` table holds the values every member should agree on. The member
 inherits them instead of repeating them:
 
+**`crates/flora-core/Cargo.toml`**
+
 ```toml
 [package]
 name = "flora-core"
@@ -57,6 +63,8 @@ design rather than on someone else's API.
 ## One library, many binaries
 
 Inside `crates/flora-core` the layout is the one Cargo gives you for free:
+
+**`crates/flora-core/`**
 
 ```
 crates/flora-core/
@@ -85,6 +93,8 @@ enough.
 
 The library root is three lines:
 
+**`crates/flora-core/src/lib.rs`**
+
 ```rust
 //! The flora core: species in, engine parameters out.
 #![deny(missing_docs)]
@@ -104,6 +114,8 @@ each still opens with a `//!` line that says what it does.
 ## The first module: things every tool shares
 
 `src/cli.rs` holds the few facts that all the command-line tools must agree on:
+
+**`crates/flora-core/src/cli.rs`**
 
 ```rust
 //! Shared pieces of the command-line tools.
@@ -148,7 +160,9 @@ after the imports, where a reader finds them first.
 
 ## The binary
 
-Here is `flora` in full. It is short enough that trimming it would hide the point.
+Here is `flora` in full.
+
+**`crates/flora-core/src/bin/flora.rs`**
 
 ```rust
 //! `flora`: the version, and the list of tools built so far.
@@ -199,6 +213,8 @@ the first is an error, whatever it says.
 
 The first working version said this with a slice pattern:
 
+**`crates/flora-core/src/bin/flora.rs`** at `721b3d1` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/721b3d1/crates/flora-core/src/bin/flora.rs))
+
 ```rust
 let args: Vec<String> = std::env::args().skip(1).collect();
 match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
@@ -242,6 +258,8 @@ Each file there is its own crate, and Cargo builds the package's binaries before
 also tells the test where each binary ended up, through an environment variable read at compile
 time:
 
+**`crates/flora-core/tests/ch01.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/e325f4f/crates/flora-core/tests/ch01.rs))
+
 ```rust
 const FLORA: &str = env!("CARGO_BIN_EXE_flora");
 ```
@@ -256,7 +274,11 @@ crate. Each test file pulls them in with `mod common;`.
 
 The helper has one struct and one function:
 
+**`crates/flora-core/tests/common/mod.rs`**
+
 ```rust
+use std::process::Command;
+
 /// What a finished binary run left behind.
 pub struct Ran {
     pub code: i32,
@@ -266,13 +288,23 @@ pub struct Ran {
 
 /// Runs `exe` with `args` and captures its exit code, stdout and stderr.
 pub fn run(exe: &str, args: &[&str]) -> Ran {
-    // …
+    let o = Command::new(exe)
+        .args(args)
+        .output()
+        .expect("binary starts");
+    Ran {
+        code: o.status.code().expect("exited normally"),
+        out: String::from_utf8(o.stdout).expect("utf-8 stdout"),
+        err: String::from_utf8(o.stderr).expect("utf-8 stderr"),
+    }
 }
 ```
 
 `Ran` holds exactly what a test looks at: the exit code and the two output streams, already turned
 into `String`s. Most assertions compare a tuple of these, so one line checks both the code and the
 text. Here is the line that defines "done" for `--version`:
+
+**`crates/flora-core/tests/ch01.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/e325f4f/crates/flora-core/tests/ch01.rs))
 
 ```rust
 assert_eq!((r.code, r.out.trim()), (0, "flora 0.1.0"));
