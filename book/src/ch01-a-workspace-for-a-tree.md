@@ -160,8 +160,6 @@ after the imports, where a reader finds them first.
 
 ## The binary
 
-Here is `flora` in full.
-
 **`crates/flora-core/src/bin/flora.rs`**
 
 ```rust
@@ -207,13 +205,25 @@ named constant (`{name:<NAME_WIDTH$}`), so the number 14 lives in the const bloc
 
 ### Matching on two arguments
 
-The interesting line is the `match`. Look at what the tool needs to know about its arguments: what
-the first one is, and whether there is a second. It accepts at most one argument, so anything past
-the first is an error, whatever it says.
+The interesting line is the `match`. The tool needs to know two things about its arguments: what
+the first one is, and whether there is a second. It accepts at most one, so anything past the first
+is an error, whatever it says.
 
-> **Review lesson: two vectors for a two-part question**
+- `args.next()` gives `Option<String>`. String literal patterns can't match a `String`, so
+  `as_deref()` turns it into `Option<&str>`.
+- The second element only needs to be `None` or not. It stays an `Option<String>`, and no arm ever
+  looks inside it.
+- Tuple elements are evaluated left to right, so the first `next()` really is the first argument.
+- Or-patterns nest. `None | Some("-h" | "--help")` says "no argument, or a help flag" in one arm.
+
+The `_` arm catches everything else: an unknown flag, or a valid flag followed by anything. It
+prints the usage line to stderr and returns `EXIT_USAGE`. No arguments at all shows the help and
+exits 0: asking a tool with nothing to do for help is normal, not a mistake.
+
+> **Review lesson: match the shape of the data to the question**
 >
-> The first working version said this with a slice pattern:
+> The first version collected the arguments twice, into a `Vec<String>` and then a `Vec<&str>`,
+> just so a slice pattern had something to match. Two allocations to answer two small questions.
 >
 > **Before:** **`crates/flora-core/src/bin/flora.rs`** at `ch01-impl` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch01-impl/crates/flora-core/src/bin/flora.rs))
 >
@@ -225,11 +235,6 @@ the first is an error, whatever it says.
 >     ["-V" | "--version"] => {
 > ```
 >
-> It reads well, and slice patterns are a fine tool. But look at the cost: two `collect`s, two
-> vectors, and a chain of conversions, all so that a `&str` slice exists to match against. The
-> simplify pass for this chapter replaced it with the version above, which pulls exactly two items
-> from the iterator and matches a tuple.
->
 > **After:** **`crates/flora-core/src/bin/flora.rs`** at `ch01-simplify` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch01-simplify/crates/flora-core/src/bin/flora.rs))
 >
 > ```rust
@@ -237,32 +242,15 @@ the first is an error, whatever it says.
 > match (args.next().as_deref(), args.next()) {
 >     (None | Some("-h" | "--help"), None) => {
 >     // …
+>     (Some("-V" | "--version"), None) => {
 > ```
 >
-> A few details make the tuple version work:
->
-> - `args.next()` gives `Option<String>`. String literal patterns can't match a `String`, so
->   `as_deref()` turns it into `Option<&str>`.
-> - The second element only needs to be `None` or not. It stays an `Option<String>`, and no arm ever
->   looks inside it.
-> - Tuple elements are evaluated left to right. The first `next()` is the first argument, and the
->   second `next()` is the second.
-> - Or-patterns nest. `None | Some("-h" | "--help")` says "no argument, or a help flag" in one arm.
->
-> The `_` arm catches everything else: an unknown flag, or a valid flag followed by anything. It
-> prints the usage line to stderr and returns `EXIT_USAGE`.
->
-> Running `flora` with no arguments shows the help and exits 0. Asking a tool with nothing to do for
-> help is a normal thing to do, not a mistake, so it isn't treated as a usage error.
->
-> Both versions behave the same. The second says only what the tool needs, and it allocates nothing.
-> That's the design lesson of the chapter in miniature: match the shape of the data to the question
-> you're asking.
+> Both accept the same arguments. Pulling exactly two items off the iterator and matching a tuple
+> says only what the tool needs to know, and it allocates nothing.
 
 ## Testing a binary from the outside
 
-The goal says each chapter ends with a binary that works. "Works" has to mean something a machine
-can check, so every chapter starts with a test that runs its binary as a separate process.
+Each chapter ends with a binary that works. "Works" has to mean something a machine can check, so every chapter starts with a test that runs its binary as a separate process.
 
 These are integration tests, in `tests/` ([RPL 11.3](https://doc.rust-lang.org/book/ch11-03-test-organization.html)).
 Each file there is its own crate, and Cargo builds the package's binaries before it runs them. It
@@ -327,11 +315,9 @@ usage line. They are in `tests/ch01.rs`.
 
 > **Review lesson: a test that can't fail proves nothing**
 >
-> The help test makes one small decision worth noting. It checks that some line of the help *starts
-> with* each tool's name, not that the name appears somewhere in the output. A plain substring check
-> would pass for `flora` as soon as any line mentioned `flora-kinds`. Every tool in this book starts
-> with `flora`, so that check would soon prove nothing. The simplify pass tightened it to compare
-> the first word of each line.
+> The help test first checked that each tool's name appeared somewhere in the output. Every tool in
+> this book starts with `flora`, so once `flora-kinds` is listed, the check for `flora` passes
+> whatever the help says about it.
 >
 > **Before:** **`crates/flora-core/tests/ch01.rs`** at `ch01-impl` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch01-impl/crates/flora-core/tests/ch01.rs))
 >
@@ -346,23 +332,47 @@ usage line. They are in `tests/ch01.rs`.
 >     assert!(r.out.lines().any(|l| l.split_whitespace().next() == Some(name)), "{name}")
 > });
 > ```
+>
+> Comparing the first word of each line means every name has to start a line of its own.
 
 > **Review lesson: don't write helpers for later**
 >
-> The first draft of `common/mod.rs` had a second helper. It built the path to a JSON fixture under
-> `tests/specs/`, ready for the chapters that read species files. It also had
-> `#![allow(dead_code)]` at the top, because nothing called that helper yet.
+> The first draft of `common/mod.rs` carried a `spec` helper for the chapters that will read species
+> files, plus an `allow(dead_code)` to hush the warning, since nothing called it yet.
 >
-> The simplify pass removed both. The `allow` was there only to silence a warning about code that
-> had no reason to exist yet, and an `allow` like that hides the next real warning too. The helper
-> comes back in the chapter that first reads a file, and it will be shaped by that chapter's real
-> needs.
+> **Before:** **`crates/flora-core/tests/common/mod.rs`** at `ch01-impl` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch01-impl/crates/flora-core/tests/common/mod.rs))
+>
+> ```rust
+> #![allow(dead_code)] // not every test file uses every helper
+>
+> use std::process::Command;
+> // …
+>
+> /// Absolute path of the fixture `tests/specs/<name>.json`.
+> pub fn spec(name: &str) -> String {
+>     format!("{}/tests/specs/{name}.json", env!("CARGO_MANIFEST_DIR"))
+> }
+> ```
+>
+> **After:** **`crates/flora-core/tests/common/mod.rs`** at `ch01-simplify` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch01-simplify/crates/flora-core/tests/common/mod.rs))
+>
+> ```rust
+> use std::process::Command;
+> // …
+>         err: String::from_utf8(o.stderr).expect("utf-8 stderr"),
+>     }
+> }
+> ```
+>
+> An `allow` like that also hides the next real warning. The helper comes back in the chapter that
+> first reads a file, shaped by what that chapter actually needs.
 
 ## What we have
 
-The workspace holds one library crate with one public module. Every tool will share its exit codes,
-and every tool will add itself to its list. One binary prints that list, and one test helper runs
-any binary and returns what it left behind.
+One library crate with one public module, whose exit codes and tool list every tool will share. One
+binary that prints that list, and one test helper that runs any binary. In the next chapter the
+list gains `flora-kinds`, the first tool that knows something about trees: the named choices a
+species can make, such as how its branches are arranged around the stem.
 
 From the repository root:
 
@@ -376,8 +386,3 @@ usage: flora [--help | --version]
 $ echo $?
 2
 ```
-
-The help shows a single line for now. In the next chapter it gains a second: `flora-kinds`, the
-first tool that knows something about trees. It deals with the named choices a species can make,
-such as how its branches are arranged around the stem, and it makes sure every one of those names
-parses and prints the same way.
