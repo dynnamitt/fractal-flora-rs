@@ -30,6 +30,7 @@ Is a coder who enjoys reading: give them the problem first, then the shape of th
 - Link the RPL chapters and patterns from the TOC entry where they help, not as a list.
 - Never present the book as a port, and don't mention the JavaScript version.
 - **Tone:** a colleague showing you something neat. Use "you" and contractions, and allow the odd dry aside. Plain, short sentences, one idea per paragraph. No filler, no hype, no exclamation marks.
+- **No process talk.** The book teaches the code, not how the project made it. Don't narrate what a review or simplify pass "also" did, which tests were added, or what a commit touched beyond its lesson. Such a fact earns a footnote only when the code it is about is shown in the chapter.
 - **Don't explain twice.** If an earlier chapter in `book/src/` already explains a technique, link to it with one sentence instead of explaining it again.
 - About 1,500–2,500 words.
 

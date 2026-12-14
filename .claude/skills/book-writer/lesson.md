@@ -33,6 +33,7 @@ and why the second is better. It is a blockquote with exactly five parts, in thi
 
 - **One idea per lesson, and nothing else inside the quote.** How the After code works in general,
   edge cases and how the binary behaves go in the chapter body, outside the lesson.
+- **No process talk.** The why is about the code. What else the review or simplify pass did ("it also added a test…") doesn't belong in the lesson or next to it.
 - **Not twice in the book.** If an earlier chapter already has a lesson with the same rule, don't
   write another: one sentence in the body that links back to it is enough.
 
