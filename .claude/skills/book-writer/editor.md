@@ -29,10 +29,10 @@ The chapter number (NN), its path and the checkout to work in come at the top of
    macro next to it, so the mistake can't come back unnoticed." Such a fact survives only when the
    code it is about is shown in the chapter, and then only as a one-line footnote on that block.
    Never add a comment inside a code block that isn't in the repo.
-5. **Scope: a library and its CLI tools.** Run `grep -n -i -E 'panel|slider|screen|page|browser|click|\bUI\b|render|shader|\bJS\b|javascript|\bport(ed|ing)?\b|reference' book/src/chNN-*.md` and read every hit.
-   Prose that explains something through a UI (panels, sliders, screens, rendering) or through
-   another implementation leaves the book's scope: rewrite it in terms of what the library does or
-   what a binary prints. A hit inside a code block copied from the repo stays; list it in your report.
+5. **Scope.** Prose that explains something through a UI the book hasn't built yet (a panel, a
+   slider) gets rewritten in terms of the library or what a binary prints. JS snippets may stay when
+   they're short, labelled and teach a contrast; cut any that only restate the Rust, and keep it to
+   one or two per chapter. The book is never framed as a port.
 6. **The rest of author.md:** every code block names its file, the excerpt labels, the tag line under
    the title, no bare SHAs, the chapter ends with the binary running, about 1,500–2,500 words.
 

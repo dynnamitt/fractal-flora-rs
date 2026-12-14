@@ -18,7 +18,7 @@ crate and build to wasm. Hosted at `github.com/dynnamitt/fractal-flora-rs`; `mai
 - Chapters 1–11 use the **seedling schema** (table in `book/TOC.md`); chapter 12 adds the full schema.
 - Low-poly contract for meshes: tubes always have 6 rings around. Needles are kept. A hexa/low-poly leaf exists only here, not in the JS.
 - The book never frames itself as a port. Checks against the JS reference are repo-only tests, not book material.
-- The book is about a library and its CLI tools: no UI (panels, sliders, pages, rendering) and no JS, in the TOC or the chapters. Doc comments in `crates/` follow the same rule, because the book quotes them.
+- The book explains things through what it has built so far (Part I: the crate's API and the CLI tools), not through a UI it hasn't built yet. A short JS snippet next to the Rust is welcome where the contrast teaches something, one or two per chapter at most.
 
 ## Style
 

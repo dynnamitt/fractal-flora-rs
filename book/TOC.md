@@ -4,9 +4,11 @@
 
 A side task of `fractal-flora-rs`: this book builds a tree generator as a Rust library with small
 command-line tools around it. The library links into `../zig-fatmile` through a C ABI and also
-builds to wasm. Its only interfaces are the crate's API and the `flora-*` binaries.
+builds to wasm, beside an existing JavaScript lab of the same generator. Now and then a chapter
+shows a few lines of that JavaScript next to the Rust, where the contrast teaches something.
 
 `[P5]` = pattern 5 in bonsai-gen-rs's [rust-patterns.md](https://github.com/Webstep/bonsai-gen-rs/blob/main/docs/rust-patterns.md).
+*JS:* = JavaScript worth comparing with the Rust.
 **Learn more** entries are placeholders, written last.
 
 ---
@@ -15,6 +17,7 @@ builds to wasm. Its only interfaces are the crate's API and the `flora-*` binari
 
 - Preface: what grows, and what "the same tree" means (one seed, one tree: seed-7 counts exact, bounds within a tolerance)
 - How each chapter works: a failing test → one small binary → simplify → review lessons → the RPL chapter to reread
+- Phrasebook, JS → Rust: `Math.imul` → `wrapping_mul`, `>>>0` → `u32`, `Object.assign` → struct update, labelled blocks, closures that hold state → `Iterator`
 
 ## Part I: The input (a species, described and checked)
 
@@ -80,18 +83,18 @@ Classes: conifer, broadleaf (natural), experimental. Species: pine, maple, seeke
 
 ## Part II: Numbers you can trust
 
-13. **`Vec3` without allocation.** A `Copy` type with operator traits; `f64` throughout, not glam's `f32`.
+13. **`Vec3` without allocation.** A `Copy` type with operator traits; `f64` like JS, not glam's `f32`.
     [RPL 20.2](https://doc.rust-lang.org/book/ch20-02-advanced-traits.html)
-14. **mulberry32 and `hk`.** Wrapping integer maths; mulberry as an `Iterator`; known-answer tests.
+14. **mulberry32 and `hk`.** Wrapping integer maths; mulberry as an `Iterator`; known-answer tests against values dumped from JS.
     [RPL 3.2](https://doc.rust-lang.org/book/ch03-02-data-types.html) (integer overflow), [RPL 13.2](https://doc.rust-lang.org/book/ch13-02-iterators.html)
 15. **One stream per branch.** Keys are paths; new randomness gets its own salted stream [P7]
-16. **Platform maths.** `libm` vs std `sin`/`pow`; the same bits on every target, pinned by fixtures that `cargo test` reads [P11]
+16. **Platform maths.** `libm` vs std `sin`/`pow`; a parity harness where Node writes fixtures and `cargo test` reads them [P11]
 
 - *Learn more (placeholder):* IEEE 754 and FMA contraction · counter-based RNGs (Salmon 2011) · SIMD
 
 ## Part III: Growing the tree (`build`)
 
-17. **An index arena.** `Vec<Node>` with `NodeId`; a loop that walks the queue while pushing to it, which the borrow checker makes an index loop [P3].
+17. **An index arena.** `Vec<Node>` with `NodeId`; the JS loop walks `Q` while pushing to it, and the borrow checker makes that an index loop [P3].
     [RPL 4.1](https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html), [RPL 8.1](https://doc.rust-lang.org/book/ch08-01-vectors.html)
 18. **The `KIDS` table and Leonardo's rule.** `sideMax`, and the leader kept at `LEAD_MIN`
 19. **World rules.** Gravity and light at each sub-step; the `T`/`N` frame with `reorth`
@@ -106,10 +109,10 @@ Classes: conifer, broadleaf (natural), experimental. Species: pine, maple, seeke
 
 ## Part IV: Foliage
 
-25. **Needle fascicles.** Golden-angle spirals and needle years; an early exit as a labelled block break.
+25. **Needle fascicles.** Golden-angle spirals and needle years; JS `break needles` becomes a labelled block break.
     [RPL 3.5](https://doc.rust-lang.org/book/ch03-05-control-flow.html)
 26. **Leaves, buds and colour modes**
-27. **The hexa leaf (new).** A low-poly leaf with goldens of its own; wiring a new kind into `CLASSES`
+27. **The hexa leaf (new).** A low-poly leaf that exists only in Rust: no JS reference, so its goldens are its own; wiring a new kind into `CLASSES`
 28. **`MAXF` and iterators that stop.** `take`, and `scan` with `?` [P14]
 
 - *Learn more (placeholder):* phyllotaxis (Vogel 1979) · alpha-to-coverage · impostors
@@ -134,15 +137,16 @@ Classes: conifer, broadleaf (natural), experimental. Species: pine, maple, seeke
 
 - *Learn more (placeholder):* [Rustonomicon FFI](https://doc.rust-lang.org/nomicon/ffi.html) · cbindgen · `repr(C)` structs vs byte buffers · Zig's C interop
 
-## Part VII: The wasm build
+## Part VII: The wasm lab (beside the JS, not replacing it)
 
 37. **`wasm-bindgen` or raw exports.** The trade-offs.
     [RPL 14.2](https://doc.rust-lang.org/book/ch14-02-publishing-to-crates-io.html)
-38. **One build, two hosts.** The wasm module returns the same buffer as the C ABI; a test checks they match
+38. **A parity view.** The same seed grown by both cores, side by side
 
-- *Learn more (placeholder):* the wasm component model · `wasm-opt` and size budgets
+- *Learn more (placeholder):* the wasm component model · wgpu / WebGPU
 
 ## Appendices
 
 - A. Index of Rust patterns: bonsai's list, plus where each is used here
-- B. The design decisions in one place
+- B. Decisions carried over from `start-fractal-growth-lab.md`
+- C. Drawing it in fatmile with raylib: instancing, shaders across 330 / ES2 / ES3, LOD by distance
