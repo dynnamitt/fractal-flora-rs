@@ -11,6 +11,7 @@ already passed.
 - The code: the chapter's binary in `crates/flora-core/src/bin/`, the library code it calls, and `crates/flora-core/tests/chNN.rs`.
 - `git show chNN-simplify` and `git show chNN-review` (when that tag exists): their before/after is the chapter's best material. `chNN-impl` is the code before simplify.
 - Earlier chapters in `book/src/`, for continuity and so you don't explain something twice.
+- The first draft: `git show draft1/book:book/src/<file>` has earlier chapters whose review lessons may fit this one, and the `draft1/chNN-impl`, `draft1/chNN-simplify`, `draft1/chNN-review` tags hold their code. A draft lesson keeps its snippets as they are (see lesson.md for its labels). Never mention the draft, a reset or a rename: to the reader, a lesson is a change this code went through.
 
 ## The reader
 

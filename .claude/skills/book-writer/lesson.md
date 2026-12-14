@@ -34,6 +34,8 @@ and why the second is better. It is a blockquote with exactly five parts, in thi
 - **One idea per lesson, and nothing else inside the quote.** How the After code works in general,
   edge cases and how the binary behaves go in the chapter body, outside the lesson.
 - **No process talk.** The why is about the code. What else the review or simplify pass did ("it also added a test…") doesn't belong in the lesson or next to it.
+- **At most three lessons per chapter,** draft and new together. Keep the ones that teach the most; a dropped one may live on as one sentence in the body.
+- **Draft lessons** (from `draft1/*`, see author.md) keep their snippets as they are. Label each block with its path; link it at its `draft1/…` tag only if that path still exists in this chapter's code, otherwise no tag and no link. The prose never mentions the draft, a reset or a rename.
 - **Not twice in the book.** If an earlier chapter already has a lesson with the same rule, don't
   write another: one sentence in the body that links back to it is enough.
 
