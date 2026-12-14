@@ -82,7 +82,7 @@ crates/flora-core/
 
 `src/lib.rs` is the library crate, `flora_core`. Every file in `src/bin/` is a separate binary
 crate. Cargo names each binary after its file, so `src/bin/flora.rs` becomes `flora`, and next
-chapter's `src/bin/flora-kinds.rs` becomes `flora-kinds`. No `[[bin]]` tables are needed.
+chapter's `src/bin/flora-schema.rs` becomes `flora-schema`. No `[[bin]]` tables are needed.
 
 A binary uses the library the way any outside user would: through `flora_core::` and only through
 its public items. That is the module privacy of
@@ -316,7 +316,7 @@ usage line. They are in `tests/ch01.rs`.
 > **Review lesson: a test that can't fail proves nothing**
 >
 > The help test first checked that each tool's name appeared somewhere in the output. Every tool in
-> this book starts with `flora`, so once `flora-kinds` is listed, the check for `flora` passes
+> this book starts with `flora`, so once `flora-schema` is listed, the check for `flora` passes
 > whatever the help says about it.
 >
 > **Before:** **`crates/flora-core/tests/ch01.rs`** at `ch01-impl` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch01-impl/crates/flora-core/tests/ch01.rs))
@@ -371,8 +371,8 @@ usage line. They are in `tests/ch01.rs`.
 
 One library crate with one public module, whose exit codes and tool list every tool will share. One
 binary that prints that list, and one test helper that runs any binary. In the next chapter the
-list gains `flora-kinds`, the first tool that knows something about trees: the named choices a
-species can make, such as how its branches are arranged around the stem.
+list gains `flora-schema`, the first tool that knows something about trees: its `kinds` subcommand
+lists the named choices a species can make, such as how its branches are arranged around the stem.
 
 From the repository root:
 
