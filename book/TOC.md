@@ -2,21 +2,21 @@
 
 *A course for readers who have finished [The Rust Programming Language](https://doc.rust-lang.org/book/) (RPL).*
 
-A side task of `fractal-flora-rs`: this book follows the port of the Fractal Growth Lab core
-(`../fract-tree-gen/src/core/`, JS, kept as the reference) to Rust. The crate links into
-`../zig-fatmile` through a C ABI and also builds to wasm. The wasm build sits beside the JS lab
-and does not replace it.
+A side task of `fractal-flora-rs`: this book builds a tree generator as a Rust library with small
+command-line tools around it. The library links into `../zig-fatmile` through a C ABI and also
+builds to wasm, beside an existing JavaScript lab of the same generator. Now and then a chapter
+shows a few lines of that JavaScript next to the Rust, where the contrast teaches something.
 
 `[P5]` = pattern 5 in bonsai-gen-rs's [rust-patterns.md](https://github.com/Webstep/bonsai-gen-rs/blob/main/docs/rust-patterns.md).
-*JS:* = the reference code a chapter ports.
+*JS:* = a JavaScript snippet side by side with the Rust, where the Rust pattern is most alien to a JS developer.
 **Learn more** entries are placeholders, written last.
 
 ---
 
 ## Front matter
 
-- Preface: why port a 400-line JS core, and what "the same tree" means (seed-7 counts exact, bounds within a tolerance)
-- How each chapter works: JS reference → Rust → test → the RPL chapter to reread
+- Preface: what grows, and what "the same tree" means (one seed, one tree: seed-7 counts exact, bounds within a tolerance)
+- How each chapter works: a failing test → one small binary → simplify → review lessons → the RPL chapter to reread
 - Phrasebook, JS → Rust: `Math.imul` → `wrapping_mul`, `>>>0` → `u32`, `Object.assign` → struct update, labelled blocks, closures that hold state → `Iterator`
 
 ## Part I: The input (a species, described and checked)
@@ -44,7 +44,7 @@ Classes: conifer, broadleaf (natural), experimental. Species: pine, maple, seeke
    *Shows:* `trait Named: Copy + Eq + Debug { const WHAT; const ALL: &'static [Self]; const NAMES; fn as_str(self) -> &'static str; }`, `kebab_enum!` [P1] (which also writes `FromStr` and `Display`).
    [RPL 6.1](https://doc.rust-lang.org/book/ch06-01-defining-an-enum.html), [RPL 3.2](https://doc.rust-lang.org/book/ch03-02-data-types.html)
 3. **One field list.** *Goal:* each field is declared once, with its hard range, default, tier, label and unit.
-   Bin `flora-fields form` prints the rows a panel would show. *First test:* `depth` reads `int 1–12 def 8`.
+   Bin `flora-fields form` prints one row per field: type, range, default, tier and label. *First test:* `depth` reads `int 1–12 def 8`.
    *Shows:* `struct Field`, `trait Module { const NAME: &str; fn fields() -> &'static [Field]; }`, the `schema!` macro [P15].
    [RPL 20.5](https://doc.rust-lang.org/book/ch20-05-macros.html)
 4. **Variants.** *Goal:* foliage carries only the fields of its kind; a resolved value can't hold the wrong ones.

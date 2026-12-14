@@ -22,7 +22,19 @@ The chapter number (NN), its path and the checkout to work in come at the top of
 3. **Tone.** A colleague showing you something neat: "you", contractions, short sentences, the odd
    dry aside. Cut throat-clearing ("It's worth noting", "Let's take a look at"), restatements of
    the code in words, and a closing line that only repeats the paragraph. No hype, no exclamation marks.
-4. **The rest of author.md:** every code block names its file, the excerpt labels, the tag line under
+4. **Process talk.** The book teaches the code, not how the project made it. Find and cut every
+   sentence that narrates the process: what the review or simplify pass "also" did, which tests were
+   added and why, what a commit changed besides the lesson, plans, ledgers, reviewers. For example,
+   cut: "The review also added a unit test that declares its own `Result` alias and expands the
+   macro next to it, so the mistake can't come back unnoticed." Such a fact survives only when the
+   code it is about is shown in the chapter, and then only as a one-line footnote on that block.
+   Never add a comment inside a code block that isn't in the repo.
+5. **Scope.** Prose that explains something through a UI the book hasn't built yet (a panel, a
+   slider) gets rewritten in terms of the library or what a binary prints. A JS snippet stays only when it
+   sits beside a Rust pattern a JS developer would find foreign (ownership, enums and `match`,
+   `Result`/`?`, traits, macros, `'static`, wrapping maths) and the prose says what Rust gains; cut
+   any beside familiar code, or that only restate the Rust. One or two per chapter at most. The book is never framed as a port.
+6. **The rest of author.md:** every code block names its file, the excerpt labels, the tag line under
    the title, no bare SHAs, the chapter ends with the binary running, about 1,500–2,500 words.
 
 Shorter is usually better; never cut a code block the chapter needs, or the binary run at the end.
