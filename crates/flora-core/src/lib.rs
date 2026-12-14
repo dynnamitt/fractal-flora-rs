@@ -2,5 +2,3 @@
 #![deny(missing_docs)]
 
 pub mod cli;
-pub mod kinds;
-pub mod schema;

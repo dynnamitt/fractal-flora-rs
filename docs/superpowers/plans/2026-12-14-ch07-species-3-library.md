@@ -1,4 +1,4 @@
-# Ch09 The species library: Implementation Plan
+# Ch07 A species 3: the library: Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -8,11 +8,11 @@
 
 **Tech Stack:** Rust, `serde`.
 
-**Spec:** `book/TOC.md` Part I ch 9. This PR also changes the TOC's "Shows" line for ch 9 (see Task 1).
+**Spec:** `book/TOC.md` Part I ch 7. 
 
 ## Global Constraints
 
-Everything in `2026-12-12-part-1-index.md` § Global Constraints applies.
+Everything in `2026-12-14-part-1-index.md` § Global Constraints applies.
 
 ## Review Focus
 
@@ -26,8 +26,8 @@ Everything in `2026-12-12-part-1-index.md` § Global Constraints applies.
 
 **Files:**
 - Create: `crates/flora-core/species/pine.json`, `maple.json`, `seeker.json`, `crates/flora-core/src/library.rs`
-- Modify: `spec.rs` (`id: Option<SpeciesId>`), `check.rs` and `layer.rs` (their `id` fields), `cli.rs` (`load_spec`), bins `flora-parse`, `flora-check`, `flora-resolve`, `flora-advise` (positional argument through `load_spec`), `lib.rs`, `book/TOC.md` ch 9 "Shows" → "species as JSON compiled in with `include_str!`, the `SpeciesId` newtype [P4]."
-- Test: inline tests in `library.rs`
+- Modify: `species/spec.rs` (`id: Option<SpeciesId>`), `species/check.rs` (its `id` field), `cli.rs` (`load_spec`), `bin/flora-species.rs` (`parse` and `check` take their argument through `load_spec`), `lib.rs`
+- Test: inline tests in `species/library.rs`
 
 **Interfaces:**
 - Produces:
@@ -35,36 +35,35 @@ Everything in `2026-12-12-part-1-index.md` § Global Constraints applies.
   - `pub const LIBRARY: &[(&str, &str)] = &[("pine", include_str!("../species/pine.json")), ("maple", …), ("seeker", …)];`
   - `pub fn species(id: &str) -> Option<SparseSpec>` (parses; `expect` is safe because tests cover every entry)
   - `pub fn load_spec(arg: &str) -> Result<SparseSpec, Vec<String>>` in `cli`: a library id, else `read_input` then `parse_spec`; errors come back as display strings
-- Files: `pine.json` and `seeker.json` hold the same JSON as `tests/specs/` of the same name. `maple.json` is `tests/specs/maple.json`.
+- Files: `pine.json` = `{"id":"pine","name":"Bonsai pine, needles","class":"conifer"}`; `maple.json` = `tests/specs/maple.json`; `seeker.json` = `{"id":"seeker","name":"Alien: ground-seeker","class":"experimental","form":{"depth":9,"angle":45},"world":{"gravity":1.2,"light":-0.8},"foliage":{"kind":"leaves","perTip":5,"size":1.4}}`. Later chapters use these ids instead of fixture files.
 
 - [ ] **Step 1: Write the failing tests**
 
 ```rust
-#[test] fn every_entry_parses_resolves_and_matches_its_key() {
+#[test] fn every_entry_checks_and_matches_its_key() {
     LIBRARY.iter().for_each(|(key, _)| {
         let s = species(key).unwrap();
         assert_eq!(s.id.as_ref().map(SpeciesId::as_str), Some(*key));
-        assert!(resolve_specs(&s, None).is_ok(), "{key}");
+        assert!(check(&s).is_ok(), "{key}");
     });
 }
 #[test] fn ids_in_order() { assert_eq!(LIBRARY.iter().map(|(k, _)| *k).collect::<Vec<_>>(), ["pine", "maple", "seeker"]); }
 #[test] fn unknown_id_falls_through_to_a_file() { assert!(load_spec("no-such-species").is_err()); }
 ```
 
-- [ ] **Step 2: Run, expect FAIL:** `cargo test -p flora-core --lib library`
-- [ ] **Step 3: Implement, and switch the four bins to `load_spec`.** `--user` stays a file.
+- [ ] **Step 2: Run, expect FAIL:** `cargo test -p flora-core --lib species::library`
+- [ ] **Step 3: Implement, and route `parse` and `check` through `load_spec`.**
 - [ ] **Step 4: Run, expect PASS:** `cargo test` (the earlier chapters' tests must stay green)
-- [ ] **Step 5: Commit:** `git add -A && git commit -m "ch09: species library, ids accepted everywhere"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "ch07: species library, ids accepted by parse and check"`
 
-### Task 2: `flora-species`
+### Task 2: `flora-species list`, `show`
 
 **Files:**
-- Create: `crates/flora-core/src/bin/flora-species.rs`
-- Modify: `cli.rs` (TOOLS += `("flora-species", "lists the species library, or shows one")`)
-- Test: `crates/flora-core/tests/ch09.rs`
+- Modify: `bin/flora-species.rs`
+- Test: `crates/flora-core/tests/ch07.rs`
 
 **Interfaces:**
-- Usage: `flora-species` → `{id:<8}{class:<14}{name}` per entry, in library order. `flora-species show <id>` → `to_json_pretty`. An unknown id → `no species "nope". Known: pine, maple, seeker.`, exit 1.
+- Usage: `flora-species list` → `{id:<8}{class:<14}{name}` per entry, in library order. `flora-species show <id>` → `to_json_pretty`. An unknown id → `no species "nope". Known: pine, maple, seeker.`, exit 1.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -72,19 +71,18 @@ Everything in `2026-12-12-part-1-index.md` § Global Constraints applies.
 const SPECIES: &str = env!("CARGO_BIN_EXE_flora-species");
 #[test] fn show_parses_back() {
     let r = run(SPECIES, &["show", "pine"]);
-    assert_eq!(flora_core::spec::parse_spec(&r.out).unwrap(), flora_core::library::species("pine").unwrap());
+    assert_eq!(flora_core::species::spec::parse_spec(&r.out).unwrap(), flora_core::species::library::species("pine").unwrap());
 }
-#[test] fn lists_in_order() { let ids: Vec<_> = run(SPECIES, &[]).out.lines().map(|l| l.split_whitespace().next().unwrap().to_string()).collect(); assert_eq!(ids, ["pine", "maple", "seeker"]); }
+#[test] fn lists_in_order() { let ids: Vec<_> = run(SPECIES, &["list"]).out.lines().map(|l| l.split_whitespace().next().unwrap().to_string()).collect(); assert_eq!(ids, ["pine", "maple", "seeker"]); }
 #[test] fn unknown_id() { let r = run(SPECIES, &["show", "nope"]); assert_eq!(r.code, 1); assert!(r.err.contains("Known: pine, maple, seeker.")); }
-#[test] fn resolve_takes_an_id() { assert!(run(env!("CARGO_BIN_EXE_flora-resolve"), &["maple"]).out.contains("form.phyllo = decussate (species)")); }
-#[test] fn help_lists_it() { assert!(run(env!("CARGO_BIN_EXE_flora"), &["--help"]).out.contains("flora-species")); }
+#[test] fn check_takes_an_id() { assert_eq!(run(SPECIES, &["check", "maple"]).out.trim(), "ok"); }
 ```
 
-- [ ] **Step 2: Run, expect FAIL:** `cargo test -p flora-core --test ch09`
-- [ ] **Step 3: Implement `flora-species.rs`**
+- [ ] **Step 2: Run, expect FAIL:** `cargo test -p flora-core --test ch07`
+- [ ] **Step 3: Implement `list` and `show`**
 - [ ] **Step 4: Run, expect PASS**
-- [ ] **Step 5: Commit:** `git add -A && git commit -m "ch09: flora-species"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "ch07: flora-species list, show"`
 
 ### Task 3: Simplify and open the PR
 
-- [ ] Follow the index § PR flow with NN = 09, branch `ch09-species-library`.
+- [ ] Follow the index § PR flow with NN = 07, branch `ch07-species-3-library`.

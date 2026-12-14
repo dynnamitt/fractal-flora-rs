@@ -14,6 +14,7 @@ The chapter number (NN), its path and the checkout to work in come at the top of
    - The prose fits the size of the change. Count the hunk with `git diff <old> <new> -- <path>`,
      then cut down to the word budget.
    - Anything inside the quote that isn't about this one change moves out to the body, or goes.
+   - At most three lessons in the chapter. Cut the weakest to one sentence in the body.
 2. **Overlap with earlier chapters.** For each technique the chapter explains (a pattern, a std API,
    a macro trick, a review rule), grep the earlier chapters in `book/src/`. Where one already explains
    it, cut the explanation to one sentence that links back:
@@ -24,7 +25,7 @@ The chapter number (NN), its path and the checkout to work in come at the top of
    the code in words, and a closing line that only repeats the paragraph. No hype, no exclamation marks.
 4. **Process talk.** The book teaches the code, not how the project made it. Find and cut every
    sentence that narrates the process: what the review or simplify pass "also" did, which tests were
-   added and why, what a commit changed besides the lesson, plans, ledgers, reviewers. For example,
+   added and why, what a commit changed besides the lesson, plans, ledgers, reviewers, an earlier draft, a reset or a rename. For example,
    cut: "The review also added a unit test that declares its own `Result` alias and expands the
    macro next to it, so the mistake can't come back unnoticed." Such a fact survives only when the
    code it is about is shown in the chapter, and then only as a one-line footnote on that block.
