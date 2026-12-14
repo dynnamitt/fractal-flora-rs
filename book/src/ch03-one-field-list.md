@@ -316,8 +316,7 @@ A few details carry more weight than they look:
   [`deny(missing_docs)`](ch01-a-workspace-for-a-tree.md#one-library-many-binaries) with the label the panel needs anyway.
 - **`Default` is one struct literal**, built in a single expression rather than field by field.
   Each default goes through `FieldValue::from_value`, the conversion `set` uses, so a default that
-  doesn't fit its Rust type panics. The simplify pass added a test that builds every module's
-  `Default`, so that panic shows up in `cargo test`, not in a user's session.
+  doesn't fit its Rust type panics.
 - **The table is a `const` inside the function.** `fields()` returns a borrow of it, so a call
   builds and allocates nothing.
 - **The tier is an identifier.** The macro writes `$crate::kinds::Tier::$tier`, so a declaration
@@ -393,7 +392,7 @@ pub fn fixed_fields(module: &str) -> Option<&'static [Field]> {
 [`Kind::check`](ch02-field-kinds-as-types.md#a-registry-of-kinds-with-the-type-erased). `Form::fields` is an associated
 function with no `self`, so it's already a plain `fn` and can sit in a `const`. `fixed_fields` has
 the shape of chapter 2's [`parse`](ch02-field-kinds-as-types.md#parsing-and-the-error-that-says-what-would-work): walk the
-table, `find` the row, `map` it to the answer. That shape came from the simplify pass.
+table, `find` the row, `map` it to the answer.
 
 > **Review lesson: a lookup should read the list, not repeat it**
 >
