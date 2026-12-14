@@ -32,7 +32,7 @@ crate and build to wasm. Hosted at `github.com/dynnamitt/fractal-flora-rs`; `mai
 3. Implement until green; the binary lives in `crates/flora-core/src/bin/<bin>.rs`.
 4. Run `/simplify` on the chapter's code, then commit as `simplify(chNN): <what changed>`. Commit it even if nothing changed, with `--allow-empty`, so the gate below sees it.
 5. After the PR is merged, tag and push (`git tag -a <tag> <commit> -m …`, then `git push origin --tags`): `chNN-impl` (the last commit before simplify), `chNN-simplify`, `chNN-review` (the review-fix commit, if any), and `chNN` (the merge commit on `main`). The book links these tags, never bare SHAs.
-6. Run `/book-writer NN`. It refuses a chapter that has no `simplify(chNN)` commit or no `chNN` tag.
+6. Run `/book-writer NN`: an author subagent writes the chapter, then a fresh editor subagent tightens it. It refuses a chapter that has no `simplify(chNN)` commit or no `chNN` tag. `/book-writer NN --edit` runs the editor alone on an existing chapter.
 
 ## Commands
 
