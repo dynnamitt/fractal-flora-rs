@@ -50,7 +50,7 @@ needs a `Vec`, built at run time. `NAMES` is a constant, so an error message can
 allocating, and later in this chapter a `const` table can hold it.
 
 `as_str` takes `self` by value. The enums have no fields, so they are `Copy` and cost nothing to
-pass. `Eq` and `Debug` are there for the tests and for `find`, which compares values.
+pass. `Eq` and `Debug` are there for the tests.
 
 ## Parsing, and the error that says what would work
 
@@ -173,19 +173,22 @@ Every output that lists the variants comes from the same `$(...)+` repetition. `
 the `as_str` match can't disagree, because there is only one list for them to disagree about. The
 `as_str` match is also exhaustive by construction, so the compiler checks it too.
 
-Two smaller touches:
+Each variant gets a doc comment, `concat!`ed from its name. The crate
+[denies missing docs](ch01-a-workspace-for-a-tree.md#one-library-many-binaries), and this keeps
+the lint happy without asking the caller to document every variant.
 
-- Each variant gets a doc comment, `concat!`ed from its name. The crate denies missing docs
-  (chapter 1), and this keeps that lint happy without asking the caller to document every variant.
-- `Display` calls `Named::as_str` by its full path. A caller doesn't need the trait in scope for
-  the macro's code to compile.
+`FromStr` is a one-line delegation to `parse`, so `"golden".parse::<Phyllo>()` and
+`kinds::parse::<Phyllo>("golden")` are the same code.
 
-`FromStr` is a one-line delegation to `parse`. So `"golden".parse::<Phyllo>()` works, and so does
-`kinds::parse::<Phyllo>("golden")`. Both are the same code.
-
-That full path is not just tidiness. The first version of the macro missed it in one place.
+Every outside name in the expansion is spelled from a root: `$crate::kinds::…` for this crate's items,
+`::std::…` for the standard library's. `Display` even calls `Named::as_str` by its full path, so a
+caller doesn't need the trait in scope. The first version missed one.
 
 > **Review lesson: a macro names everything by its full path**
+>
+> A bare `Result` in an expansion resolves where the macro is used. Next to a common
+> `type Result<T> = …` alias it takes one type argument, and the caller gets an error in code they
+> never wrote.
 >
 > **Before:** **`crates/flora-core/src/kinds.rs`** at `ch02-simplify` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02-simplify/crates/flora-core/src/kinds.rs))
 >
@@ -199,19 +202,11 @@ That full path is not just tidiness. The first version of the macro missed it in
 > fn from_str(s: &str) -> ::core::result::Result<Self, Self::Err> { $crate::kinds::parse(s) }
 > ```
 >
-> `macro_rules!` hygiene protects local variables, not paths to items. A bare `Result` in the
-> expansion is looked up where the macro is *used*. Plenty of crates declare their own
-> `type Result<T> = std::result::Result<T, MyError>;`, and in such a module the bare `Result` takes
-> one type argument, not two. The expansion would fail to compile, with an error pointing into code
-> the caller never wrote.
->
-> The fix spells the path from the root, `::core::result::Result`, which nothing in the caller can
-> shadow. The rest of the macro already did this: `$crate::kinds::…` for this crate's items,
-> `::std::fmt::Result` in `Display`. The review also added a unit test that declares its own
-> `Result` alias and expands the macro next to it, so the mistake can't come back unnoticed.
->
-> The rule is simple: inside an exported macro, every name that isn't a macro argument gets a full
-> path.
+> `macro_rules!` hygiene covers local variables, not paths. `::core::result::Result` starts from
+> the root, so nothing in the caller can shadow it.
+
+The review also added a unit test that declares its own `Result` alias and expands the macro next
+to it, so the mistake can't come back unnoticed.
 
 Here are the three enums the seedling schema needs so far:
 
@@ -295,12 +290,13 @@ what lets `kind` be a `const fn` and `KINDS` a `const`: no `Box`, no `dyn`, no a
 more entry in the slice; no `match` anywhere grows an arm.
 
 `arg` turns `"foliage kind"`, the phrase used in messages, into `foliage-kind`, a single shell
-word. More on that in a moment.
+word.
 
 > **Review lesson: a registry belongs to the library, not to the first tool that needs it**
 >
-> In the first working version, `Kind`, `kind` and `KINDS` were all private to the binary, with the
-> dash rule as a free function:
+> In the first version, `Kind`, `kind` and `KINDS` were private to the binary. A binary is its own
+> crate and [nothing can import from it](ch01-a-workspace-for-a-tree.md#one-library-many-binaries),
+> so the next tool that needed the list would have had to copy it.
 >
 > **Before:** **`crates/flora-core/src/bin/flora-kinds.rs`** at `ch02-impl` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02-impl/crates/flora-core/src/bin/flora-kinds.rs))
 >
@@ -320,21 +316,34 @@ word. More on that in a moment.
 > }
 > ```
 >
-> **After:** the public items shown above, in **`crates/flora-core/src/kinds.rs`** at `ch02-simplify`
-> (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02-simplify/crates/flora-core/src/kinds.rs)).
+> **After:** **`crates/flora-core/src/kinds.rs`** at `ch02-simplify` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02-simplify/crates/flora-core/src/kinds.rs))
 >
-> The list of every named choice in the schema is a fact about the schema, not about one tool. A
-> binary is a separate crate, and nothing can import from it, so the next tool that needed the list
-> would have had to copy it. Two copies of a registry is exactly the drift `kebab_enum!` exists to
-> prevent.
+> ```rust
+> /// One named choice, with its type erased: what it's called, its names, and a check for one name.
+> pub struct Kind {
+>     // …
+> }
 >
-> The move changed two small things on the way. The fixed-size `[Kind; 3]` became a slice,
-> `&[Kind]`, so adding a kind no longer means editing a number too. And `arg_name(k.what)` became a
-> method, `k.arg()`, which sits next to the field it reads.
+> impl Kind {
+>     /// The command-line spelling of this kind: spaces become dashes (`foliage-kind`).
+>     pub fn arg(&self) -> String {
+>         self.what.replace(' ', "-")
+>     }
+> }
+> // …
+> pub const KINDS: &[Kind] = &[kind::<Phyllo>(), kind::<FoliageKind>(), kind::<Tier>()];
+> ```
+>
+> The list of every named choice is a fact about the schema, not about one tool, so it lives with
+> the schema. Two copies of a registry is exactly the drift `kebab_enum!` exists to prevent.
+
+The move tidied two things on the way. The fixed-size `[Kind; 3]` became a slice, so adding a kind
+no longer means editing a number too. And the free function `arg_name(k.what)` became the method
+`k.arg()`, next to the field it reads.
 
 ## The binary
 
-With the registry in the library, the binary is short. Here it is in full:
+With the registry in the library, the binary is short:
 
 **`crates/flora-core/src/bin/flora-kinds.rs`**
 
@@ -373,9 +382,9 @@ fn main() -> ExitCode {
 }
 ```
 
-The tool takes zero arguments or exactly two, so a slice pattern on `&[String]` fits. Chapter 1's
-`flora` matched a tuple instead, because it only cared about the first argument. Here the tool
-needs both, named, so it collects them once and matches the slice.
+The tool takes zero arguments or exactly two and needs both by name, so it collects them once and
+matches a slice pattern on `&[String]`. Chapter 1's `flora` matched a tuple instead, by the same
+rule: [match the shape of the data to the question](ch01-a-workspace-for-a-tree.md#matching-on-two-arguments).
 
 `run` does no printing. It returns the whole output as a `String`, or an exit code and a message.
 Every step is an expression:
@@ -418,9 +427,8 @@ at first.
 
 > **Review lesson: decide in a pure function, print in one place**
 >
-> The first `flora-kinds` printed from inside its `match`. Every outcome had its own
-> `println!` or `eprintln!` and its own `ExitCode`, and the lookup and the check were two nested
-> `match`es:
+> The first `flora-kinds` printed from inside its `match`. Every outcome had its own `println!` or
+> `eprintln!` and its own `ExitCode`, inside two nested `match`es.
 >
 > **Before:** **`crates/flora-core/src/bin/flora-kinds.rs`** at `ch02-impl` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02-impl/crates/flora-core/src/bin/flora-kinds.rs))
 >
@@ -456,19 +464,14 @@ at first.
 > }
 > ```
 >
-> The new `run` returns a value instead of performing effects. The two nested `match`es flatten
-> into a straight line, because `?` handles the failure branch of each step. The effects, printing
-> and choosing an exit code, move to the edge, into `cli::finish`, and happen in exactly one place.
->
-> That pays off three ways. The rule "output on stdout, messages on stderr, code from the error" is
-> written once for every tool, so no tool can get it subtly wrong. A tool's `run` reads as a
-> description of its answers. And when a tool's logic grows, `run` can be called and checked like
-> any other function.
->
-> The same pass moved chapter 1's `flora` onto `finish` too, so every binary in the book now ends
-> the same way.
+> `run` now returns a value instead of performing effects, and `?` flattens the nested `match`es
+> into a straight line. Printing and choosing an exit code move to the edge, into `cli::finish`.
+> The rule "output on stdout, messages on stderr, code from the error" is written once for every
+> tool, so no tool can get it subtly wrong. And `run` can be called and checked like any other
+> function.
 
-Here is `flora` after that change, in full:
+The same pass moved chapter 1's `flora` onto `finish` too, so every binary in the book ends the
+same way:
 
 **`crates/flora-core/src/bin/flora.rs`**
 
@@ -494,15 +497,18 @@ fn main() -> ExitCode {
 }
 ```
 
-The tuple match from chapter 1 is unchanged. What changed is what the arms produce: values, not
-effects. The help text, which used to be a `for_each` that printed, is now a `map` that builds
-lines and a `collect` that joins them. `cli::TOOLS` gained its second entry, `flora-kinds`.
+The tuple match is unchanged; the arms now produce values, not effects. The help text, once a
+`for_each` that printed, is a `map` that builds lines and a `collect` that joins them.
+`cli::TOOLS` gained its second entry, `flora-kinds`.
 
 ## Print what the user can type back
 
 One last fix came from reading the tool's output as a user would.
 
 > **Review lesson: output you can paste back as input**
+>
+> The listing printed `foliage kind`, but the tool only accepts `foliage-kind`. Copy a line from
+> the listing into a command, and the tool refused it.
 >
 > **Before:** **`crates/flora-core/src/bin/flora-kinds.rs`** at `ch02-simplify` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02-simplify/crates/flora-core/src/bin/flora-kinds.rs))
 >
@@ -516,14 +522,11 @@ One last fix came from reading the tool's output as a user would.
 > .map(|k| format!("{}: {}\n", k.arg(), k.names.join(" ")))
 > ```
 >
-> The listing used to print `foliage kind: needles leaves none`. But the tool only accepts
-> `foliage-kind` as an argument. A user who copied the listing into a command got told that
-> `"foliage"` was not a kind, or a usage error, depending on the quoting.
->
-> A tool's listing is a menu. Everything on it should be something you can order. Now the listing
-> and the lookup both go through `Kind::arg`, so they can't disagree. The test for the listing
-> gained a line that pins `foliage-kind: needles leaves none`, so the two spellings stay apart: the
-> phrase for messages, the dashed word for the command line.
+> A listing is a menu: everything on it should be something you can order. The listing and the
+> lookup now share `Kind::arg`, so they can't drift apart.
+
+The listing's test now pins `foliage-kind: needles leaves none`, which keeps the two spellings
+apart: the phrase for messages, the dashed word for the command line.
 
 ## What "done" meant
 
