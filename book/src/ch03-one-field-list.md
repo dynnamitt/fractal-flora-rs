@@ -3,18 +3,15 @@
 *Code at [`ch03`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch03).*
 
 A tree in this book is shaped by a few dozen numbers, switches and named choices. Take `depth`, the
-number of generations a branch can fork. It is a whole number. It must lie between 1 and 12. It is
-8 unless someone says otherwise. A settings panel shows it near the top, labelled "Generations
-(max)". The tree builder reads it as a small integer.
+number of generations a branch can fork: a whole number from 1 to 12, 8 by default, shown near the
+top of a panel as "Generations (max)", and read by the tree builder as a small integer.
 
-That is six facts about one field, and they are needed in different places. The panel wants the
-label, the range and the tier. The tree builder wants a typed struct. A species file names the
-field by a string, so something has to find it by that string. And the default has to come from
-somewhere when a species leaves the field out.
+Those facts are needed in different places. The panel wants the label, the range and the tier. The
+tree builder wants a typed struct. A species file names the field by a string, so something has to
+find it by that string. And a species that leaves the field out still needs a default.
 
-Write those facts down in four places and they will drift. Someone widens the range in the panel
-and forgets the checker. Someone adds a field to the struct and forgets the lookup by name. This
-chapter declares each field exactly once and makes everything else from that one declaration.
+Write those facts down in four places and they drift: someone widens the range in the panel and
+forgets the checker. This chapter declares each field once and makes everything else from that.
 
 The tool is `flora-fields`. Given a module name, it prints the rows a panel would show for it.
 
@@ -40,11 +37,11 @@ pub enum Value {
 }
 ```
 
-This is the same move as chapter 2's `Kind`: erase the type, keep what the caller needs. `Value`
-doesn't know about `Phyllo`. It holds the name `"golden"`, which is all a panel or a message
-needs. Because the name is a `&'static str`, the whole enum is `Copy` and can live in a `const`.
-
-`Value` also implements `Display`, so `Num(55.0)` prints as `55` and `Name("golden")` as `golden`.
+It's the same move as chapter 2's [`Kind`](ch02-field-kinds-as-types.md#a-registry-of-kinds-with-the-type-erased):
+erase the type, keep what the caller needs. `Value` doesn't know about `Phyllo`; it holds the name
+`"golden"`, which is all a panel or a message needs. Because the name is a `&'static str`, the enum
+is `Copy` and can live in a `const`. Its `Display` prints `Num(55.0)` as `55` and `Name("golden")`
+as `golden`.
 
 ## A type that carries its range
 
@@ -82,12 +79,11 @@ pub enum Ty {
 Each variant carries exactly the data that makes sense for it
 ([RPL 6.1](https://doc.rust-lang.org/book/ch06-01-defining-an-enum.html)). `Bool` has no range, so
 it has no fields. An enum's "range" is its list of names, and `Name` holds the `NAMES` slice that
-`kebab_enum!` already wrote. Chapter 2 kept `NAMES` as a constant so that a `const` table could hold
+`kebab_enum!` already wrote. Chapter 2 kept `NAMES` a constant so that a `const` table could hold
 it; this is that table.
 
-`Ty` has two small methods, `label` (`int`, `num`, `bool`, `enum`) and `range_text` (`1–12`,
-`planar/golden/…`, `—`). Both are a single `match` used as an expression: each arm *is* the answer,
-with no variable assigned along the way.
+`Ty`'s two small methods, `label` (`int`, `num`, `bool`, `enum`) and `range_text` (`1–12`,
+`planar/golden/…`, `—`), are each a single `match` used as an expression: each arm *is* the answer.
 
 ## A field, and a module of fields
 
@@ -114,12 +110,11 @@ pub struct Field {
 }
 ```
 
-Nothing in `Field` owns heap memory. Every part is `Copy` and `'static`, so a whole slice of fields
-can be a constant in the binary, built at compile time. `Tier`, defined in chapter 2 without a use,
-finally has one.
+Every part is `Copy` and `'static`, so a whole slice of fields can be a constant in the binary,
+laid out at compile time. `Tier`, defined in chapter 2 without a use, finally has one.
 
-Fields come in groups. A species file has a `form` block, a `world` block, a `wood` block. Each
-group is a *module*, and each module is a Rust struct:
+Fields come in groups: a species file has a `form` block, a `world` block, a `wood` block. Each
+group is a *module*, and each module is a Rust struct that implements this trait:
 
 **`crates/flora-core/src/schema.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch03/crates/flora-core/src/schema.rs))
 
@@ -138,19 +133,21 @@ pub trait Module: Default {
 }
 ```
 
-`NAME` is an associated constant, like `Named::WHAT`: a fact about the type, not about one value.
-`fields()` takes no `self` for the same reason. `Default` is a supertrait, so every module can be
-built from its defaults.
+`NAME` is an associated constant, a fact about the type like
+[`Named::WHAT`](ch02-field-kinds-as-types.md#the-trait-what-every-named-choice-knows), and `fields()` takes no `self` for
+the same reason. `Default` is a supertrait, so every module can be built from its defaults.
 
-`get` and `set` are the bridge between the typed struct and the string-keyed world of species
-files. `get` returns a new `Value`. `set` is the one spot in this chapter that mutates: it takes
-`&mut self` and reports success as a `bool`. That is enough to fill a struct from defaults and
-edits, but it is not the shape the rest of the book wants. A later chapter turns it into a method
-that returns a new module instead.
+`get` and `set` bridge the typed struct and the string-keyed species files. `get` returns a new
+`Value`. `set` is the one spot in this chapter that mutates: it takes `&mut self` and reports
+success as a `bool`. A later chapter turns it into a method that returns a new module instead.
 
-The doc comment on `set` is longer than it first was, and the extra words matter.
+The doc comment on `set` is longer than it first was.
 
 > **Review lesson: a `bool` result needs a doc that says what `false` means**
+>
+> The old doc said `set` refuses "a value of the wrong type". But `Int(300)` is an `Int`, and
+> `depth` still refuses it, since 300 doesn't fit a `u8`. `Int(99)` is accepted, though `depth`
+> stops at 12.
 >
 > **Before:** **`crates/flora-core/src/schema.rs`** at `ch03-simplify` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch03-simplify/crates/flora-core/src/schema.rs))
 >
@@ -167,20 +164,14 @@ The doc comment on `set` is longer than it first was, and the extra words matter
 > fn set(&mut self, field: &str, v: Value) -> bool;
 > ```
 >
-> "The wrong type" sounds clear until you try it. `set("depth", Value::Int(300))` passes an `Int`
-> to an int field, so the type looks right, yet it returns `false`: 300 doesn't fit in a `u8`.
-> `set("depth", Value::Int(99))` returns `true`, even though `depth` stops at 12. A reader of the old
-> comment could guess wrong both ways.
->
-> A `bool` carries no reason. When a function answers only yes or no, its doc is the only place the
-> reason can live, so it has to name the cases. The new comment does that, and it also says what the
-> function *doesn't* do. Hard ranges are a separate job, done once for a whole spec in chapter 6.
-> The review added a unit test for both refusals, so the doc and the behaviour stay together.
+> A `bool` carries no reason, so the doc has to name the cases, including what isn't checked.
+
+Hard ranges are a separate job, done once for a whole spec in chapter 6.
 
 ## From a Rust type to a `Value` and back
 
-The struct for `form` has a `u8`, a `Phyllo` and an `f64` in it. `get` and `set` need to turn each
-of those into a `Value` and back. That is one small trait:
+The `form` struct holds a `u8`, a `Phyllo` and an `f64`. `get` and `set` turn each into a `Value`
+and back through one small trait:
 
 **`crates/flora-core/src/schema.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch03/crates/flora-core/src/schema.rs))
 
@@ -219,22 +210,25 @@ impl<T: Named> FieldValue for T {
 }
 ```
 
-The `u8` impl is where `Int(300)` gets refused. `i.try_into()` is the checked conversion from
-`i64` to `u8`, and `.ok()` turns its `Result` into the `Option` the trait asks for. No comparison
-against 255 is written anywhere; the standard library already knows the bounds of `u8`.
+The `u8` impl is where `Int(300)` gets refused. `try_into()` is the checked conversion from `i64`
+to `u8`, and `.ok()` turns its `Result` into the `Option` the trait asks for. Nobody writes a
+comparison against 255; the standard library already knows the bounds of `u8`.
 
 The last impl is a *blanket* implementation
-([RPL 10.2](https://doc.rust-lang.org/book/ch10-02-traits.html)): every type that is `Named` is
-also a `FieldValue`. It reuses chapter 2's `parse`, so a field set to `"spiral"` is refused by the
-same code that refuses it on the command line.
+([RPL 10.2](https://doc.rust-lang.org/book/ch10-02-traits.html)): every `Named` type is also a
+`FieldValue`. It reuses chapter 2's `parse`, so a field set to `"spiral"` is refused by the same
+code that refuses it on the command line.
 
-Rust usually refuses a blanket impl next to concrete ones that might overlap. These can't overlap.
-`Named` belongs to this crate, so the compiler can see that `u8`, `f64` and `bool` don't implement
-it, and the orphan rule stops any other crate from adding such an impl.
+Rust usually refuses a blanket impl beside concrete ones that might overlap. These can't: `Named`
+belongs to this crate, so the compiler can see that `u8`, `f64` and `bool` don't implement it, and
+the orphan rule stops any other crate from adding such an impl.
 
-That impl was not blanket at first.
+It wasn't blanket at first.
 
 > **Review lesson: implement for the trait, not for the one type you have today**
+>
+> The impl named `Phyllo`, but its body only called `as_str` and `parse`, which every `Named` type
+> has. Each new enum field would have needed the same eight lines, pasted and renamed.
 >
 > **Before:** **`crates/flora-core/src/schema.rs`** at `ch03-impl` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch03-impl/crates/flora-core/src/schema.rs))
 >
@@ -248,19 +242,15 @@ That impl was not blanket at first.
 > impl<T: Named> FieldValue for T {
 > ```
 >
-> The body didn't change by a single character. It never mentioned `Phyllo`: it called `as_str` and
-> `parse`, which every `Named` type has. Only the header tied it to one enum.
->
-> That tie would have cost a copy per enum. The seedling schema already has `FoliageKind`, and the
-> full schema adds bark kinds and more. Each would need the same eight lines, pasted and renamed.
-> With the blanket impl, any enum declared with `kebab_enum!` can be a field's type, with no extra
-> line anywhere. When a body uses only a trait's methods, let the header say so.
+> Any `kebab_enum!` can now be a field's type for free. When a body uses only a trait's methods,
+> let the header say so.
 
 ## Declaring the modules: `schema!`
 
-Now the struct, its `Default`, its field table and its `get`/`set` all have to agree on the same
-list of fields. That is the problem chapter 2 solved for enums, and the answer is the same: write
-the list once and let a declarative macro
+The struct, its `Default`, its field table and its `get`/`set` now all have to agree on one list
+of fields. Chapter 2 solved that problem for enums with
+[`kebab_enum!`](ch02-field-kinds-as-types.md#one-list-three-impls-kebab_enum), and the answer is the same: write the list
+once and let a declarative macro
 ([RPL 20.5](https://doc.rust-lang.org/book/ch20-05-macros.html)) write the rest. This is pattern
 [P15](https://github.com/Webstep/bonsai-gen-rs/blob/main/docs/rust-patterns.md): a schema declared
 as data, with the code that serves it generated from that data.
@@ -314,29 +304,25 @@ macro_rules! schema {
 }
 ```
 
-Read the matcher first. Each field is one line: a Rust name, the name used in species files, the
-Rust type, the default, the `Ty`, the tier, the label and the unit. Every output then comes from the
-same `$(...)+` repetition, so there are five copies of the list in the expansion and one in the
-source.
+In the matcher, each field is one line: a Rust name, the species-file name, the Rust type, the
+default, the `Ty`, the tier, the label and the unit. Every output comes from the same `$(...)+`
+repetition, so the expansion has five copies of the list and the source has one.
 
-Some details carry more weight than they look:
+A few details carry more weight than they look:
 
 - **Two names per field.** `$field` is the Rust name, `$json` the species-file name. Today they
-  match. Chapter 4's foliage has a field called `perTip`, which is not how a Rust field is spelled.
-- **The label is the doc.** `#[doc = $label]` documents each struct field, so the crate's
-  `deny(missing_docs)` from chapter 1 is satisfied by the label the panel needs anyway.
-- **`Default` is one struct literal.** It is built from the repetition in a single expression, not
-  by assigning fields one at a time. Each default goes through `FieldValue::from_value`, the same
-  conversion `set` uses, so a default that doesn't fit its Rust type panics. The simplify pass added
-  a unit test that builds every module's `Default` and compares it to its table, so that panic shows
-  up in `cargo test`, not in a user's session.
-- **The table is a `const` inside the function.** `fields()` returns a borrow of it. Nothing is
-  built or allocated on a call; the slice was laid out at compile time.
+  match; chapter 4's foliage has `perTip`, which isn't how a Rust field is spelled.
+- **The label is the doc.** `#[doc = $label]` satisfies the crate's
+  [`deny(missing_docs)`](ch01-a-workspace-for-a-tree.md#one-library-many-binaries) with the label the panel needs anyway.
+- **`Default` is one struct literal**, built in a single expression rather than field by field.
+  Each default goes through `FieldValue::from_value`, the conversion `set` uses, so a default that
+  doesn't fit its Rust type panics. The simplify pass added a test that builds every module's
+  `Default`, so that panic shows up in `cargo test`, not in a user's session.
+- **The table is a `const` inside the function.** `fields()` returns a borrow of it, so a call
+  builds and allocates nothing.
 - **The tier is an identifier.** The macro writes `$crate::kinds::Tier::$tier`, so a declaration
-  says `Primary` without importing `Tier`.
-
-Chapter 2's lesson about paths shows up here too: the crate's own items are reached through
-`$crate::…`, so the macro works from any module that calls it.
+  says `Primary` without importing `Tier`. Crate items go through `$crate::…` for the
+  [reason chapter 2 gave](ch02-field-kinds-as-types.md#one-list-three-impls-kebab_enum).
 
 Here is the whole seedling schema that doesn't depend on a kind:
 
@@ -369,15 +355,14 @@ schema! {
 }
 ```
 
-Each line is a row of a table, and it reads like one. Adding a field is one more line; the struct,
-the default, the panel row and the lookup by name all follow. Every field is `Primary` for now. The
-`Detail` tier will fill up once the full schema arrives.
+Each line reads like a row of a table. Adding a field is one more line; the struct, the default,
+the panel row and the lookup by name all follow. Every field is `Primary` for now; `Detail` fills up
+with the full schema.
 
 ## A table of modules
 
-The tool needs to find a module by name. These three modules are the *fixed* ones: their fields
-are the same for every species. Foliage is different, since its fields depend on its kind, and it
-gets its own chapter next.
+The tool finds a module by name. These three are the *fixed* modules, whose fields are the same for
+every species. Foliage's fields depend on its kind, so it gets the next chapter.
 
 **`crates/flora-core/src/schema.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch03/crates/flora-core/src/schema.rs))
 
@@ -404,14 +389,17 @@ pub fn fixed_fields(module: &str) -> Option<&'static [Field]> {
 }
 ```
 
-`FIXED` pairs each name with a function pointer, the same trick as `Kind::check` in chapter 2.
-`Form::fields` is an associated function with no `self`, so it is already a plain `fn` and can sit
-in a `const`.
+`FIXED` pairs each name with a function pointer, like
+[`Kind::check`](ch02-field-kinds-as-types.md#a-registry-of-kinds-with-the-type-erased). `Form::fields` is an associated
+function with no `self`, so it's already a plain `fn` and can sit in a `const`. `fixed_fields` has
+the shape of chapter 2's [`parse`](ch02-field-kinds-as-types.md#parsing-and-the-error-that-says-what-would-work): walk the
+table, `find` the row, `map` it to the answer. That shape came from the simplify pass.
 
-`fixed_fields` is a pipeline with the same shape as chapter 2's `parse`: walk the table, `find` the
-matching row, `map` it to the answer. It looks this way because of the simplify pass.
-
-> **Review lesson: one table instead of a list and a `match`**
+> **Review lesson: a lookup should read the list, not repeat it**
+>
+> The modules were listed twice: in `FIXED`, for the error message, and in the `match`, for the
+> lookup. Nothing tied the two together. Add a module to `FIXED`, forget the `match`, and
+> `flora-fields` would offer a module in its error and then refuse it.
 >
 > **Before:** **`crates/flora-core/src/schema.rs`** at `ch03-impl` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch03-impl/crates/flora-core/src/schema.rs))
 >
@@ -448,19 +436,13 @@ matching row, `map` it to the answer. It looks this way because of the simplify 
 >         .map(|(_, fields)| fields())
 > ```
 >
-> The old code listed the modules twice: once in `FIXED`, for the error message, and once in the
-> `match`, for the lookup. Nothing tied the two together. Add a module to `FIXED` and forget the
-> `match`, and `flora-fields` would offer a module in its error message and then refuse it.
->
-> Now the name and the table travel as a pair, in one row. There is no second list to forget. The
-> branching code became data plus a three-step pipeline, and adding a module is one line in a
-> `const`. The test that checks every name in `FIXED` resolves to a non-empty table now also checks
-> that `"forms"` resolves to nothing.
+> Now each name travels with its table in one row, so there's no second list to forget. Branching
+> code became data plus a three-step pipeline, and adding a module is one line in a `const`.
 
 ## One row of the panel
 
-The last piece in the library formats a field as a row. Its column widths are tunable numbers, so
-they sit in a named block at the top of the file:
+The last library piece formats a field as a row. Its column widths live in a
+[named block at the top of the file](ch01-a-workspace-for-a-tree.md#the-first-module-things-every-tool-shares):
 
 **`crates/flora-core/src/schema.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch03/crates/flora-core/src/schema.rs))
 
@@ -490,12 +472,12 @@ pub fn row(f: &Field) -> String {
 }
 ```
 
-The unit is handled without an `if`. `map` turns `Some("°")` into `Some(" (°)")`, and
-`unwrap_or_default` turns `None` into an empty string. The `format!` then appends it either way.
+The unit needs no `if`: `map` turns `Some("°")` into `Some(" (°)")`, `unwrap_or_default` turns
+`None` into an empty string, and `format!` appends either.
 
-`def` and `tier` go through `to_string()` first. The `{:<6}` padding is applied by `String`'s
-formatter; a type's own `Display` impl may ignore width, and these do, because they write with
-`write!` and `write_str`.
+`def` and `tier` go through `to_string()` first because the padding is applied by `String`'s
+formatter. A type's own `Display` may ignore width, and these do: they write with `write!` and
+`write_str`.
 
 ## The binary
 
@@ -531,24 +513,23 @@ fn main() -> ExitCode {
 }
 ```
 
-It has the shape every tool now has: a pure `run` that returns the output or an error, and a
-`main` that hands it to `cli::finish`.
+It has the [shape every tool now has](ch02-field-kinds-as-types.md#the-binary): a pure `run`, and a `main` that hands its
+result to `cli::finish`.
 
-This tool takes exactly one argument, so it doesn't need `flora-kinds`' `match` with three arms. A
-`let … else` ([RPL 6.3](https://doc.rust-lang.org/book/ch06-03-if-let.html)) with the slice pattern
-`[module]` binds the one argument or bails out with the usage error. After that line, `module` is
-simply there.
+The tool takes exactly one argument, so instead of `flora-kinds`' `match`, a `let … else`
+([RPL 6.3](https://doc.rust-lang.org/book/ch06-03-if-let.html)) with the slice pattern `[module]`
+binds it or bails out with the usage error. After that line, `module` is simply there.
 
-The error message takes the names from `FIXED`. `FIXED.map(...)` is the array's own `map`: it
-returns a *new* array of three names and leaves `FIXED` alone, and `join` reads it as a slice. The
-listing is the same pipeline as before: a row per field, collected straight into one `String`.
+The error message takes its names from `FIXED`. `FIXED.map(...)` is the array's own `map`: it
+returns a *new* array of names and leaves `FIXED` alone. The listing collects a row per field
+straight into one `String`.
 
 `cli::TOOLS` gained its third entry, so `flora --help` now lists `flora-fields`.
 
 ## What "done" meant
 
-The chapter's first test runs the tool on `form` and compares its whole output to a stored
-snapshot. This is the first use of `insta`, chosen back in chapter 1:
+The chapter's first test runs the tool on `form` and compares the whole output to a stored
+snapshot, the first use of `insta`, chosen back in chapter 1:
 
 **`crates/flora-core/tests/ch03.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch03/crates/flora-core/tests/ch03.rs))
 
@@ -556,17 +537,15 @@ snapshot. This is the first use of `insta`, chosen back in chapter 1:
 insta::assert_snapshot!(r.out);
 ```
 
-The snapshot lives in `tests/snapshots/ch03__form_table.snap`, and its first row is the goal
-of the chapter: `depth`, `int`, `1–12`, `def 8`. A change to a label, a range or a column width
-shows up as a diff to review, not as a vague failure.
+The snapshot is `tests/snapshots/ch03__form_table.snap`, and its first row is the chapter's goal:
+`depth`, `int`, `1–12`, `def 8`. A changed label, range or column width shows up as a diff to
+review, not a vague failure.
 
 ## What we have
 
-A field is now one line of a `schema!` block. From it come a typed struct for the code, a
-`Default`, a `const` table for panels and messages, and lookup by name in both directions. `Value`
-and `Ty` give any field's value and type one shape. `FieldValue` connects the Rust types to that
-shape, and any `kebab_enum!` joins in for free. `FIXED` lists the modules as data, and `row` turns a
-field into a line a person can read.
+A field is now one line of a `schema!` block, and from it come a typed struct, a `Default`, a
+`const` table for panels and messages, and lookup by name both ways. `FieldValue` connects Rust
+types to `Value`, and any `kebab_enum!` joins in for free.
 
 From the repository root:
 
@@ -595,6 +574,6 @@ flora-kinds   lists every named choice, or checks one
 flora-fields  prints a module's fields
 ```
 
-Foliage is missing from that list of modules, on purpose. Its fields depend on its kind: needles
-have `years` and `len`, leaves have `perTip` and `size`. The next chapter makes that a type, so a
-resolved foliage value can't hold the fields of the wrong kind.
+Foliage is missing from that list on purpose. Its fields depend on its kind: needles have `years`
+and `len`, leaves have `perTip` and `size`. The next chapter makes that a type, so a resolved
+foliage value can't hold the wrong kind's fields.
