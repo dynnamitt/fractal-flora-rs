@@ -8,7 +8,7 @@ builds to wasm, beside an existing JavaScript lab of the same generator. Now and
 shows a few lines of that JavaScript next to the Rust, where the contrast teaches something.
 
 `[P5]` = pattern 5 in bonsai-gen-rs's [rust-patterns.md](https://github.com/Webstep/bonsai-gen-rs/blob/main/docs/rust-patterns.md).
-*JS:* = JavaScript worth comparing with the Rust.
+*JS:* = a JavaScript snippet side by side with the Rust, where the Rust pattern is most alien to a JS developer.
 **Learn more** entries are placeholders, written last.
 
 ---
