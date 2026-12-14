@@ -1,7 +1,7 @@
 //! `flora-schema`: the schema's named choices, listed and checked.
 
 use flora_core::cli::{EXIT_INVALID, EXIT_USAGE, finish};
-use flora_core::schema::kinds::{KINDS, Kind};
+use flora_core::schema::kinds::{KINDS, find};
 use std::process::ExitCode;
 
 const USAGE: &str = "usage:
@@ -25,19 +25,13 @@ fn run(args: Vec<String>) -> Result<String, (u8, String)> {
 fn list_kinds() -> String {
     KINDS
         .iter()
-        .map(|k| format!("{}: {}\n", k.arg(), k.names.join(" ")))
+        .map(|k| format!("{}: {}\n", k.what, k.names.join(" ")))
         .collect()
 }
 
 fn check_name(kind: &str, name: &str) -> Result<String, (u8, String)> {
-    let found = KINDS.iter().find(|k| k.arg() == kind).ok_or_else(|| {
-        let kinds: Vec<String> = KINDS.iter().map(Kind::arg).collect();
-        (
-            EXIT_INVALID,
-            format!("\"{kind}\" is not a kind. Kinds are {}.", kinds.join(", ")),
-        )
-    })?;
-    (found.check)(name)
+    find(kind)
+        .and_then(|k| k.check(name))
         .map(|()| format!("{name}\n"))
         .map_err(|e| (EXIT_INVALID, e.to_string()))
 }

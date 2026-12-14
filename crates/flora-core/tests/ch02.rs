@@ -40,7 +40,10 @@ fn accepts_a_known_name() {
 fn refuses_an_unknown_kind() {
     let r = run(SCHEMA, &["kinds", "bark", "plates"]);
     assert_eq!(r.code, 1);
-    assert!(r.err.contains(r#""bark" is not a kind."#) && r.err.contains("foliage-kind"));
+    assert!(
+        r.err
+            .contains(r#"kind "bark" is not one of phyllo, foliage-kind, tier."#)
+    );
 }
 
 #[test]
