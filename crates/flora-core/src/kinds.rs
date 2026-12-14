@@ -96,7 +96,7 @@ kebab_enum! {
 }
 
 kebab_enum! {
-    /// How prominent a field is in a panel.
+    /// How central a field is: `primary` fields shape the tree, `detail` fields fine-tune it.
     pub enum Tier: "tier" { Primary => "primary", Detail => "detail" }
 }
 

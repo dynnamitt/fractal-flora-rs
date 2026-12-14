@@ -110,7 +110,7 @@ pub struct Field {
     pub ty: Ty,
     /// The core default.
     pub def: Value,
-    /// How prominent it is in a panel.
+    /// How central it is: primary or detail.
     pub tier: Tier,
     /// A label for people.
     pub label: &'static str,
