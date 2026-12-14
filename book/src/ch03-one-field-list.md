@@ -3,17 +3,17 @@
 *Code at [`ch03`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch03).*
 
 A tree in this book is shaped by a few dozen numbers, switches and named choices. Take `depth`, the
-number of generations a branch can fork: a whole number from 1 to 12, 8 by default, shown near the
-top of a panel as "Generations (max)", and read by the tree builder as a small integer.
+number of generations a branch can fork: a whole number from 1 to 12, 8 by default, labelled
+"Generations (max)" when a tool lists it, and read by the tree builder as a small integer.
 
-Those facts are needed in different places. The panel wants the label, the range and the tier. The
+Those facts are needed in different places. A listing wants the label, the range and the tier. The
 tree builder wants a typed struct. A species file names the field by a string, so something has to
 find it by that string. And a species that leaves the field out still needs a default.
 
-Write those facts down in four places and they drift: someone widens the range in the panel and
+Write those facts down in four places and they drift: someone widens the range in the listing and
 forgets the checker. This chapter declares each field once and makes everything else from that.
 
-The tool is `flora-fields`. Given a module name, it prints the rows a panel would show for it.
+The tool is `flora-fields`. Given a module name, it prints one row per field: type, range, default, tier and label.
 
 ## A value of any type
 
@@ -39,7 +39,7 @@ pub enum Value {
 
 It's the same move as chapter 2's [`Kind`](ch02-field-kinds-as-types.md#a-registry-of-kinds-with-the-type-erased):
 erase the type, keep what the caller needs. `Value` doesn't know about `Phyllo`; it holds the name
-`"golden"`, which is all a panel or a message needs. Because the name is a `&'static str`, the enum
+`"golden"`, which is all a listing or a message needs. Because the name is a `&'static str`, the enum
 is `Copy` and can live in a `const`. Its `Display` prints `Num(55.0)` as `55` and `Name("golden")`
 as `golden`.
 
@@ -313,11 +313,10 @@ A few details carry more weight than they look:
 - **Two names per field.** `$field` is the Rust name, `$json` the species-file name. Today they
   match; chapter 4's foliage has `perTip`, which isn't how a Rust field is spelled.
 - **The label is the doc.** `#[doc = $label]` satisfies the crate's
-  [`deny(missing_docs)`](ch01-a-workspace-for-a-tree.md#one-library-many-binaries) with the label the panel needs anyway.
+  [`deny(missing_docs)`](ch01-a-workspace-for-a-tree.md#one-library-many-binaries) with the label the listing needs anyway.
 - **`Default` is one struct literal**, built in a single expression rather than field by field.
   Each default goes through `FieldValue::from_value`, the conversion `set` uses, so a default that
-  doesn't fit its Rust type panics. The simplify pass added a test that builds every module's
-  `Default`, so that panic shows up in `cargo test`, not in a user's session.
+  doesn't fit its Rust type panics.
 - **The table is a `const` inside the function.** `fields()` returns a borrow of it, so a call
   builds and allocates nothing.
 - **The tier is an identifier.** The macro writes `$crate::kinds::Tier::$tier`, so a declaration
@@ -356,7 +355,7 @@ schema! {
 ```
 
 Each line reads like a row of a table. Adding a field is one more line; the struct, the default,
-the panel row and the lookup by name all follow. Every field is `Primary` for now; `Detail` fills up
+the listed row and the lookup by name all follow. Every field is `Primary` for now; `Detail` fills up
 with the full schema.
 
 ## A table of modules
@@ -393,7 +392,7 @@ pub fn fixed_fields(module: &str) -> Option<&'static [Field]> {
 [`Kind::check`](ch02-field-kinds-as-types.md#a-registry-of-kinds-with-the-type-erased). `Form::fields` is an associated
 function with no `self`, so it's already a plain `fn` and can sit in a `const`. `fixed_fields` has
 the shape of chapter 2's [`parse`](ch02-field-kinds-as-types.md#parsing-and-the-error-that-says-what-would-work): walk the
-table, `find` the row, `map` it to the answer. That shape came from the simplify pass.
+table, `find` the row, `map` it to the answer.
 
 > **Review lesson: a lookup should read the list, not repeat it**
 >
@@ -439,7 +438,7 @@ table, `find` the row, `map` it to the answer. That shape came from the simplify
 > Now each name travels with its table in one row, so there's no second list to forget. Branching
 > code became data plus a three-step pipeline, and adding a module is one line in a `const`.
 
-## One row of the panel
+## One row per field
 
 The last library piece formats a field as a row. Its column widths live in a
 [named block at the top of the file](ch01-a-workspace-for-a-tree.md#the-first-module-things-every-tool-shares):
@@ -544,7 +543,7 @@ review, not a vague failure.
 ## What we have
 
 A field is now one line of a `schema!` block, and from it come a typed struct, a `Default`, a
-`const` table for panels and messages, and lookup by name both ways. `FieldValue` connects Rust
+`const` table for listings and messages, and lookup by name both ways. `FieldValue` connects Rust
 types to `Value`, and any `kebab_enum!` joins in for free.
 
 From the repository root:

@@ -28,8 +28,10 @@ Is a coder who enjoys reading: give them the problem first, then the shape of th
 - **Barely any test code.** At most one line of the first test, to show what "done" meant.
 - **End with the binary running:** the command and its real output (run it with `cargo run --bin <bin>` only if the chapter's tests passed).
 - Link the RPL chapters and patterns from the TOC entry where they help, not as a list.
-- Never present the book as a port, and don't mention the JavaScript version.
+- **Explain through what the book has built.** So far that's the crate's API and what the binaries print. Don't lean on a UI the book hasn't built yet (a panel, a slider); UIs get their turn in later parts.
+- **JavaScript, sparingly.** The same generator exists in JavaScript ([fractal_flora-js](https://github.com/dynnamitt/fractal_flora-js), `src/core/`). Now and then, a short JS snippet next to the Rust is welcome where the contrast teaches something about Rust (enums instead of strings, wrapping maths, ownership); one or two per chapter at most, labelled with its file like any block. Never frame the book as a port.
 - **Tone:** a colleague showing you something neat. Use "you" and contractions, and allow the odd dry aside. Plain, short sentences, one idea per paragraph. No filler, no hype, no exclamation marks.
+- **No process talk.** The book teaches the code, not how the project made it. Don't narrate what a review or simplify pass "also" did, which tests were added, or what a commit touched beyond its lesson. Such a fact earns a footnote only when the code it is about is shown in the chapter.
 - **Don't explain twice.** If an earlier chapter in `book/src/` already explains a technique, link to it with one sentence instead of explaining it again.
 - About 1,500–2,500 words.
 

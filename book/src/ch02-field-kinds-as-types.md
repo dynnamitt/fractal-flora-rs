@@ -205,9 +205,6 @@ caller doesn't need the trait in scope. The first version missed one.
 > `macro_rules!` hygiene covers local variables, not paths. `::core::result::Result` starts from
 > the root, so nothing in the caller can shadow it.
 
-The review also added a unit test that declares its own `Result` alias and expands the macro next
-to it, so the mistake can't come back unnoticed.
-
 Here are the three enums the seedling schema needs so far:
 
 **`crates/flora-core/src/kinds.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02/crates/flora-core/src/kinds.rs))
@@ -316,7 +313,7 @@ word.
 > }
 > ```
 >
-> **After:** **`crates/flora-core/src/kinds.rs`** at `ch02-simplify` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02-simplify/crates/flora-core/src/kinds.rs))
+> **After:** **`crates/flora-core/src/kinds.rs`** at `ch02-simplify` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02-simplify/crates/flora-core/src/kinds.rs))[^tidy]
 >
 > ```rust
 > /// One named choice, with its type erased: what it's called, its names, and a check for one name.
@@ -337,9 +334,7 @@ word.
 > The list of every named choice is a fact about the schema, not about one tool, so it lives with
 > the schema. Two copies of a registry is exactly the drift `kebab_enum!` exists to prevent.
 
-The move tidied two things on the way. The fixed-size `[Kind; 3]` became a slice, so adding a kind
-no longer means editing a number too. And the free function `arg_name(k.what)` became the method
-`k.arg()`, next to the field it reads.
+[^tidy]: `[Kind; 3]` is now a slice, so a new kind edits no count, and `arg_name(k.what)` is now the method `k.arg()`, next to the field it reads.
 
 ## The binary
 
@@ -470,8 +465,8 @@ at first.
 > tool, so no tool can get it subtly wrong. And `run` can be called and checked like any other
 > function.
 
-The same pass moved chapter 1's `flora` onto `finish` too, so every binary in the book ends the
-same way:
+Chapter 1's `flora` now ends through `finish` as well, so every binary in the book ends the same
+way:
 
 **`crates/flora-core/src/bin/flora.rs`**
 
@@ -503,8 +498,6 @@ The tuple match is unchanged; the arms now produce values, not effects. The help
 
 ## Print what the user can type back
 
-One last fix came from reading the tool's output as a user would.
-
 > **Review lesson: output you can paste back as input**
 >
 > The listing printed `foliage kind`, but the tool only accepts `foliage-kind`. Copy a line from
@@ -524,9 +517,6 @@ One last fix came from reading the tool's output as a user would.
 >
 > A listing is a menu: everything on it should be something you can order. The listing and the
 > lookup now share `Kind::arg`, so they can't drift apart.
-
-The listing's test now pins `foliage-kind: needles leaves none`, which keeps the two spellings
-apart: the phrase for messages, the dashed word for the command line.
 
 ## What "done" meant
 
