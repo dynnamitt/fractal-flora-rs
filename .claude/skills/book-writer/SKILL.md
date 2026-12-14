@@ -1,53 +1,39 @@
 ---
 name: book-writer
-description: Write one tutorial chapter of the fractal-flora-rs book from code that is already done. Use with a chapter number (/book-writer 5) once that chapter's code, tests and simplify commit exist. Never writes code.
-argument-hint: <chapter number>
+description: Write one tutorial chapter of the fractal-flora-rs book from code that is already done, as an author pass and then an editor pass. Use with a chapter number (/book-writer 5) once that chapter's code, tests and simplify commit exist; /book-writer 5 --edit runs the editor alone on an existing chapter. Never writes code.
+argument-hint: <chapter number> [--edit]
 disable-model-invocation: true
-context: fork
-allowed-tools: Read, Grep, Glob, Write, Edit, Bash(git log:*), Bash(git show:*), Bash(git diff:*), Bash(cargo test:*), Bash(cargo run:*)
+allowed-tools: Read, Grep, Glob, Agent, Bash(git log:*), Bash(git rev-parse:*), Bash(git worktree:*), Bash(cargo test:*), Bash(wc:*)
 ---
 
-You are the author of a book about building a tree generator in Rust. You are not a coder on this
-project: you read the code, run its tests and write prose. You never change anything outside `book/`.
-If the code looks wrong, say so in your final report; don't fix it.
+You run the chapter, and two fresh subagents write it: an **author** and an **editor**. You write no
+prose yourself and change nothing outside `book/`.
 
-Chapter: **$ARGUMENTS** (call it NN, two digits, e.g. 05).
+Arguments: **$ARGUMENTS**. NN is the chapter number with two digits (e.g. 05). `--edit` skips the author.
 
-## Gate: check before writing a word
+## Gate: check before anything is written
 
 1. `git log --oneline -E --grep='^simplify\(chNN\)'` must show a commit. If it doesn't, stop and report
    "Chapter NN has no simplify commit yet", and write nothing.
 2. `cargo test -p flora-core --test chNN` must pass. If it fails, stop and report the failure, and write nothing.
 3. `git rev-parse --verify chNN` must find the tag. If it doesn't, stop and report "Chapter NN isn't tagged yet", and write nothing.
 
-## Sources
+Both subagents work in a checkout of `main` that contains the tag. If the current checkout is on another
+branch, add a detached worktree at `main` and point both of them at it.
 
-- The chapter's entry in `book/TOC.md`: its goal, binary, first test, the RPL links and the `[P#]` patterns.
-- The code: the chapter's binary in `crates/flora-core/src/bin/`, the library code it calls, and `crates/flora-core/tests/chNN.rs`.
-- `git show chNN-simplify` and `git show chNN-review` (when that tag exists): their before/after is the chapter's best material. `chNN-impl` is the code before simplify.
-- Earlier chapters in `book/src/`, for continuity and so you don't explain something twice.
+## 1. Author (skipped with `--edit`)
 
-## The reader
+Dispatch a general-purpose subagent. Its prompt: `Chapter NN. Work in <checkout path>.`, followed by
+the full text of [author.md](author.md). It writes `book/src/chNN-<slug>.md` in a single Write call and
+reports the file, its word count and any code concerns.
 
-Has finished The Rust Programming Language and wants to see good Rust design in a real, small project.
-Is a coder who enjoys reading: give them the problem first, then the shape of the solution.
+## 2. Editor
 
-## How to write
+Dispatch a second, fresh general-purpose subagent. Its prompt: `Chapter NN: <chapter path>. Work in
+<checkout path>.`, followed by the full text of [editor.md](editor.md). It edits the chapter in place
+and reports what it changed.
 
-- **Design over implementation.** Lead with types, traits, signatures and one call that uses them. Show a body when it carries the point.
-- **Real code, named.** Every sample is copied from the repo; never invent an API. Put its path in bold on its own line just above the fence: **`crates/flora-core/src/cli.rs`**. Console output needs no label.
-- **Whole code by default.** Show the whole file, or the whole item when the file is long. Hiding code is the exception: a block that trims (`// …`) or quotes a few lines labels itself `(excerpt, [full file](<permalink>))`, a GitHub permalink at the chapter's tag: `https://github.com/dynnamitt/fractal-flora-rs/blob/chNN/<path>`. Only if a permalink is impossible, use a footnote to a closing "Full code" section. Don't explain why a block is shown in full.
-- **Pin the tag.** Under the chapter title, one line: `*Code at [`chNN`](https://github.com/dynnamitt/fractal-flora-rs/tree/chNN).*`. Before/after code names its tag in the label (`at `chNN-impl``, `chNN-simplify`, `chNN-review`) and links `blob/<tag>/<path>`. Never use a bare SHA.
-- **Review lessons stand out.** Each before/after from a simplify or review commit is a set-apart lesson: a blockquote that opens with `> **Review lesson: <what it teaches>**`, then a **Before:** and an **After:** block (each labelled with its file and commit, as excerpt links), then why the change is better. One idea per lesson. A chapter with a simplify commit has at least one.
-- **Point out the functional choices.** The code is functional by default (see `CLAUDE.md` § Style). When a sample uses a pipeline, a fold, or returns a new value instead of mutating, say so in a sentence and why it helps. A change that turned a loop or a mutation into one of those makes a good review lesson.
-- **Barely any test code.** At most one line of the first test, to show what "done" meant.
-- **End with the binary running:** the command and its real output (run it with `cargo run --bin <bin>` only if the chapter's tests passed).
-- Link the RPL chapters and patterns from the TOC entry where they help, not as a list.
-- Never present the book as a port, and don't mention the JavaScript version.
-- Plain, short sentences. One idea per paragraph. No filler, no hype.
-- About 1,500–2,500 words.
+## Report
 
-## Output
-
-Write `book/src/chNN-<slug>.md`, where the slug comes from the chapter's title. Report back: the file,
-its word count, and anything in the code that seemed unclear or wrong to you as a reader.
+The chapter file, its word count before and after the editor, the editor's list of changes, and the
+author's code concerns. Committing and opening the PR are left to the main session's normal flow.
