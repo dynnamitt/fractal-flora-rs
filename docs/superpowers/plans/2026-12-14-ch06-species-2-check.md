@@ -1,18 +1,23 @@
-# Ch06 Parse, don't validate: Implementation Plan
+# Ch06 A species 2: parse, don't validate: Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** type and hard-range checks happen once, report every error, and produce a `Checked` spec whose values are typed and known to be in range.
 
-**Architecture:** `check(&SparseSpec)` walks each part. It looks up each key's `Field` (`spec::field_of`), turns the JSON value into a `schema::Value` against `Field.ty`, and collects errors without stopping at the first. Code after `check` never re-checks. `Value::to_json` writes whole numbers as JSON integers, so `55` survives a round trip as `55`.
+**Architecture:** `check(&SparseSpec)` walks each part. It looks up each key's `InputField` (`species::spec::field_of`), turns the JSON value into a `schema::fields::Value` against `InputField.allowed`, and collects errors without stopping at the first. Code after `check` never re-checks. `Value::to_json` writes whole numbers as JSON integers, so `55` survives a round trip as `55`.
 
 **Tech Stack:** `serde_json`.
 
 **Spec:** `book/TOC.md` Part I ch 6
 
+## Carried from the schema arc
+
+- A JSON integer becomes `Value::Num` for a `num` field (by its `ConfinedValueType`) before `with`; `ConfinedValueType::admits` does the range check.
+- `ClassId` joins `schema::kinds::KINDS`.
+
 ## Global Constraints
 
-Everything in `2026-12-12-part-1-index.md` § Global Constraints applies.
+Everything in `2026-12-14-part-1-index.md` § Global Constraints applies.
 
 ## Review Focus
 
@@ -28,17 +33,17 @@ Everything in `2026-12-12-part-1-index.md` § Global Constraints applies.
 
 **Files:**
 - Create: `crates/flora-core/src/check.rs`
-- Modify: `kinds.rs` (`ClassId`), `schema.rs` (`Value::from_json`, `Value::to_json`), `spec.rs` (new `SpecError` variants), `lib.rs`
-- Test: inline tests in `check.rs` and `schema.rs`
+- Modify: `schema/kinds.rs` (`ClassId`), `schema/fields.rs` (`Value::from_json`, `Value::to_json`), `species/spec.rs` (new `SpecError` variants), `lib.rs`
+- Test: inline tests in `species/check.rs` and `schema/fields.rs`
 
 **Interfaces:**
-- Consumes: `spec::{SparseSpec, SpecError, field_of}`, `schema::{Value, Ty}`, `kinds::{parse, FoliageKind}`
+- Consumes: `species::spec::{SparseSpec, SpecError, field_of}`, `schema::fields::{Value, ConfinedValueType}`, `schema::kinds::{parse, FoliageKind}`
 - Produces:
   - `kebab_enum! ClassId { Conifer => "conifer", Broadleaf => "broadleaf", Experimental => "experimental" }`, WHAT `"class"`
-  - `impl Value { pub fn from_json(ty: &Ty, v: &serde_json::Value) -> Option<Value>; pub fn to_json(&self) -> serde_json::Value }`. `from_json` returns `None` for a wrong type. A whole `Num` within ±2^53 is written as an integer.
+  - `impl Value { pub fn from_json(ty: &ConfinedValueType, v: &serde_json::Value) -> Option<Value>; pub fn to_json(&self) -> serde_json::Value }`. `from_json` returns `None` for a wrong type. A whole `Num` within ±2^53 is written as an integer.
   - New `SpecError` variants and their `Display` text (`got` is the JSON text of the value, from `serde_json::to_string`):
-    - `BadType { path: String, got: String, ty: Ty }` → `form.depth = "8" is not a valid int.`; for an enum: `form.phyllo = "spiral" is not a valid enum (planar, golden, decussate, random).`
-    - `OutOfRange { path: String, got: String, ty: Ty }` → `form.depth = 13 is outside the hard range 1–12.`
+    - `BadType { path: String, got: String, ty: ConfinedValueType }` → `form.depth = "8" is not a valid int.`; for an enum: `form.phyllo = "spiral" is not a valid enum (planar, golden, decussate, random).`
+    - `OutOfRange { path: String, got: String, ty: ConfinedValueType }` → `form.depth = 13 is outside the hard range 1–12.`
     - `UnknownKind { path: String, got: String, allowed: &'static [&'static str] }` → `foliage.kind "moss" is not one of needles, leaves, none.`
     - `UnknownClass { got: String }` → `Unknown class "oak".`
   - `#[derive(Clone, Debug, PartialEq)] pub struct Checked { pub id: Option<String>, pub name: Option<String>, pub class: Option<ClassId>, pub foliage_kind: Option<FoliageKind>, pub values: Vec<(&'static str, &'static str, Value)> }`, where `values` holds (module, field, value) in `parts()` order, then key order
@@ -70,31 +75,31 @@ fn errs(json: &str) -> Vec<String> { check(&parse_spec(json).unwrap()).unwrap_er
 - [ ] **Step 4: Run, expect PASS**
 - [ ] **Step 5: Commit:** `git add -A && git commit -m "ch06: check"`
 
-### Task 2: `flora-check`
+### Task 2: `flora-species check`
 
 **Files:**
-- Create: `crates/flora-core/src/bin/flora-check.rs`, `tests/specs/bad-values.json` (`{"form":{"depth":13,"phyllo":"spiral"}}`)
-- Modify: `cli.rs` (TOOLS += `("flora-check", "checks a species, reporting every error")`)
+- Create: `tests/specs/bad-values.json` (`{"form":{"depth":13,"phyllo":"spiral"}}`)
+- Modify: `bin/flora-species.rs`
 - Test: `crates/flora-core/tests/ch06.rs`
 
 **Interfaces:**
-- Usage: `flora-check <file|->` → `ok` and exit 0; otherwise the parse or check errors, one per line on stderr, exit 1.
+- Usage: `flora-species check <file|->` → `ok` and exit 0; otherwise the parse or check errors, one per line on stderr, exit 1.
 
 - [ ] **Step 1: Write the failing tests**
 
 ```rust
-const CHECK: &str = env!("CARGO_BIN_EXE_flora-check");
-#[test] fn two_bad_fields_give_two_errors() { let r = run(CHECK, &[&spec("bad-values")]); assert_eq!((r.code, r.err.lines().count()), (1, 2)); }
-#[test] fn valid_is_ok() { let r = run(CHECK, &[&spec("maple")]); assert_eq!((r.code, r.out.trim()), (0, "ok")); }
-#[test] fn parse_errors_come_through() { assert!(run(CHECK, &[&spec("two-typos")]).err.contains("form.dept is not a field.")); }
-#[test] fn help_lists_it() { assert!(run(env!("CARGO_BIN_EXE_flora"), &["--help"]).out.contains("flora-check")); }
+const SPECIES: &str = env!("CARGO_BIN_EXE_flora-species");
+#[test] fn two_bad_fields_give_two_errors() { let r = run(SPECIES, &["check", &spec("bad-values")]); assert_eq!((r.code, r.err.lines().count()), (1, 2)); }
+#[test] fn valid_is_ok() { let r = run(SPECIES, &["check", &spec("maple")]); assert_eq!((r.code, r.out.trim()), (0, "ok")); }
+#[test] fn parse_errors_come_through() { assert!(run(SPECIES, &["check", &spec("two-typos")]).err.contains("form.dept is not a field.")); }
+#[test] fn parse_still_works() { assert_eq!(run(SPECIES, &["parse", &spec("maple")]).code, 0); }
 ```
 
 - [ ] **Step 2: Run, expect FAIL:** `cargo test -p flora-core --test ch06`
-- [ ] **Step 3: Implement `flora-check.rs`**
+- [ ] **Step 3: Implement the `check` subcommand**
 - [ ] **Step 4: Run, expect PASS**
-- [ ] **Step 5: Commit:** `git add -A && git commit -m "ch06: flora-check"`
+- [ ] **Step 5: Commit:** `git add -A && git commit -m "ch06: flora-species check"`
 
 ### Task 3: Simplify and open the PR
 
-- [ ] Follow the index § PR flow with NN = 06, branch `ch06-parse-dont-validate`.
+- [ ] Follow the index § PR flow with NN = 06, branch `ch06-species-2-check`.
