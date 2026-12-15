@@ -25,7 +25,7 @@ a tutorial book. Hosted at `github.com/dynnamitt/fractal-flora-rs`; `main` is th
 - Low-poly contract: every tube and ball has 6 segments around; leaves are hexagons (a hexa leaf exists only here, not in the JS); needles are kept. Meshes are `f32`, Y up, centimetres, counter-clockwise front faces.
 - `flora-ffi` holds no geometry and no validation: one `#[repr(C)]` struct out, one free back.
 - The client is native only until `flora-ffi` builds to wasm. It takes the mesh from the library, never from an `.obj`.
-- The book never frames itself as a port, and never mentions v1, the reset, the `draft1/*` tags or any rename. Checks against the JS reference are repo-only tests (`tests/js_species.rs`), not book material.
+- The book never frames itself as a port, and never mentions v1, the reset, the `draft1/*` or `draft2/*` tags or any rename. Checks against the JS reference are repo-only tests (`tests/js_species.rs`), not book material.
 - The book explains things through what it has built so far: the library's API, `sampler`, and from Part III the client. A short JS snippet goes side by side with the Rust where the Rust pattern is most alien to a JS developer (ownership, enums and `match`, `Result`/`?`, traits, macros), one or two per chapter at most.
 
 ## Style

@@ -11,7 +11,7 @@ at the top of your prompt. The gate has already passed.
 - The code at `chNN`: the types and functions the entry names, in `crates/flora-core/src/` (and from Part III, `crates/flora-ffi/` and `client/`), plus the tests that pin them: `#[cfg(test)]` modules and `crates/flora-core/tests/`. The code is written a part at a time, so a file may already hold what later chapters teach: show what this chapter is about and leave the rest for them.
 - `git diff partN-impl partN-simplify` and `git diff partN-simplify partN-review` (when that tag exists): their before/after is the chapter's best material. One diff serves every chapter of the part: take only the hunks about this chapter's code.
 - Earlier chapters in `book/src/`, for continuity and so you don't explain something twice.
-- The first draft: `git show draft1/book:book/src/<file>` has earlier chapters whose review lessons may fit this one, and the `draft1/chNN-impl`, `draft1/chNN-simplify`, `draft1/chNN-review` tags hold their code. A draft lesson keeps its snippets as they are (see lesson.md for its labels). Never mention the draft, a reset or a rename: to the reader, a lesson is a change this code went through.
+- The earlier drafts: `git show draft1/book:book/src/<file>` has chapters whose review lessons may fit this one, and the `draft1/chNN-impl`, `draft1/chNN-simplify`, `draft1/chNN-review` tags hold their code; `draft2/ch01*` and `draft2/ch02*` hold a second draft's code. A draft lesson keeps its snippets as they are (see lesson.md for its labels). Never mention the draft, a reset or a rename: to the reader, a lesson is a change this code went through.
 
 ## The reader
 
