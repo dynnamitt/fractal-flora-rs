@@ -26,8 +26,9 @@ the library's API, its tests, and from Part III the client window.
 **Part goal:** a species written by hand as JSON goes into `sampler`; out comes the resolved species,
 or every mistake in it, each said once and clearly.
 
-The species format has six modules: `form`, `world`, `noise`, `wood`, and two variants picked by
-`kind`: `bark` (seven kinds, no fields) and `foliage` (needles, leaves, mixed, none). Every field has a
+The species format has five modules: `form`, `world`, `noise`, `wood`, and `foliage`, a variant picked
+by `kind` (needles, leaves, mixed, none). Keys that don't change the mesh (`name`, `bark` and a few
+more) are read and dropped. Every field has a
 hard range and a default. Classes (conifer, broadleaf, shrub, herb, experimental, reference) add
 defaults and natural ranges. Leaving a natural range is advice, never an error.
 
@@ -35,7 +36,7 @@ defaults and natural ranges. Leaving a natural range is advice, never an error.
    *First test:* `sampler` with no argument exits 2 with `usage: sampler <species.json>`.
    *Shows:* `fn main() -> ExitCode`, one exit path, `env!("CARGO_BIN_EXE_sampler")`.
    [RPL 7.2](https://doc.rust-lang.org/book/ch07-02-defining-modules-to-control-scope-and-privacy.html), [RPL 11.3](https://doc.rust-lang.org/book/ch11-03-test-organization.html), [RPL 14.3](https://doc.rust-lang.org/book/ch14-03-cargo-workspaces.html)
-2. **Named choices.** *Goal:* every choice (`Phyllo`, `Taper`, `BarkKind`, `FoliageKind`, `Class`) is an enum that serde reads and writes by name.
+2. **Named choices.** *Goal:* every choice (`Phyllo`, `Taper`, `FoliageKind`, `Class`) is an enum that serde reads and writes by name.
    *First test:* `"spiral"` is refused with `unknown variant `spiral`, expected one of …`.
    *Shows:* `#[derive(Deserialize, Serialize)]`, `#[serde(rename_all = "lowercase")]`, what derive writes for you.
    [RPL 6.1](https://doc.rust-lang.org/book/ch06-01-defining-an-enum.html), [RPL 20.5](https://doc.rust-lang.org/book/ch20-05-macros.html) (derive)
@@ -49,7 +50,7 @@ defaults and natural ranges. Leaving a natural range is advice, never an error.
    [RPL 9.2](https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html), [RPL 9.3](https://doc.rust-lang.org/book/ch09-03-to-panic-or-not-to-panic.html)
 5. **A species file.** *Goal:* parse the whole file; a shape mistake says where it is; range mistakes from every module come together.
    *First test:* `"dept"` on line 2 → `unknown field `dept` … line 2`.
-   *Shows:* `SparseSpec`, `enum SpecError { Json, Invalid }` with `Display`, parse (serde, stops at the first) vs validate (ours, collects all).
+   *Shows:* `SparseSpec` (keys it reads and drops as `IgnoredAny`), `enum SpecError { Json, Invalid }` with `Display`, parse (serde, stops at the first) vs validate (ours, collects all).
    [RPL 9.2](https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html)
 6. **Fields that depend on a kind.** *Goal:* foliage carries only the fields of its kind; a field of another kind gets a message that names its home.
    *First test:* leaves with `years` → `foliage.years only exists for foliage kind needles or mixed, and this one is leaves.`
