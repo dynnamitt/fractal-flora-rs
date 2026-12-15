@@ -8,14 +8,12 @@ use fields::{
     Form, Leaves, Needles, Noise, SparseForm, SparseLeaves, SparseNeedles, SparseNoise, SparseWood,
     SparseWorld, Wood, World,
 };
-use kinds::{BarkKind, Class, FoliageKind, name_of};
+use kinds::{BarkKind, Class, FoliageKind, name_of, names_of};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::fmt;
 
-/// Joins the kinds a misplaced foliage field belongs to.
-const KIND_SEP: &str = " or ";
 /// Joins the messages of an invalid species.
 const LINE_SEP: &str = "\n";
 
@@ -44,7 +42,7 @@ pub struct SparseSpec {
 }
 
 /// The bark a layer picks.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SparseBark {
     /// The kind, if this layer picks one.
@@ -134,23 +132,28 @@ impl Foliage {
             .filter(|key| !owns(start.kind(), key))
             .map(|key| misplaced(start.kind(), key))
             .collect();
-        let needles = |n: &Needles| {
-            typed::<SparseNeedles>(&sparse.fields, Needles::FIELD_NAMES).and_then(|s| n.with(&s))
+        let with_needles = |base: &Needles| {
+            typed::<SparseNeedles>(&sparse.fields, Needles::FIELD_NAMES)
+                .and_then(|layer| base.with(&layer))
         };
-        let leaves = |l: &Leaves| {
-            typed::<SparseLeaves>(&sparse.fields, Leaves::FIELD_NAMES).and_then(|s| l.with(&s))
+        let with_leaves = |base: &Leaves| {
+            typed::<SparseLeaves>(&sparse.fields, Leaves::FIELD_NAMES)
+                .and_then(|layer| base.with(&layer))
         };
         let applied = match start {
-            Foliage::Needles(n) => needles(&n).map(Foliage::Needles),
-            Foliage::Leaves(l) => leaves(&l).map(Foliage::Leaves),
-            Foliage::Mixed {
-                needles: n,
-                leaves: l,
-            } => both(needles(&n), leaves(&l))
-                .map(|(needles, leaves)| Foliage::Mixed { needles, leaves }),
+            Foliage::Needles(needles) => with_needles(&needles).map(Foliage::Needles),
+            Foliage::Leaves(leaves) => with_leaves(&leaves).map(Foliage::Leaves),
+            Foliage::Mixed { needles, leaves } => {
+                both(with_needles(&needles), with_leaves(&leaves))
+                    .map(|(needles, leaves)| Foliage::Mixed { needles, leaves })
+            }
             Foliage::None => Ok(Foliage::None),
         };
-        both(misplaced.is_empty().then_some(()).ok_or(misplaced), applied).map(|((), f)| f)
+        let placed = match misplaced.is_empty() {
+            true => Ok(()),
+            false => Err(misplaced),
+        };
+        both(placed, applied).map(|((), foliage)| foliage)
     }
 }
 
@@ -166,16 +169,15 @@ fn owns(kind: FoliageKind, key: &str) -> bool {
 
 /// The message for a foliage field that `kind` doesn't have: where it lives instead, if anywhere.
 fn misplaced(kind: FoliageKind, key: &str) -> String {
-    let homes: Vec<String> = FoliageKind::ALL
-        .iter()
-        .filter(|&&home| owns(home, key))
-        .map(|&home| name_of(home))
+    let homes: Vec<FoliageKind> = FoliageKind::ALL
+        .into_iter()
+        .filter(|&home| owns(home, key))
         .collect();
     match homes.is_empty() {
         true => format!("foliage.{key} is not a field."),
         false => format!(
             "foliage.{key} only exists for foliage kind {}, and this one is {}.",
-            homes.join(KIND_SEP),
+            names_of(&homes),
             name_of(kind)
         ),
     }
@@ -205,10 +207,10 @@ fn both<A, B>(a: Result<A, Vec<String>>, b: Result<B, Vec<String>>) -> Result<(A
 /// Applies a module's sparse layer if there is one.
 fn apply<T: Copy, S>(
     base: &T,
-    sparse: &Option<S>,
+    sparse: Option<&S>,
     with: impl Fn(&T, &S) -> Result<T, Vec<String>>,
 ) -> Result<T, Vec<String>> {
-    sparse.as_ref().map_or(Ok(*base), |s| with(base, s))
+    sparse.map_or(Ok(*base), |layer| with(base, layer))
 }
 
 /// A species with every field set, after all its layers.
@@ -230,10 +232,16 @@ pub struct Resolved {
     pub noise: Noise,
     /// Joints and taper.
     pub wood: Wood,
-    /// The bark kind.
+    /// The bark kind, written `{"kind": …}` as a layer writes it.
+    #[serde(serialize_with = "bark_as_layer")]
     pub bark: BarkKind,
     /// The foliage and its fields.
     pub foliage: Foliage,
+}
+
+/// Writes the bark the way a species layer does, so a resolved species reads back as one.
+fn bark_as_layer<S: serde::Serializer>(kind: &BarkKind, serializer: S) -> Result<S::Ok, S::Error> {
+    SparseBark { kind: Some(*kind) }.serialize(serializer)
 }
 
 impl Resolved {
@@ -262,11 +270,11 @@ impl Resolved {
     ///
     /// Returns the new species, or every error from every module of the layer.
     pub fn with(&self, layer: &SparseSpec) -> Result<Resolved, Vec<String>> {
-        let form = apply(&self.form, &layer.form, Form::with);
-        let world = apply(&self.world, &layer.world, World::with);
-        let noise = apply(&self.noise, &layer.noise, Noise::with);
-        let wood = apply(&self.wood, &layer.wood, Wood::with);
-        let foliage = apply(&self.foliage, &layer.foliage, Foliage::with);
+        let form = apply(&self.form, layer.form.as_ref(), Form::with);
+        let world = apply(&self.world, layer.world.as_ref(), World::with);
+        let noise = apply(&self.noise, layer.noise.as_ref(), Noise::with);
+        let wood = apply(&self.wood, layer.wood.as_ref(), Wood::with);
+        let foliage = apply(&self.foliage, layer.foliage.as_ref(), Foliage::with);
         both(both(both(form, world), both(noise, wood)), foliage).map(
             |(((form, world), (noise, wood)), foliage)| Resolved {
                 id: layer.id.clone().or_else(|| self.id.clone()),
@@ -293,9 +301,9 @@ impl Resolved {
     /// Returns the value as `f64`, or `None` when the path names no number.
     pub fn number(&self, path: &str) -> Option<f64> {
         match path.split_once('.')? {
-            ("form", field) => self.form.number(field),
-            ("world", field) => self.world.number(field),
-            ("noise", field) => self.noise.number(field),
+            (Form::MODULE, field) => self.form.number(field),
+            (World::MODULE, field) => self.world.number(field),
+            (Noise::MODULE, field) => self.noise.number(field),
             _ => None,
         }
     }
@@ -435,6 +443,13 @@ mod tests {
             json,
             serde_json::json!({"kind":"leaves","perTip":7,"size":2.2})
         );
+    }
+
+    #[test]
+    fn resolved_output_reads_back_as_the_same_species() {
+        let resolved = load(include_str!("../../../../examples/sunflower.json")).unwrap();
+        let written = serde_json::to_string(&resolved).unwrap();
+        assert_eq!(load(&written).unwrap(), resolved, "{written}");
     }
 
     #[test]

@@ -10,21 +10,20 @@ const SPECIES_COUNT: usize = 11;
 
 #[test]
 fn every_js_species_loads_cleanly() {
-    let loaded: Vec<String> = fs::read_dir(SPECIES_DIR)
+    let paths: Vec<_> = fs::read_dir(SPECIES_DIR)
         .unwrap()
         .map(|entry| entry.unwrap().path())
-        .inspect(|path| {
-            let json = fs::read_to_string(path).unwrap();
-            assert!(
-                load(&json).is_ok(),
-                "{}: {}",
-                path.display(),
-                load(&json).unwrap_err()
-            );
-        })
-        .map(|path| path.display().to_string())
         .collect();
-    assert_eq!(loaded.len(), SPECIES_COUNT, "{loaded:?}");
+    let failures: Vec<String> = paths
+        .iter()
+        .filter_map(|path| {
+            load(&fs::read_to_string(path).unwrap())
+                .err()
+                .map(|e| format!("{}: {e}", path.display()))
+        })
+        .collect();
+    assert!(failures.is_empty(), "{failures:#?}");
+    assert_eq!(paths.len(), SPECIES_COUNT);
 }
 
 #[test]

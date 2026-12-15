@@ -2,6 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Joins kind names in a message.
+const KIND_SEP: &str = " or ";
+
 /// How the children of a fork turn around their parent, fork after fork.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -107,6 +110,16 @@ pub fn name_of<T: Serialize>(choice: T) -> String {
     }
 }
 
+/// Several choices' names, as a message lists them: `needles or mixed`.
+///
+/// - `choices`: any of this module's enums.
+///
+/// Returns the names joined with ` or `.
+pub fn names_of<T: Serialize + Copy>(choices: &[T]) -> String {
+    let names: Vec<String> = choices.iter().map(|&choice| name_of(choice)).collect();
+    names.join(KIND_SEP)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,5 +128,9 @@ mod tests {
     fn names_are_the_species_spelling() {
         assert_eq!(name_of(FoliageKind::Needles), "needles");
         assert_eq!(name_of(BarkKind::Birch), "birch");
+        assert_eq!(
+            names_of(&[FoliageKind::Needles, FoliageKind::Mixed]),
+            "needles or mixed"
+        );
     }
 }
