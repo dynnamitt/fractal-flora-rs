@@ -16,13 +16,13 @@
 - The only CLI is `cargo run --bin sampler -- <species.json>`. No other binaries, subcommands or flags. This plan replaces the `cli::finish`/`cli::TOOLS`/`chNN.rs` conventions in `CLAUDE.md`.
 - The lib starts fresh: Task 1 deletes everything under `crates/flora-core/src` and `crates/flora-core/tests`.
 - Crates: `serde` (derive), `serde_json`, `insta` (dev only). Ask before adding any other (no `libm`, no `cbindgen`, no `thiserror`).
-- Schema is copied from `schema.js` exactly: modules form, world, noise, wood, bark (variant, 7 kinds, no fields), foliage (variant: needles, leaves, mixed = union, none); every hard range and default; classes conifer, broadleaf, shrub, herb, experimental, reference with their defaults, natural ranges and kinds; `CORE_KIND` bark smooth / foliage none. JSON names keep their JS spelling (`lenSide`, `perTip`). Labels, tiers, units, steps and `scale` are UI metadata: not copied.
+- Schema is copied from `schema.js`, minus what the mesh doesn't need: `name`, `bark`, `lineage`, `view` and `bred` are read as `IgnoredAny` and dropped, so JS species still load (any other unknown key is still refused). Was: modules form, world, noise, wood, bark (variant, 7 kinds, no fields), foliage (variant: needles, leaves, mixed = union, none); every hard range and default; classes conifer, broadleaf, shrub, herb, experimental, reference with their defaults, natural ranges and kinds; `CORE_KIND` bark smooth / foliage none. JSON names keep their JS spelling (`lenSide`, `perTip`). Labels, tiers, units, steps and `scale` are UI metadata: not copied.
 - JS `int` → `u32`, `num` → `f64`, `bool` → `bool`, `enum` → a Rust enum with `#[serde(rename_all = "lowercase")]`.
 - Not built here: the user layer, provenance, `sparse()`, the kind-switch info message, `toEngine`, species presets as a library.
 - Messages are full sentences ending in `.`; numbers print with Rust `{}` (`0.9`, `2`, `-0.8`); ranges use an en dash `1–12`; names in kind messages use `“ ”` as the JS does.
 - Style (`CLAUDE.md` § Style): iterator pipelines, `fold`/`try_fold`, `fn with(&self, …) -> Result<Self, …>` instead of `&mut self` setters, names spelled out. Tunables in a named-const block at the top of each file; public items get `///` docs (summary, params, returns).
 - Low-poly contract: every tube and the ball have exactly 6 segments around (`SIDES = 6`). Leaves are hexagons.
-- Meshes: `f32`, Y up, centimetres, counter-clockwise front faces.
+- Meshes: `f32`, Y up, centimetres, counter-clockwise front faces. No colours: every vertex carries a `Part` id, and the client picks the colours; the OBJ writes one `g <part>` group per run of faces.
 - Simplify gates: after Tasks 4, 6 and 8 run `/simplify` on that part's diff and commit `simplify(<scope>): <what changed>` (`--allow-empty` if nothing changed). Scopes: `input`, `mesh`, `client`.
 - Every commit: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` pass; from Task 8 also `zig build test` and `zig fmt --check build.zig src` in `client/`.
 
@@ -44,10 +44,10 @@ examples/sunflower.json                     the sample species (Task 4)
 crates/flora-core/Cargo.toml                deps serde, serde_json; dev insta
 crates/flora-core/src/lib.rs                pub mod species; pub mod mesh;
 crates/flora-core/src/species/mod.rs        SparseSpec, Resolved, Foliage, SpecError, parse, load
-crates/flora-core/src/species/kinds.rs      Phyllo, Taper, BarkKind, FoliageKind, Class
+crates/flora-core/src/species/kinds.rs      Phyllo, Taper, FoliageKind, Class, Choice
 crates/flora-core/src/species/fields.rs     fields! macro; Form, World, Noise, Wood, Needles, Leaves (+ Sparse*)
 crates/flora-core/src/species/classes.rs    ClassRules, Class::rules, Advice, advise
-crates/flora-core/src/mesh/mod.rs           Mesh, vector helpers
+crates/flora-core/src/mesh/mod.rs           Part, Mesh, vector helpers
 crates/flora-core/src/mesh/shapes.rs        tube, ball, hexa_leaf
 crates/flora-core/src/mesh/sunflower.rs     sunflower, azimuths
 crates/flora-core/src/mesh/obj.rs           to_obj
@@ -320,14 +320,15 @@ Fixtures: write each entry of `../fract-tree-gen/src/core/species.js` as `tests/
 
 **Interfaces:**
 - Produces:
-  - `pub struct Mesh { pub positions: Vec<[f32; 3]>, pub normals: Vec<[f32; 3]>, pub colors: Vec<[u8; 4]>, pub indices: Vec<u32> }` — `Clone, Debug, Default, PartialEq`. Invariant: `positions`, `normals`, `colors` have equal length; `indices.len() % 3 == 0`; every index < vertex count.
-  - `impl Mesh { pub fn concat(meshes: impl IntoIterator<Item = Mesh>) -> Mesh; pub fn painted(self, rgba: [u8; 4]) -> Mesh; pub fn triangle_count(&self) -> usize }` — `concat` is a `fold` that offsets indices.
+  - `#[repr(u8)] pub enum Part { Stem, Head, Leaf }` — `Clone, Copy, Debug, PartialEq, Eq, Serialize`, `rename_all = "lowercase"`, a `Choice`, so `name_of(Part::Leaf)` is `leaf`. Later parts add variants (needle, joint, bud) when they build them.
+  - `pub struct Mesh { pub positions: Vec<[f32; 3]>, pub normals: Vec<[f32; 3]>, pub parts: Vec<Part>, pub indices: Vec<u32> }` — `Clone, Debug, Default, PartialEq`. Invariant: `positions`, `normals`, `parts` have equal length; `indices.len() % 3 == 0`; every index < vertex count.
+  - `impl Mesh { pub fn concat(meshes: impl IntoIterator<Item = Mesh>) -> Mesh; pub fn as_part(self, part: Part) -> Mesh; pub fn triangle_count(&self) -> usize }` — `concat` is a `fold` that offsets indices.
   - `shapes::SIDES: usize = 6`, `shapes::BANDS: usize = 4`, `shapes::LEAF_WIDTH: f32 = 0.5` (width / length).
   - `pub fn tube(radius: f32, height: f32) -> Mesh` — axis on +Y from `y = 0`, open ends, 2 rings × `SIDES`, radial normals.
   - `pub fn ball(center: [f32; 3], radius: f32) -> Mesh` — `SIDES` around × `BANDS` from pole to pole, normals `(p - center) / radius`, no zero-area triangles.
   - `pub fn hexa_leaf(base: [f32; 3], direction: [f32; 3], across: [f32; 3], length: f32) -> Mesh` — hexagon from `base` to `base + direction·length`, widest (`LEAF_WIDTH·length`) at ¼ and ¾ of its length, fanned from its centre: 7 vertices, 6 triangles, then the same flipped for the back (14 vertices, 12 triangles). `direction` and `across` are unit and perpendicular.
-  - `pub fn to_obj(mesh: &Mesh) -> String` — first line `# fractal-flora sampler`; `v x y z r g b` (colour as `channel / 255`), `vn x y z`, `f a//a b//b c//c` 1-based; all numbers with `{}`.
-  - Shapes return `colors` filled with white; `painted` replaces them.
+  - `pub fn to_obj(mesh: &Mesh) -> String` — first line `# fractal-flora sampler`; `v x y z`, `vn x y z`, then the faces: `g <part>` (the part of a triangle's first vertex) whenever it changes, `f a//a b//b c//c` 1-based; all numbers with `{}`.
+  - Shapes return `parts` filled with `Part::Stem`; `as_part` replaces them.
 
 - [ ] **Step 1: Write the failing tests** (shared checker in `mesh/mod.rs` tests: `fn assert_well_formed(m: &Mesh)` — invariant above, every normal of length 1 ± 1e-5)
 
@@ -354,8 +355,8 @@ Fixtures: write each entry of `../fract-tree-gen/src/core/species.js` as `tests/
     assert_eq!(m.indices[m.indices.len() / 2], tube(1.0, 1.0).indices[0] + 12);
 }
 #[test] fn obj_of_one_triangle() {
-    let m = Mesh { positions: vec![[0.0,0.0,0.0],[1.0,0.0,0.0],[0.0,1.0,0.0]], normals: vec![[0.0,0.0,1.0]; 3], colors: vec![[255,0,0,255]; 3], indices: vec![0,1,2] };
-    assert_eq!(to_obj(&m), "# fractal-flora sampler\nv 0 0 0 1 0 0\nv 1 0 0 1 0 0\nv 0 1 0 1 0 0\nvn 0 0 1\nvn 0 0 1\nvn 0 0 1\nf 1//1 2//2 3//3\n");
+    let m = Mesh { positions: vec![[0.0,0.0,0.0],[1.0,0.0,0.0],[0.0,1.0,0.0]], normals: vec![[0.0,0.0,1.0]; 3], parts: vec![Part::Leaf; 3], indices: vec![0,1,2] };
+    assert_eq!(to_obj(&m), "# fractal-flora sampler\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 1\nvn 0 0 1\nvn 0 0 1\ng leaf\nf 1//1 2//2 3//3\n");
 }
 ```
 
@@ -377,10 +378,10 @@ Fixtures: write each entry of `../fract-tree-gen/src/core/species.js` as `tests/
 - Produces:
   - `pub fn sunflower(resolved: &Resolved) -> Mesh` — `Mesh::concat` of stem, head, leaves.
   - `pub fn azimuths(phyllo: Phyllo) -> impl Iterator<Item = f32>` — radians: planar `i·π`; golden `i·137.50776°`; decussate `(i / 2)·90° + (i % 2)·180°`; random → golden with `// shortcut: random needs the seeded streams; golden until they exist.`
-- Consts (top of `sunflower.rs`): `HEAD_RADIUS_PER_BASE_R = 4.0`, `LEAF_LOW = 0.15`, `LEAF_HIGH = 0.75` (shares of stem height), `STEM_RGBA = [0x4C, 0x7A, 0x2E, 0xFF]`, `HEAD_RGBA = [0xE8, 0xB0, 0x20, 0xFF]`, `LEAF_RGBA = [0x3E, 0x8E, 0x3A, 0xFF]`.
+- Consts (top of `sunflower.rs`): `HEAD_RADIUS_PER_BASE_R = 4.0`, `LEAF_LOW = 0.15`, `LEAF_HIGH = 0.75` (shares of stem height).
 - Geometry, with `h = form.trunk_len`, `r = form.base_r`, `θ = form.angle`:
-  - stem: `tube(r, h)` painted `STEM_RGBA`; head: `ball([0, h, 0], r·HEAD_RADIUS_PER_BASE_R)` painted `HEAD_RGBA`.
-  - leaf `i` of `n = leaves.per_tip` (0 when `foliage.leaves()` is `None`), azimuth `φ` from `azimuths`: height `h·(LEAF_LOW + (LEAF_HIGH − LEAF_LOW)·(i + 0.5)/n)`, base `(r·cos φ, height, r·sin φ)`, direction `(sin θ·cos φ, cos θ, sin θ·sin φ)`, across `(−sin φ, 0, cos φ)`, length `leaves.size`; painted `LEAF_RGBA`.
+  - stem: `tube(r, h)` as `Part::Stem`; head: `ball([0, h, 0], r·HEAD_RADIUS_PER_BASE_R)` as `Part::Head`.
+  - leaf `i` of `n = leaves.per_tip` (0 when `foliage.leaves()` is `None`), azimuth `φ` from `azimuths`: height `h·(LEAF_LOW + (LEAF_HIGH − LEAF_LOW)·(i + 0.5)/n)`, base `(r·cos φ, height, r·sin φ)`, direction `(sin θ·cos φ, cos θ, sin θ·sin φ)`, across `(−sin φ, 0, cos φ)`, length `leaves.size`; as `Part::Leaf`.
 - `sampler` additionally writes `to_obj(&sunflower(&resolved))` to the input path with extension `obj` and prints `wrote <path>: <v> vertices, <t> triangles` on stderr after the advice lines. If that path equals the input path → exit 1, `<file> would be overwritten by its own mesh; rename it.`, nothing written.
 
 - [ ] **Step 1: Write the failing tests**
@@ -434,7 +435,7 @@ Fixtures: write each entry of `../fract-tree-gen/src/core/species.js` as `tests/
 pub struct FloraMesh {
     pub positions: *const f32,   // 3 per vertex
     pub normals: *const f32,     // 3 per vertex
-    pub colors: *const u8,       // 4 per vertex, RGBA
+    pub parts: *const u8,        // 1 per vertex: Part as u8
     pub vertex_count: u32,
     pub indices: *const u32,
     pub index_count: u32,
@@ -478,7 +479,7 @@ pub struct FloraMesh {
   - `build.zig`: keeps the template's raylib/zflecs/`flecs_checks` wiring and the `sim` test module; drops `addWebBuild`, `findStep`, `useEmccBat`, `newcomers`, `threads`. A `wasm32-emscripten` target fails with `error.WebNeedsFloraWasm` (`// shortcut: no wasm build of flora-ffi yet; add one when the web client is wanted.`). A system-command step runs `cargo build -p flora-ffi --release --manifest-path <repo>/Cargo.toml` (`has_side_effects = true`); the exe and the test modules depend on it, add `<repo>/target/release/libflora_ffi.a` as an object file, set `link_libc`, and `linkSystemLibrary("unwind", .{})` with zig-fatmile's comment: Rust's std calls the `_Unwind_*` API even with `panic=abort`; this is Zig's bundled LLVM libunwind (see `addApicult` and the native branch in `../zig-fatmile/build.zig`). `<repo>` is `b.pathFromRoot("..")`. `species.json` is an anonymous import of `<repo>/examples/sunflower.json` for both `main` and `flora` tests. Executable name `flora-client`.
   - `src/flora.zig` (no raylib): `pub const FloraMesh = extern struct { … }` field-for-field as Task 7; `pub extern fn flora_sample(json: ?[*]const u8, len: usize) *FloraMesh;` `pub extern fn flora_mesh_free(mesh: ?*FloraMesh) void;` `pub fn errorText(mesh: *const FloraMesh) ?[:0]const u8`.
   - `src/sim.zig` (no raylib): keeps the template's `ecs_set_id` workaround and `addSystem`; everything else replaced by `pub const Plant = struct { yaw: f32 };`, `pub const spin_rate: f32 = 30; // degrees per second`, `pub fn register(world: *ecs.world_t) void` (component + `spin` system on `OnUpdate`: `yaw = @mod(yaw + spin_rate·dt, 360)`), `pub fn spawnPlant(world: *ecs.world_t) ecs.entity_t`.
-  - `src/main.zig`: 800×450 window titled `flora-client`; `flora_sample(@embedFile("species.json"))`; on error print it and exit 1; copy into an `rl.Mesh` with `rl.memAlloc` buffers (`vertices`, `normals`, `colors`; `indices` narrowed to `u16` after `std.debug.assert(vertex_count <= std.math.maxInt(u16))`), `flora_mesh_free`, `rl.uploadMesh`, `rl.loadModelFromMesh`. One flecs world with one `Plant`. Fixed `Camera3D` looking at half the mesh height from `(H, 0.6·H, H)`, `H` = highest vertex. Per frame: `ecs.progress(world, rl.getFrameTime())`, `drawModelEx` around +Y by `Plant.yaw`, then `drawModelWiresEx` in a dark tint, `drawGrid`. Native only; keep the template's background colour.
+  - `src/main.zig`: 800×450 window titled `flora-client`; `flora_sample(@embedFile("species.json"))`; on error print it and exit 1; copy into an `rl.Mesh` with `rl.memAlloc` buffers (`vertices`, `normals`, and `colors` filled from a `PART_RGBA` table indexed by part id, a named-const block at the top of `main.zig`; `indices` narrowed to `u16` after `std.debug.assert(vertex_count <= std.math.maxInt(u16))`), `flora_mesh_free`, `rl.uploadMesh`, `rl.loadModelFromMesh`. One flecs world with one `Plant`. Fixed `Camera3D` looking at half the mesh height from `(H, 0.6·H, H)`, `H` = highest vertex. Per frame: `ecs.progress(world, rl.getFrameTime())`, `drawModelEx` around +Y by `Plant.yaw`, then `drawModelWiresEx` in a dark tint, `drawGrid`. Native only; keep the template's background colour.
   - `zig build test` runs the `sim` and `flora` test modules.
 
 - [ ] **Step 1: Copy and rename.** Archive, rename, new fingerprint, drop web pieces. `cd client && zig build` — builds the template demo under the new name (proves deps resolve before any change).
