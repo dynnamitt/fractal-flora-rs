@@ -1,0 +1,24 @@
+{
+  "id": "seeker",
+  "name": "Alien: ground-seeker",
+  "class": "experimental",
+  "form": {
+    "depth": 9,
+    "angle": 45,
+    "lenLead": 0.85,
+    "lenSide": 0.7,
+    "curl": 20
+  },
+  "world": {
+    "gravity": 1.2,
+    "light": -0.8
+  },
+  "noise": {
+    "wobble": 0.2
+  },
+  "foliage": {
+    "kind": "leaves",
+    "perTip": 5,
+    "size": 1.4
+  }
+}

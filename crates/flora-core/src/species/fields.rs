@@ -1,0 +1,217 @@
+//! The field modules, each declared once: resolved struct, sparse twin, hard ranges.
+
+use crate::species::kinds::{Phyllo, Taper};
+
+/// Declares one field module from one line per field: `rust_name "jsonName": Type = default, lo..=hi;`.
+///
+/// Makes the resolved struct (every field), its sparse twin (every field an `Option`, unknown
+/// keys refused), `Default`, `MODULE`, `FIELD_NAMES`, `with` and `number`. The range is
+/// given for numbers only; it is the hard range no layer may leave.
+macro_rules! fields {
+    (@check $module:literal, $json:literal, $value:expr, $lo:literal, $hi:literal) => {
+        $value
+            .filter(|v| !(($lo as f64)..=($hi as f64)).contains(&(*v as f64)))
+            .map(|v| format!("{}.{} = {} is outside the hard range {}–{}.", $module, $json, v, $lo, $hi))
+    };
+    (@check $module:literal, $json:literal, $value:expr) => {
+        None::<String>
+    };
+    (@number $value:expr, $lo:literal) => {
+        Some($value as f64)
+    };
+    (@number $value:expr) => {
+        None
+    };
+    (
+        $(#[$meta:meta])*
+        $name:ident, $sparse:ident, $module:literal {
+            $( $field:ident $json:literal : $type:ty = $default:expr $(, $lo:literal ..= $hi:literal)? ; )+
+        }
+    ) => {
+        $(#[$meta])*
+        #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+        pub struct $name {
+            $(
+                #[doc = concat!("`", $module, ".", $json, "`")]
+                #[serde(rename = $json)]
+                pub $field: $type,
+            )+
+        }
+
+        #[doc = concat!("The `", $module, "` fields one layer sets; the rest stay `None`.")]
+        #[derive(Clone, Debug, Default, PartialEq, serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        pub struct $sparse {
+            $(
+                #[doc = concat!("`", $module, ".", $json, "`")]
+                #[serde(rename = $json)]
+                pub $field: Option<$type>,
+            )+
+        }
+
+        impl Default for $name {
+            fn default() -> Self {
+                Self { $($field: $default,)+ }
+            }
+        }
+
+        impl $name {
+            /// The module's name in paths and messages.
+            pub const MODULE: &'static str = $module;
+            /// Every field's JSON name, in declaration order.
+            pub const FIELD_NAMES: &'static [&'static str] = &[$($json),+];
+
+            /// Applies one layer's fields on top of these.
+            ///
+            /// - `sparse`: the fields the layer sets.
+            ///
+            /// Returns the merged fields, or one message per value outside its hard range.
+            pub fn with(&self, sparse: &$sparse) -> Result<Self, Vec<String>> {
+                let errors: Vec<String> = [$(fields!(@check $module, $json, sparse.$field $(, $lo, $hi)?)),+]
+                    .into_iter()
+                    .flatten()
+                    .collect();
+                match errors.is_empty() {
+                    true => Ok(Self { $($field: sparse.$field.unwrap_or(self.$field),)+ }),
+                    false => Err(errors),
+                }
+            }
+
+            /// A numeric field by its JSON name.
+            ///
+            /// - `json_name`: e.g. `kids`.
+            ///
+            /// Returns the value as `f64`, or `None` for an unknown name or a field that isn't a number.
+            pub fn number(&self, json_name: &str) -> Option<f64> {
+                match json_name {
+                    $($json => fields!(@number self.$field $(, $lo)?),)+
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+
+fields! {
+    /// Relative rules, measured in the parent branch's own frame, so they repeat at every scale.
+    Form, SparseForm, "form" {
+        depth "depth": u32 = 8, 1..=12;
+        kids "kids": u32 = 2, 2..=8;
+        phyllo "phyllo": Phyllo = Phyllo::Golden;
+        angle "angle": f64 = 55.0, 0..=120;
+        deflect "deflect": f64 = 0.15, 0..=1;
+        len_side "lenSide": f64 = 0.618, 0.3..=1;
+        len_lead "lenLead": f64 = 0.82, 0.3..=1;
+        rad_side "radSide": f64 = 0.618, 0.3..=0.707;
+        trunk_len "trunkLen": f64 = 16.0, 2..=40;
+        base_r "baseR": f64 = 4.0, 0.1..=8;
+        curl "curl": f64 = 0.0, -60..=60;
+        min_r "minR": f64 = 0.06, 0.02..=1;
+    }
+}
+
+fields! {
+    /// Absolute rules, measured against gravity and light.
+    World, SparseWorld, "world" {
+        gravity "gravity": f64 = 0.9, -0.5..=1.5;
+        light "light": f64 = 0.7, -1..=1.5;
+        prune "prune": f64 = 0.0, 0..=0.9;
+    }
+}
+
+fields! {
+    /// Natural noise: amounts that scale each branch's own seeded draws.
+    Noise, SparseNoise, "noise" {
+        jitter "jitter": f64 = 9.0, 0..=30;
+        death "death": f64 = 0.3, 0..=0.9;
+        len_noise "lenNoise": f64 = 0.15, 0..=0.5;
+        wobble "wobble": f64 = 0.12, 0..=0.5;
+    }
+}
+
+fields! {
+    /// How stems join and narrow.
+    Wood, SparseWood, "wood" {
+        domes "domes": bool = false;
+        taper "taper": Taper = Taper::Continuous;
+    }
+}
+
+fields! {
+    /// The fields of needle foliage.
+    Needles, SparseNeedles, "foliage" {
+        years "years": u32 = 3, 1..=5;
+        fascicle "fascicle": u32 = 2, 1..=5;
+        len "len": f64 = 3.2, 0.5..=8;
+        density "density": f64 = 7.0, 1..=20;
+        spread "spread": f64 = 50.0, 10..=85;
+        buds "buds": bool = true;
+    }
+}
+
+fields! {
+    /// The fields of leaf foliage.
+    Leaves, SparseLeaves, "foliage" {
+        per_tip "perTip": u32 = 7, 0..=16;
+        size "size": f64 = 2.2, 0.3..=5;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::species::kinds::Phyllo;
+
+    #[test]
+    fn defaults_match_the_js() {
+        let f = Form::default();
+        assert_eq!(
+            (f.depth, f.kids, f.phyllo, f.angle, f.rad_side),
+            (8, 2, Phyllo::Golden, 55.0, 0.618)
+        );
+        assert_eq!(Needles::default().years, 3);
+        assert_eq!(Leaves::default().per_tip, 7);
+        assert!(!Wood::default().domes);
+    }
+
+    #[test]
+    fn with_reports_every_range_error() {
+        let sparse: SparseForm =
+            serde_json::from_str(r#"{"depth":14,"angle":-1,"kids":3}"#).unwrap();
+        assert_eq!(
+            Form::default().with(&sparse).unwrap_err(),
+            [
+                "form.depth = 14 is outside the hard range 1–12.",
+                "form.angle = -1 is outside the hard range 0–120.",
+            ]
+        );
+    }
+
+    #[test]
+    fn with_applies_only_given_fields() {
+        let sparse: SparseForm = serde_json::from_str(r#"{"kids":3}"#).unwrap();
+        assert_eq!(
+            Form::default().with(&sparse).unwrap(),
+            Form {
+                kids: 3,
+                ..Form::default()
+            }
+        );
+    }
+
+    #[test]
+    fn json_names_keep_their_js_spelling() {
+        assert!(Form::FIELD_NAMES.contains(&"lenSide"));
+        assert!(Leaves::FIELD_NAMES.contains(&"perTip"));
+        let e = serde_json::from_str::<SparseForm>(r#"{"len_side":0.5}"#)
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("unknown field `len_side`"), "{e}");
+    }
+
+    #[test]
+    fn number_reads_ints_and_floats() {
+        assert_eq!(Form::default().number("kids"), Some(2.0));
+        assert_eq!(Form::default().number("phyllo"), None);
+    }
+}

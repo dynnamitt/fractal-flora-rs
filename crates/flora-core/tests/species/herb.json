@@ -1,0 +1,13 @@
+{
+  "id": "herb",
+  "name": "Branching herb",
+  "class": "herb",
+  "form": {
+    "angle": 35,
+    "lenLead": 0.8,
+    "lenSide": 0.7
+  },
+  "noise": {
+    "wobble": 0.15
+  }
+}

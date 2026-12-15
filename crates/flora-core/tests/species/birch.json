@@ -1,0 +1,33 @@
+{
+  "id": "birch",
+  "name": "Birch, wild",
+  "class": "broadleaf",
+  "form": {
+    "depth": 10,
+    "trunkLen": 18,
+    "baseR": 2.2,
+    "minR": 0.02,
+    "angle": 32,
+    "deflect": 0.25,
+    "lenLead": 0.86,
+    "lenSide": 0.7,
+    "radSide": 0.6
+  },
+  "world": {
+    "gravity": 0.5,
+    "light": 0.2,
+    "prune": 0.3
+  },
+  "noise": {
+    "jitter": 9,
+    "death": 0.25,
+    "wobble": 0.1
+  },
+  "bark": {
+    "kind": "birch"
+  },
+  "foliage": {
+    "perTip": 5,
+    "size": 1.1
+  }
+}

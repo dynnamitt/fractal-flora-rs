@@ -1,0 +1,29 @@
+{
+  "id": "noisy",
+  "name": "Broadleaf, wild",
+  "class": "broadleaf",
+  "form": {
+    "depth": 11,
+    "trunkLen": 22,
+    "baseR": 3.2,
+    "minR": 0.02,
+    "angle": 30,
+    "deflect": 1,
+    "lenSide": 0.78,
+    "lenLead": 0.78,
+    "radSide": 0.707
+  },
+  "world": {
+    "gravity": 0.3,
+    "light": 0.35
+  },
+  "noise": {
+    "jitter": 8,
+    "lenNoise": 0.14,
+    "wobble": 0.1
+  },
+  "foliage": {
+    "perTip": 4,
+    "size": 0.7
+  }
+}
