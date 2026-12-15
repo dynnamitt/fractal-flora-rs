@@ -164,56 +164,9 @@ idempotent: the class layer fills in its defaults first, then the saved file ove
 them, because it now names every field. A layer that says everything leaves nothing for the layers
 below it to say.
 
-The promise wasn't always kept. Back when the resolved species still carried a bark (you watched it
-go in [Chapter 5](ch05-a-species-file.md#keys-read-and-dropped)), the bark broke it.
-
-> **Review lesson: what a program prints should be input it accepts**
->
-> The resolved species wrote its bark as a bare string, `"bark": "smooth"`, but a species file
-> writes `"bark": { "kind": "smooth" }`. Save a run and feed it back, and `sampler` refused its own
-> output: `invalid type: string "smooth", expected struct SparseBark at line 34 column 18`.
->
-> **Before:** **`crates/flora-core/src/species/mod.rs`** at `part1-impl` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/part1-impl/crates/flora-core/src/species/mod.rs))
->
-> ```rust
-> /// The bark a layer picks.
-> #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
-> #[serde(deny_unknown_fields)]
-> pub struct SparseBark {
-> // …
->     /// Joints and taper.
->     pub wood: Wood,
->     /// The bark kind.
->     pub bark: BarkKind,
-> ```
->
-> **After:** **`crates/flora-core/src/species/mod.rs`** at `part1-simplify` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/part1-simplify/crates/flora-core/src/species/mod.rs))
->
-> ```rust
-> /// The bark a layer picks.
-> #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-> #[serde(deny_unknown_fields)]
-> pub struct SparseBark {
-> // …
->     /// Joints and taper.
->     pub wood: Wood,
->     /// The bark kind, written `{"kind": …}` as a layer writes it.
->     #[serde(serialize_with = "bark_as_layer")]
->     pub bark: BarkKind,
-> // …
->
-> /// Writes the bark the way a species layer does, so a resolved species reads back as one.
-> fn bark_as_layer<S: serde::Serializer>(kind: &BarkKind, serializer: S) -> Result<S::Ok, S::Error> {
->     SparseBark { kind: Some(*kind) }.serialize(serializer)
-> }
-> ```
->
-> The bark is now written through the very type it's read with, so the two directions can't
-> disagree. And a saved run is a species file again: you can tweak one value in it and run it
-> through.
-
-That serializer is the one Chapter 5 deleted along with the bark. The rule outlived it: everything
-still in `Resolved` reads back with plain derives, and the run below checks it.
+Nothing in `Resolved` needs a special shape to read back: it holds only what the mesh reads, all of it
+written with plain derives. The keys the mesh doesn't need were never carried
+([Chapter 5](ch05-a-species-file.md#keys-read-and-dropped)). The run below checks it.
 
 ## Running it
 
