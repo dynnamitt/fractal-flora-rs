@@ -25,7 +25,7 @@ a tutorial book. Hosted at `github.com/dynnamitt/fractal-flora-rs`; `main` is th
 - Low-poly contract: every tube and ball has 6 segments around; leaves are hexagons (a hexa leaf exists only here, not in the JS); needles are kept. Meshes are `f32`, Y up, centimetres, counter-clockwise front faces.
 - `flora-ffi` holds no geometry and no validation: one `#[repr(C)]` struct out, one free back.
 - The client is native only until `flora-ffi` builds to wasm. It takes the mesh from the library, never from an `.obj`.
-- The book never frames itself as a port, and never mentions v1, the reset, the `draft1/*` tags or any rename. Checks against the JS reference are repo-only tests (`tests/js_species.rs`), not book material.
+- The book never frames itself as a port, and never mentions v1, the reset, the `draft1/*` or `draft2/*` tags or any rename. Checks against the JS reference are repo-only tests (`tests/js_species.rs`), not book material.
 - The book explains things through what it has built so far: the library's API, `sampler`, and from Part III the client. A short JS snippet goes side by side with the Rust where the Rust pattern is most alien to a JS developer (ownership, enums and `match`, `Result`/`?`, traits, macros), one or two per chapter at most.
 
 ## Style
@@ -40,7 +40,8 @@ a tutorial book. Hosted at `github.com/dynnamitt/fractal-flora-rs`; `main` is th
 1. Work the current plan task by task: failing test, implement until green, commit.
 2. At the end of each part run `/simplify` on that part's diff and commit `simplify(<scope>): <what changed>` (scopes `input`, `mesh`, `client`), with `--allow-empty` if nothing changed.
 3. One fresh whole-branch review before the PR; fixes start with a red test.
-4. Book chapters are written after their part's code is on `main`. `/book-writer`'s gates (`simplify(chNN)`, `tests/chNN.rs`, a `chNN` tag) date from v1: update them to the part scopes before writing Part I.
+4. After a part's PR merges, tag and push (`git tag -a <tag> <commit> -m …`, then `git push origin <tags>`): `partN-impl` (the last commit before simplify), `partN-simplify`, `partN-review` (the review-fix commit, if any), `partN` (the merge commit), and `chNN` at the merge commit for every chapter of the part. The book links these tags, never bare SHAs.
+5. `/book-writer NN` then writes a chapter: an author subagent, then a fresh editor. It refuses a chapter whose `chNN`, `partN-impl` or `partN-simplify` tag is missing.
 
 ## Commands
 
