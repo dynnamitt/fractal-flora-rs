@@ -5,17 +5,26 @@ use crate::species::kinds::{Phyllo, Taper};
 /// Declares one field module from one line per field: `rust_name "jsonName": Type = default, lo..=hi;`.
 ///
 /// Makes the resolved struct (every field), its sparse twin (every field an `Option`, unknown
-/// keys refused), `Default`, `MODULE`, `FIELD_NAMES`, `with` and `number`. The range is
-/// given for numbers only; it is the hard range no layer may leave.
+/// keys refused), `Default`, `MODULE`, `FIELD_NAMES`, `with`, `number` and `type_of`. The range is
+/// given for numbers only; it is the hard range no layer may leave. The sparse twin reads every
+/// number as `f64`, so a negative or fractional int is our message, reported with the rest.
 macro_rules! fields {
-    (@check $module:literal, $json:literal, $value:expr, $lo:literal, $hi:literal) => {
-        $value
-            .filter(|v| !(($lo as f64)..=($hi as f64)).contains(&(*v as f64)))
-            .map(|v| format!("{}.{} = {} is outside the hard range {}–{}.", $module, $json, v, $lo, $hi))
+    (@check $module:literal, $json:literal, $type:ty, $value:expr, $lo:literal, $hi:literal) => {
+        $value.and_then(|v: f64| match ((($lo as f64)..=($hi as f64)).contains(&v), (v as $type) as f64 == v) {
+            (false, _) => Some(format!("{}.{} = {} is outside the hard range {}–{}.", $module, $json, v, $lo, $hi)),
+            (true, false) => Some(format!("{}.{} = {} is not a whole number.", $module, $json, v)),
+            (true, true) => None,
+        })
     };
-    (@check $module:literal, $json:literal, $value:expr) => {
+    (@check $module:literal, $json:literal, $type:ty, $value:expr) => {
         None::<String>
     };
+    (@sparse $type:ty, $lo:literal) => { f64 };
+    (@sparse $type:ty) => { $type };
+    (@from $value:expr, $type:ty, $lo:literal) => { $value as $type };
+    (@from $value:expr, $type:ty) => { $value };
+    (@type $type:ty, $lo:literal) => { "number" };
+    (@type $type:ty) => { stringify!($type) };
     (@number $value:expr, $lo:literal) => {
         Some($value as f64)
     };
@@ -45,7 +54,7 @@ macro_rules! fields {
             $(
                 #[doc = concat!("`", $module, ".", $json, "`")]
                 #[serde(rename = $json)]
-                pub $field: Option<$type>,
+                pub $field: Option<fields!(@sparse $type $(, $lo)?)>,
             )+
         }
 
@@ -67,12 +76,12 @@ macro_rules! fields {
             ///
             /// Returns the merged fields, or one message per value outside its hard range.
             pub fn with(&self, sparse: &$sparse) -> Result<Self, Vec<String>> {
-                let errors: Vec<String> = [$(fields!(@check $module, $json, sparse.$field $(, $lo, $hi)?)),+]
+                let errors: Vec<String> = [$(fields!(@check $module, $json, $type, sparse.$field $(, $lo, $hi)?)),+]
                     .into_iter()
                     .flatten()
                     .collect();
                 match errors.is_empty() {
-                    true => Ok(Self { $($field: sparse.$field.unwrap_or(self.$field),)+ }),
+                    true => Ok(Self { $($field: sparse.$field.map(|v| fields!(@from v, $type $(, $lo)?)).unwrap_or(self.$field),)+ }),
                     false => Err(errors),
                 }
             }
@@ -85,6 +94,18 @@ macro_rules! fields {
             pub fn number(&self, json_name: &str) -> Option<f64> {
                 match json_name {
                     $($json => fields!(@number self.$field $(, $lo)?),)+
+                    _ => None,
+                }
+            }
+
+            /// A field's type as messages name it.
+            ///
+            /// - `json_name`: e.g. `kids`.
+            ///
+            /// Returns `number` for a number, the Rust type for the rest, or `None` for an unknown name.
+            pub fn type_of(json_name: &str) -> Option<&'static str> {
+                match json_name {
+                    $($json => Some(fields!(@type $type $(, $lo)?)),)+
                     _ => None,
                 }
             }
@@ -163,7 +184,7 @@ mod tests {
     use crate::species::kinds::Phyllo;
 
     #[test]
-    fn defaults_match_the_js() {
+    fn defaults_are_the_species_format_defaults() {
         let f = Form::default();
         assert_eq!(
             (f.depth, f.kids, f.phyllo, f.angle, f.rad_side),
@@ -207,6 +228,23 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(e.contains("unknown field `len_side`"), "{e}");
+    }
+
+    #[test]
+    fn a_whole_float_is_an_int_and_a_fraction_is_not() {
+        let whole: SparseForm = serde_json::from_str(r#"{"depth":8.0}"#).unwrap();
+        assert_eq!(Form::default().with(&whole).unwrap().depth, 8);
+        let half: SparseForm = serde_json::from_str(r#"{"depth":6.5}"#).unwrap();
+        assert_eq!(
+            Form::default().with(&half).unwrap_err(),
+            ["form.depth = 6.5 is not a whole number."]
+        );
+    }
+
+    #[test]
+    fn null_means_the_default() {
+        let sparse: SparseForm = serde_json::from_str(r#"{"kids":null}"#).unwrap();
+        assert_eq!(Form::default().with(&sparse).unwrap(), Form::default());
     }
 
     #[test]

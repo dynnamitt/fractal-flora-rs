@@ -9,7 +9,7 @@ use fields::{
     SparseWorld, Wood, World,
 };
 use kinds::{BarkKind, Class, FoliageKind, name_of, names_of};
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::fmt;
@@ -39,6 +39,12 @@ pub struct SparseSpec {
     pub bark: Option<SparseBark>,
     /// The foliage kind and its fields.
     pub foliage: Option<SparseFoliage>,
+    /// Where a bred species came from: read, then dropped, as it isn't part of the plant.
+    pub lineage: Option<IgnoredAny>,
+    /// A camera hint: read, then dropped.
+    pub view: Option<IgnoredAny>,
+    /// Read, then dropped.
+    pub bred: Option<IgnoredAny>,
 }
 
 /// The bark a layer picks.
@@ -133,12 +139,14 @@ impl Foliage {
             .map(|key| misplaced(start.kind(), key))
             .collect();
         let with_needles = |base: &Needles| {
-            typed::<SparseNeedles>(&sparse.fields, Needles::FIELD_NAMES)
-                .and_then(|layer| base.with(&layer))
+            typed(&sparse.fields, Needles::type_of, |layer: &SparseNeedles| {
+                base.with(layer)
+            })
         };
         let with_leaves = |base: &Leaves| {
-            typed::<SparseLeaves>(&sparse.fields, Leaves::FIELD_NAMES)
-                .and_then(|layer| base.with(&layer))
+            typed(&sparse.fields, Leaves::type_of, |layer: &SparseLeaves| {
+                base.with(layer)
+            })
         };
         let applied = match start {
             Foliage::Needles(needles) => with_needles(&needles).map(Foliage::Needles),
@@ -149,11 +157,7 @@ impl Foliage {
             }
             Foliage::None => Ok(Foliage::None),
         };
-        let placed = match misplaced.is_empty() {
-            true => Ok(()),
-            false => Err(misplaced),
-        };
-        both(placed, applied).map(|((), foliage)| foliage)
+        both(none(misplaced), applied).map(|((), foliage)| foliage)
     }
 }
 
@@ -183,17 +187,41 @@ fn misplaced(kind: FoliageKind, key: &str) -> String {
     }
 }
 
-/// Reads the keys in `names` from untyped foliage fields into their sparse struct.
-fn typed<S: DeserializeOwned>(
+/// Reads the foliage fields `type_of` knows into their sparse struct one key at a time, then
+/// applies them with `with`: every wrong type is named, and the right ones still reach the range checks.
+fn typed<S: DeserializeOwned, T>(
     fields: &Map<String, Value>,
-    names: &[&str],
-) -> Result<S, Vec<String>> {
-    let picked: Map<String, Value> = fields
+    type_of: fn(&str) -> Option<&'static str>,
+    with: impl Fn(&S) -> Result<T, Vec<String>>,
+) -> Result<T, Vec<String>> {
+    let (right, wrong): (Map<String, Value>, Map<String, Value>) = fields
         .iter()
-        .filter(|(key, _)| names.contains(&key.as_str()))
+        .filter(|(key, _)| type_of(key).is_some())
         .map(|(key, value)| (key.clone(), value.clone()))
+        .partition(|(key, value)| {
+            serde_json::from_value::<S>(Value::Object(Map::from_iter([(
+                key.clone(),
+                value.clone(),
+            )])))
+            .is_ok()
+        });
+    let wrong: Vec<String> = wrong
+        .iter()
+        .filter_map(|(key, value)| {
+            type_of(key).map(|kind| format!("foliage.{key} = {value} is not a {kind}."))
+        })
         .collect();
-    serde_json::from_value(Value::Object(picked)).map_err(|e| vec![format!("foliage: {e}.")])
+    let layer =
+        serde_json::from_value(Value::Object(right)).map_err(|e| vec![format!("foliage: {e}.")]);
+    both(none(wrong), layer.and_then(|layer| with(&layer))).map(|((), applied)| applied)
+}
+
+/// `Ok` when there are no messages.
+fn none(messages: Vec<String>) -> Result<(), Vec<String>> {
+    match messages.is_empty() {
+        true => Ok(()),
+        false => Err(messages),
+    }
 }
 
 /// Both results, or every error from either.
@@ -410,11 +438,33 @@ mod tests {
     }
 
     #[test]
-    fn foliage_type_errors_name_the_module() {
-        let e = load(r#"{"class":"experimental","foliage":{"kind":"leaves","perTip":"many"}}"#)
-            .unwrap_err()
-            .to_string();
-        assert!(e.starts_with("foliage: invalid type"), "{e}");
+    fn foliage_type_errors_name_the_field_and_come_with_range_errors() {
+        let e = load(
+            r#"{"class":"experimental","foliage":{"kind":"needles","buds":"yes","len":99,"years":"many"}}"#,
+        )
+        .unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "foliage.buds = \"yes\" is not a bool.\nfoliage.years = \"many\" is not a number.\nfoliage.len = 99 is outside the hard range 0.5–8."
+        );
+    }
+
+    #[test]
+    fn js_only_keys_are_accepted_and_dropped() {
+        let r = load(
+            r#"{"class":"experimental","lineage":{"id":"x"},"view":{"camera":"orbit"},"bred":1}"#,
+        )
+        .unwrap();
+        assert_eq!(r, Resolved::core(Class::Experimental));
+    }
+
+    #[test]
+    fn integers_below_their_range_are_range_errors_reported_together() {
+        let e = load(r#"{"class":"experimental","form":{"depth":-1,"kids":9}}"#).unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "form.depth = -1 is outside the hard range 1–12.\nform.kids = 9 is outside the hard range 2–8."
+        );
     }
 
     #[test]

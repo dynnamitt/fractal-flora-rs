@@ -98,12 +98,21 @@ impl Class {
     ];
 }
 
+/// One of this module's enums: serde writes each as a bare name, which `name_of` relies on.
+pub trait Choice: Serialize + Copy {}
+
+impl Choice for Phyllo {}
+impl Choice for Taper {}
+impl Choice for BarkKind {}
+impl Choice for FoliageKind {}
+impl Choice for Class {}
+
 /// A choice's name as the species format spells it: serde's, so it is written in one place.
 ///
 /// - `choice`: any of this module's enums.
 ///
 /// Returns the name, e.g. `needles`.
-pub fn name_of<T: Serialize>(choice: T) -> String {
+pub fn name_of<T: Choice>(choice: T) -> String {
     match serde_json::to_value(choice) {
         Ok(serde_json::Value::String(name)) => name,
         other => unreachable!("a kind serializes to its name, not {other:?}"),
@@ -115,7 +124,7 @@ pub fn name_of<T: Serialize>(choice: T) -> String {
 /// - `choices`: any of this module's enums.
 ///
 /// Returns the names joined with ` or `.
-pub fn names_of<T: Serialize + Copy>(choices: &[T]) -> String {
+pub fn names_of<T: Choice>(choices: &[T]) -> String {
     let names: Vec<String> = choices.iter().map(|&choice| name_of(choice)).collect();
     names.join(KIND_SEP)
 }
@@ -131,6 +140,17 @@ mod tests {
         assert_eq!(
             names_of(&[FoliageKind::Needles, FoliageKind::Mixed]),
             "needles or mixed"
+        );
+    }
+
+    #[test]
+    fn an_unknown_name_is_refused_with_the_known_ones() {
+        let e = serde_json::from_str::<Phyllo>(r#""spiral""#)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            e.contains("unknown variant `spiral`, expected one of `planar`, `golden`"),
+            "{e}"
         );
     }
 }

@@ -25,5 +25,8 @@
   "foliage": {
     "perTip": 4,
     "size": 0.7
+  },
+  "view": {
+    "colour": "gen"
   }
 }

@@ -1,7 +1,7 @@
 //! Classes: the defaults and natural ranges of a kind of plant, and the advice they give.
 
 use crate::species::Resolved;
-use crate::species::kinds::{BarkKind, Class, FoliageKind, name_of, names_of};
+use crate::species::kinds::{BarkKind, Choice, Class, FoliageKind, name_of, names_of};
 
 /// The leader never drops below this share of its parent's radius (Leonardo's rule).
 const LEAD_MIN: f64 = 0.4;
@@ -145,7 +145,7 @@ fn side_max(kids: u32) -> f64 {
 }
 
 /// A warning when `kind` is not one of the kinds a class expects.
-fn unusual<T: Copy + PartialEq + serde::Serialize>(
+fn unusual<T: Choice + PartialEq>(
     module: &str,
     kind: T,
     expected: &[T],
@@ -203,7 +203,7 @@ pub fn advise(resolved: &Resolved) -> Advice {
 }
 
 /// A kind none of the natural classes has, as an alien trait.
-fn no_natural_class_has<T: Copy + PartialEq + serde::Serialize + 'static>(
+fn no_natural_class_has<T: Choice + PartialEq + 'static>(
     module: &str,
     kind: T,
     kinds_per_class: impl IntoIterator<Item = &'static [T]>,
