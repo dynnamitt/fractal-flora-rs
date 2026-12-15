@@ -423,7 +423,7 @@ Fixtures: write each entry of `../fract-tree-gen/src/core/species.js` as `tests/
 
 **Files:**
 - Create: `crates/flora-ffi/Cargo.toml` (`crate-type = ["staticlib", "rlib"]`; rlib so `cargo test` runs its tests; depends on `flora-core` by path), `crates/flora-ffi/src/lib.rs`
-- Modify: root `Cargo.toml` members
+- Modify: root `Cargo.toml`: members, and `[profile.release] panic = "abort"` (workspace root: cargo ignores profiles in member crates)
 
 **Interfaces:**
 - Consumes: `flora_core::species::load`, `flora_core::mesh::{sunflower, Mesh}`.
@@ -445,7 +445,7 @@ pub struct FloraMesh {
 ```
 
 - Ownership: a private `#[repr(C)] struct Owned { header: FloraMesh, mesh: Mesh, error: Option<CString> }`, boxed; `header` is the first field, so `Box::into_raw(owned).cast::<FloraMesh>()` is what the caller gets and `flora_mesh_free` casts back. Never returns null. `flora_mesh_free(null)` is a no-op. A null `json` with `len == 0` reads as `""`. Non-UTF-8 → error `species JSON is not UTF-8.`
-- No geometry or validation in this crate. No `catch_unwind`: in edition 2024 a panic leaving an `extern "C"` fn aborts.
+- No geometry or validation in this crate. No `catch_unwind`: in edition 2024 a panic leaving an `extern "C"` fn aborts, and the release build is `panic = "abort"` anyway (as zig-fatmile's `apicult-ffi/Cargo.toml`).
 
 - [ ] **Step 1: Write the failing tests** (`#[cfg(test)]` in `flora-ffi/src/lib.rs`)
 
@@ -459,8 +459,7 @@ pub struct FloraMesh {
 - [ ] **Step 2:** `cargo test -p flora-ffi` — FAIL.
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** `cargo test` — PASS; `cargo build -p flora-ffi --release` leaves `target/release/libflora_ffi.a`.
-- [ ] **Step 5:** `cargo rustc -p flora-ffi --release --crate-type staticlib -- --print native-static-libs` — note the list for Task 8.
-- [ ] **Step 6: Commit** `ffi: flora_sample hands the sunflower mesh across the C ABI`
+- [ ] **Step 5: Commit** `ffi: flora_sample hands the sunflower mesh across the C ABI`
 
 ---
 
@@ -476,7 +475,7 @@ pub struct FloraMesh {
 - Consumes: the `FloraMesh` ABI from Task 7; `examples/sunflower.json`.
 - Produces:
   - `build.zig.zon`: `.name = .flora_client`, fresh `.fingerprint` (the `perl -MCompress::Zlib` line from `../zig-rayflecs/runme1st.sh` with `flora_client`), the `raylib_zig` and `zflecs` pins unchanged, `emsdk` removed.
-  - `build.zig`: keeps the template's raylib/zflecs/`flecs_checks` wiring and the `sim` test module; drops `addWebBuild`, `findStep`, `useEmccBat`, `newcomers`, `threads`. A `wasm32-emscripten` target fails with `error.WebNeedsFloraWasm` (`// shortcut: no wasm build of flora-ffi yet; add one when the web client is wanted.`). A system-command step runs `cargo build -p flora-ffi --release --manifest-path <repo>/Cargo.toml` (`has_side_effects = true`); the exe and the test modules depend on it, add `<repo>/target/release/libflora_ffi.a` as an object file, set `link_libc`, and link the libraries Task 7 Step 5 listed. `<repo>` is `b.pathFromRoot("..")`. `species.json` is an anonymous import of `<repo>/examples/sunflower.json` for both `main` and `flora` tests. Executable name `flora-client`.
+  - `build.zig`: keeps the template's raylib/zflecs/`flecs_checks` wiring and the `sim` test module; drops `addWebBuild`, `findStep`, `useEmccBat`, `newcomers`, `threads`. A `wasm32-emscripten` target fails with `error.WebNeedsFloraWasm` (`// shortcut: no wasm build of flora-ffi yet; add one when the web client is wanted.`). A system-command step runs `cargo build -p flora-ffi --release --manifest-path <repo>/Cargo.toml` (`has_side_effects = true`); the exe and the test modules depend on it, add `<repo>/target/release/libflora_ffi.a` as an object file, set `link_libc`, and `linkSystemLibrary("unwind", .{})` with zig-fatmile's comment: Rust's std calls the `_Unwind_*` API even with `panic=abort`; this is Zig's bundled LLVM libunwind (see `addApicult` and the native branch in `../zig-fatmile/build.zig`). `<repo>` is `b.pathFromRoot("..")`. `species.json` is an anonymous import of `<repo>/examples/sunflower.json` for both `main` and `flora` tests. Executable name `flora-client`.
   - `src/flora.zig` (no raylib): `pub const FloraMesh = extern struct { … }` field-for-field as Task 7; `pub extern fn flora_sample(json: ?[*]const u8, len: usize) *FloraMesh;` `pub extern fn flora_mesh_free(mesh: ?*FloraMesh) void;` `pub fn errorText(mesh: *const FloraMesh) ?[:0]const u8`.
   - `src/sim.zig` (no raylib): keeps the template's `ecs_set_id` workaround and `addSystem`; everything else replaced by `pub const Plant = struct { yaw: f32 };`, `pub const spin_rate: f32 = 30; // degrees per second`, `pub fn register(world: *ecs.world_t) void` (component + `spin` system on `OnUpdate`: `yaw = @mod(yaw + spin_rate·dt, 360)`), `pub fn spawnPlant(world: *ecs.world_t) ecs.entity_t`.
   - `src/main.zig`: 800×450 window titled `flora-client`; `flora_sample(@embedFile("species.json"))`; on error print it and exit 1; copy into an `rl.Mesh` with `rl.memAlloc` buffers (`vertices`, `normals`, `colors`; `indices` narrowed to `u16` after `std.debug.assert(vertex_count <= std.math.maxInt(u16))`), `flora_mesh_free`, `rl.uploadMesh`, `rl.loadModelFromMesh`. One flecs world with one `Plant`. Fixed `Camera3D` looking at half the mesh height from `(H, 0.6·H, H)`, `H` = highest vertex. Per frame: `ecs.progress(world, rl.getFrameTime())`, `drawModelEx` around +Y by `Plant.yaw`, then `drawModelWiresEx` in a dark tint, `drawGrid`. Native only; keep the template's background colour.
