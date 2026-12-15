@@ -1,41 +1,27 @@
 {
   "id": "every-field",
-  "name": "Every field the species format has",
   "class": "experimental",
-  "lineage": {
-    "op": "graft",
-    "parents": [
-      "pine",
-      "maple"
-    ],
-    "pick": {}
-  },
-  "bred": true,
-  "view": {
-    "colour": "gen",
-    "camera": "orbit"
-  },
   "form": {
     "depth": 8,
     "kids": 2,
     "phyllo": "golden",
-    "angle": 55,
+    "angle": 55.0,
     "deflect": 0.15,
     "lenSide": 0.618,
     "lenLead": 0.82,
     "radSide": 0.618,
-    "trunkLen": 16,
-    "baseR": 4,
-    "curl": 0,
+    "trunkLen": 16.0,
+    "baseR": 4.0,
+    "curl": 0.0,
     "minR": 0.06
   },
   "world": {
     "gravity": 0.9,
     "light": 0.7,
-    "prune": 0
+    "prune": 0.0
   },
   "noise": {
-    "jitter": 9,
+    "jitter": 9.0,
     "death": 0.3,
     "lenNoise": 0.15,
     "wobble": 0.12
@@ -44,16 +30,13 @@
     "domes": false,
     "taper": "continuous"
   },
-  "bark": {
-    "kind": "smooth"
-  },
   "foliage": {
     "kind": "mixed",
     "years": 3,
     "fascicle": 2,
     "len": 3.2,
-    "density": 7,
-    "spread": 50,
+    "density": 7.0,
+    "spread": 50.0,
     "buds": true,
     "perTip": 7,
     "size": 2.2

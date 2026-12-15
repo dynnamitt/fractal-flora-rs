@@ -29,26 +29,6 @@ pub enum Taper {
     Stepped,
 }
 
-/// The bark drawn on the wood.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum BarkKind {
-    /// Dark pine plates.
-    Plates,
-    /// Grey-brown, smooth.
-    Smooth,
-    /// White with dark dashes.
-    Birch,
-    /// Deep vertical ridges.
-    Oak,
-    /// Smooth silver-grey.
-    Beech,
-    /// Red-brown with bands.
-    Cherry,
-    /// Camouflage patches.
-    Plane,
-}
-
 /// What grows at the tips.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -103,7 +83,6 @@ pub trait Choice: Serialize + Copy {}
 
 impl Choice for Phyllo {}
 impl Choice for Taper {}
-impl Choice for BarkKind {}
 impl Choice for FoliageKind {}
 impl Choice for Class {}
 
@@ -136,7 +115,7 @@ mod tests {
     #[test]
     fn names_are_the_species_spelling() {
         assert_eq!(name_of(FoliageKind::Needles), "needles");
-        assert_eq!(name_of(BarkKind::Birch), "birch");
+        assert_eq!(name_of(Class::Herb), "herb");
         assert_eq!(
             names_of(&[FoliageKind::Needles, FoliageKind::Mixed]),
             "needles or mixed"

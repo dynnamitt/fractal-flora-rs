@@ -1,7 +1,7 @@
 //! Classes: the defaults and natural ranges of a kind of plant, and the advice they give.
 
 use crate::species::Resolved;
-use crate::species::kinds::{BarkKind, Choice, Class, FoliageKind, name_of, names_of};
+use crate::species::kinds::{Choice, Class, FoliageKind, name_of, names_of};
 
 /// The leader never drops below this share of its parent's radius (Leonardo's rule).
 const LEAD_MIN: f64 = 0.4;
@@ -19,8 +19,6 @@ pub struct ClassRules {
     pub defaults: &'static str,
     /// Natural ranges: `(path, low, high)`.
     pub ranges: &'static [(&'static str, f64, f64)],
-    /// Bark kinds that fit; empty means the class has no opinion.
-    pub bark_kinds: &'static [BarkKind],
     /// Foliage kinds that fit; empty means the class has no opinion.
     pub foliage_kinds: &'static [FoliageKind],
 }
@@ -28,7 +26,7 @@ pub struct ClassRules {
 const CONIFER: ClassRules = ClassRules {
     label: "conifer",
     natural: true,
-    defaults: r#"{"class":"conifer","bark":{"kind":"plates"},"foliage":{"kind":"needles"},"world":{"gravity":0.9,"light":0.7}}"#,
+    defaults: r#"{"class":"conifer","foliage":{"kind":"needles"},"world":{"gravity":0.9,"light":0.7}}"#,
     ranges: &[
         ("form.kids", 2.0, 3.0),
         ("form.angle", 40.0, 90.0),
@@ -37,14 +35,13 @@ const CONIFER: ClassRules = ClassRules {
         ("world.light", 0.0, 1.2),
         ("form.depth", 4.0, 10.0),
     ],
-    bark_kinds: &[BarkKind::Plates],
     foliage_kinds: &[FoliageKind::Needles, FoliageKind::None],
 };
 
 const BROADLEAF: ClassRules = ClassRules {
     label: "broadleaf tree",
     natural: true,
-    defaults: r#"{"class":"broadleaf","bark":{"kind":"smooth"},"foliage":{"kind":"leaves"},"world":{"gravity":0.35,"light":0.55}}"#,
+    defaults: r#"{"class":"broadleaf","foliage":{"kind":"leaves"},"world":{"gravity":0.35,"light":0.55}}"#,
     ranges: &[
         ("form.kids", 2.0, 3.0),
         ("form.angle", 20.0, 70.0),
@@ -53,22 +50,13 @@ const BROADLEAF: ClassRules = ClassRules {
         ("world.light", 0.0, 1.2),
         ("form.depth", 5.0, 12.0),
     ],
-    bark_kinds: &[
-        BarkKind::Smooth,
-        BarkKind::Plates,
-        BarkKind::Birch,
-        BarkKind::Oak,
-        BarkKind::Beech,
-        BarkKind::Cherry,
-        BarkKind::Plane,
-    ],
     foliage_kinds: &[FoliageKind::Leaves, FoliageKind::None],
 };
 
 const SHRUB: ClassRules = ClassRules {
     label: "shrub",
     natural: true,
-    defaults: r#"{"class":"shrub","bark":{"kind":"smooth"},"foliage":{"kind":"leaves","perTip":5,"size":1.4},"form":{"trunkLen":4,"kids":3,"angle":30,"baseR":1.5},"world":{"gravity":0.3,"light":0.6}}"#,
+    defaults: r#"{"class":"shrub","foliage":{"kind":"leaves","perTip":5,"size":1.4},"form":{"trunkLen":4,"kids":3,"angle":30,"baseR":1.5},"world":{"gravity":0.3,"light":0.6}}"#,
     ranges: &[
         ("form.kids", 2.0, 4.0),
         ("form.angle", 15.0, 60.0),
@@ -77,14 +65,13 @@ const SHRUB: ClassRules = ClassRules {
         ("world.light", 0.0, 1.2),
         ("form.trunkLen", 2.0, 10.0),
     ],
-    bark_kinds: &[BarkKind::Smooth, BarkKind::Beech, BarkKind::Cherry],
     foliage_kinds: &[FoliageKind::Leaves, FoliageKind::None],
 };
 
 const HERB: ClassRules = ClassRules {
     label: "herb or flower",
     natural: true,
-    defaults: r#"{"class":"herb","wood":{"domes":true},"bark":{"kind":"smooth"},"foliage":{"kind":"leaves","perTip":3,"size":1.2},"form":{"depth":6,"baseR":0.5,"trunkLen":6,"minR":0.02},"world":{"gravity":0.15,"light":0.8}}"#,
+    defaults: r#"{"class":"herb","wood":{"domes":true},"foliage":{"kind":"leaves","perTip":3,"size":1.2},"form":{"depth":6,"baseR":0.5,"trunkLen":6,"minR":0.02},"world":{"gravity":0.15,"light":0.8}}"#,
     ranges: &[
         ("form.kids", 2.0, 8.0),
         ("form.angle", 10.0, 60.0),
@@ -94,7 +81,6 @@ const HERB: ClassRules = ClassRules {
         ("form.baseR", 0.1, 1.5),
         ("form.depth", 2.0, 8.0),
     ],
-    bark_kinds: &[BarkKind::Smooth],
     foliage_kinds: &[FoliageKind::Leaves, FoliageKind::None],
 };
 
@@ -103,7 +89,6 @@ const EXPERIMENTAL: ClassRules = ClassRules {
     natural: false,
     defaults: r#"{"class":"experimental"}"#,
     ranges: &[],
-    bark_kinds: &[],
     foliage_kinds: &[],
 };
 
@@ -112,7 +97,6 @@ const REFERENCE: ClassRules = ClassRules {
     natural: false,
     defaults: r#"{"class":"reference"}"#,
     ranges: &[],
-    bark_kinds: &[],
     foliage_kinds: &[],
 };
 
@@ -176,15 +160,12 @@ pub fn advise(resolved: &Resolved) -> Advice {
                 format!("{path} = {value} is outside the natural {label} range {low}–{high}.")
             })
     });
-    let unusual_kinds = [
-        unusual("bark", resolved.bark, rules.bark_kinds, label),
-        unusual(
-            "foliage",
-            resolved.foliage.kind(),
-            rules.foliage_kinds,
-            label,
-        ),
-    ];
+    let unusual_kinds = [unusual(
+        "foliage",
+        resolved.foliage.kind(),
+        rules.foliage_kinds,
+        label,
+    )];
     let cap = side_max(resolved.form.kids);
     let capped = (resolved.form.rad_side > cap + SIDE_EPSILON).then(|| {
         format!(
@@ -239,13 +220,12 @@ fn alien(resolved: &Resolved) -> Vec<String> {
             .filter(|&value| outside_all(path, value))
             .map(|value| format!("{path} = {value} (no natural class goes there)"))
     });
-    let bark = no_natural_class_has("bark", resolved.bark, natural.iter().map(|r| r.bark_kinds));
     let foliage = no_natural_class_has(
         "foliage",
         resolved.foliage.kind(),
         natural.iter().map(|r| r.foliage_kinds),
     );
-    ranges.chain(bark).chain(foliage).collect()
+    ranges.chain(foliage).collect()
 }
 
 #[cfg(test)]
