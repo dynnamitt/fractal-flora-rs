@@ -1,5 +1,6 @@
 //! A species: read from JSON, checked, and resolved through its layers.
 
+pub mod classes;
 pub mod fields;
 pub mod kinds;
 
@@ -7,7 +8,7 @@ use fields::{
     Form, Leaves, Needles, Noise, SparseForm, SparseLeaves, SparseNeedles, SparseNoise, SparseWood,
     SparseWorld, Wood, World,
 };
-use kinds::{BarkKind, Class, FoliageKind};
+use kinds::{BarkKind, Class, FoliageKind, name_of};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -165,17 +166,17 @@ fn owns(kind: FoliageKind, key: &str) -> bool {
 
 /// The message for a foliage field that `kind` doesn't have: where it lives instead, if anywhere.
 fn misplaced(kind: FoliageKind, key: &str) -> String {
-    let homes: Vec<&str> = FoliageKind::ALL
+    let homes: Vec<String> = FoliageKind::ALL
         .iter()
         .filter(|&&home| owns(home, key))
-        .map(|home| home.name())
+        .map(|&home| name_of(home))
         .collect();
     match homes.is_empty() {
         true => format!("foliage.{key} is not a field."),
         false => format!(
             "foliage.{key} only exists for foliage kind {}, and this one is {}.",
             homes.join(KIND_SEP),
-            kind.name()
+            name_of(kind)
         ),
     }
 }
@@ -336,7 +337,8 @@ pub fn parse(json: &str) -> Result<SparseSpec, SpecError> {
 /// Returns the resolved species, or what is wrong with it.
 pub fn load(json: &str) -> Result<Resolved, SpecError> {
     let spec = parse(json)?;
-    [&spec]
+    let class_layer = parse(spec.class.rules().defaults)?;
+    [&class_layer, &spec]
         .into_iter()
         .try_fold(Resolved::core(spec.class), |resolved, layer| {
             resolved.with(layer)

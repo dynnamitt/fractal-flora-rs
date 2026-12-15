@@ -1,0 +1,31 @@
+{
+  "id": "white",
+  "name": "Five-needle white pine, whorled",
+  "class": "conifer",
+  "form": {
+    "depth": 6,
+    "kids": 3,
+    "angle": 65,
+    "deflect": 0,
+    "lenSide": 0.6,
+    "lenLead": 0.8,
+    "radSide": 0.55,
+    "minR": 0.05
+  },
+  "world": {
+    "gravity": 1,
+    "light": 0.6
+  },
+  "noise": {
+    "jitter": 8,
+    "death": 0.25,
+    "wobble": 0.1
+  },
+  "foliage": {
+    "fascicle": 5,
+    "years": 4,
+    "len": 2.6,
+    "density": 5,
+    "spread": 42
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "id": "wildpine",
+  "name": "Pine in the wild",
+  "class": "conifer",
+  "form": {
+    "depth": 10,
+    "kids": 3,
+    "trunkLen": 16,
+    "baseR": 3,
+    "minR": 0.03,
+    "angle": 50,
+    "deflect": 0,
+    "lenLead": 0.86,
+    "lenSide": 0.65,
+    "radSide": 0.5
+  },
+  "world": {
+    "gravity": 0.25,
+    "light": 1,
+    "prune": 0.55
+  },
+  "noise": {
+    "jitter": 11,
+    "death": 0.22,
+    "wobble": 0.12
+  },
+  "foliage": {
+    "years": 3,
+    "len": 3.4,
+    "density": 5,
+    "spread": 58
+  }
+}

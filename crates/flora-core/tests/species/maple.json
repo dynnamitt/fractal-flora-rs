@@ -1,0 +1,23 @@
+{
+  "id": "maple",
+  "name": "Ancient broadleaf bonsai (maple)",
+  "class": "broadleaf",
+  "form": {
+    "depth": 9,
+    "trunkLen": 14,
+    "baseR": 3.5,
+    "minR": 0.05,
+    "phyllo": "decussate",
+    "angle": 38,
+    "deflect": 0.45,
+    "lenSide": 0.7,
+    "lenLead": 0.78,
+    "radSide": 0.66
+  },
+  "noise": {
+    "jitter": 10,
+    "lenNoise": 0.18,
+    "death": 0.25,
+    "wobble": 0.1
+  }
+}

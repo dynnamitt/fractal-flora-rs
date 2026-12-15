@@ -1,0 +1,31 @@
+{
+  "id": "wildmaple",
+  "name": "Maple, wild",
+  "class": "broadleaf",
+  "form": {
+    "depth": 9,
+    "trunkLen": 20,
+    "baseR": 3.2,
+    "minR": 0.04,
+    "phyllo": "decussate",
+    "angle": 40,
+    "deflect": 0.4,
+    "lenSide": 0.72,
+    "lenLead": 0.8,
+    "radSide": 0.64
+  },
+  "world": {
+    "gravity": 0.25,
+    "light": 0.6,
+    "prune": 0.2
+  },
+  "noise": {
+    "jitter": 9,
+    "death": 0.2,
+    "wobble": 0.08
+  },
+  "foliage": {
+    "perTip": 6,
+    "size": 2.2
+  }
+}

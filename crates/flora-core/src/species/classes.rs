@@ -1,0 +1,328 @@
+//! Classes: the defaults and natural ranges of a kind of plant, and the advice they give.
+
+use crate::species::Resolved;
+use crate::species::kinds::{BarkKind, Class, FoliageKind, name_of};
+
+/// The leader never drops below this share of its parent's radius (Leonardo's rule).
+const LEAD_MIN: f64 = 0.4;
+/// How far the side ratio may pass its cap before it counts, for float noise.
+const SIDE_EPSILON: f64 = 1e-9;
+/// Joins the kinds a class expects.
+const KIND_SEP: &str = " or ";
+
+/// One class: what it sets, and what reads as natural for it.
+#[derive(Debug)]
+pub struct ClassRules {
+    /// The class's name for people, e.g. `Herb or flower`.
+    pub label: &'static str,
+    /// Whether this is a natural class; only those decide what is alien.
+    pub natural: bool,
+    /// The class's layer, as species JSON (its `class` names itself).
+    pub defaults: &'static str,
+    /// Natural ranges: `(path, low, high)`.
+    pub ranges: &'static [(&'static str, f64, f64)],
+    /// Bark kinds that fit; empty means the class has no opinion.
+    pub bark_kinds: &'static [BarkKind],
+    /// Foliage kinds that fit; empty means the class has no opinion.
+    pub foliage_kinds: &'static [FoliageKind],
+}
+
+const CONIFER: ClassRules = ClassRules {
+    label: "Conifer",
+    natural: true,
+    defaults: r#"{"class":"conifer","bark":{"kind":"plates"},"foliage":{"kind":"needles"},"world":{"gravity":0.9,"light":0.7}}"#,
+    ranges: &[
+        ("form.kids", 2.0, 3.0),
+        ("form.angle", 40.0, 90.0),
+        ("form.curl", -5.0, 5.0),
+        ("world.gravity", 0.2, 1.5),
+        ("world.light", 0.0, 1.2),
+        ("form.depth", 4.0, 10.0),
+    ],
+    bark_kinds: &[BarkKind::Plates],
+    foliage_kinds: &[FoliageKind::Needles, FoliageKind::None],
+};
+
+const BROADLEAF: ClassRules = ClassRules {
+    label: "Broadleaf tree",
+    natural: true,
+    defaults: r#"{"class":"broadleaf","bark":{"kind":"smooth"},"foliage":{"kind":"leaves"},"world":{"gravity":0.35,"light":0.55}}"#,
+    ranges: &[
+        ("form.kids", 2.0, 3.0),
+        ("form.angle", 20.0, 70.0),
+        ("form.curl", -5.0, 5.0),
+        ("world.gravity", 0.0, 1.2),
+        ("world.light", 0.0, 1.2),
+        ("form.depth", 5.0, 12.0),
+    ],
+    bark_kinds: &[
+        BarkKind::Smooth,
+        BarkKind::Plates,
+        BarkKind::Birch,
+        BarkKind::Oak,
+        BarkKind::Beech,
+        BarkKind::Cherry,
+        BarkKind::Plane,
+    ],
+    foliage_kinds: &[FoliageKind::Leaves, FoliageKind::None],
+};
+
+const SHRUB: ClassRules = ClassRules {
+    label: "Shrub",
+    natural: true,
+    defaults: r#"{"class":"shrub","bark":{"kind":"smooth"},"foliage":{"kind":"leaves","perTip":5,"size":1.4},"form":{"trunkLen":4,"kids":3,"angle":30,"baseR":1.5},"world":{"gravity":0.3,"light":0.6}}"#,
+    ranges: &[
+        ("form.kids", 2.0, 4.0),
+        ("form.angle", 15.0, 60.0),
+        ("form.curl", -8.0, 8.0),
+        ("world.gravity", 0.0, 1.0),
+        ("world.light", 0.0, 1.2),
+        ("form.trunkLen", 2.0, 10.0),
+    ],
+    bark_kinds: &[BarkKind::Smooth, BarkKind::Beech, BarkKind::Cherry],
+    foliage_kinds: &[FoliageKind::Leaves, FoliageKind::None],
+};
+
+const HERB: ClassRules = ClassRules {
+    label: "Herb or flower",
+    natural: true,
+    defaults: r#"{"class":"herb","wood":{"domes":true},"bark":{"kind":"smooth"},"foliage":{"kind":"leaves","perTip":3,"size":1.2},"form":{"depth":6,"baseR":0.5,"trunkLen":6,"minR":0.02},"world":{"gravity":0.15,"light":0.8}}"#,
+    ranges: &[
+        ("form.kids", 2.0, 8.0),
+        ("form.angle", 10.0, 60.0),
+        ("form.curl", -10.0, 10.0),
+        ("world.gravity", 0.0, 0.8),
+        ("world.light", 0.0, 1.5),
+        ("form.baseR", 0.1, 1.5),
+        ("form.depth", 2.0, 8.0),
+    ],
+    bark_kinds: &[BarkKind::Smooth],
+    foliage_kinds: &[FoliageKind::Leaves, FoliageKind::None],
+};
+
+const EXPERIMENTAL: ClassRules = ClassRules {
+    label: "Experimental (alien)",
+    natural: false,
+    defaults: r#"{"class":"experimental"}"#,
+    ranges: &[],
+    bark_kinds: &[],
+    foliage_kinds: &[],
+};
+
+const REFERENCE: ClassRules = ClassRules {
+    label: "Reference fixture (not a plant)",
+    natural: false,
+    defaults: r#"{"class":"reference"}"#,
+    ranges: &[],
+    bark_kinds: &[],
+    foliage_kinds: &[],
+};
+
+impl Class {
+    /// The class's defaults, natural ranges and kinds.
+    pub fn rules(self) -> &'static ClassRules {
+        match self {
+            Class::Conifer => &CONIFER,
+            Class::Broadleaf => &BROADLEAF,
+            Class::Shrub => &SHRUB,
+            Class::Herb => &HERB,
+            Class::Experimental => &EXPERIMENTAL,
+            Class::Reference => &REFERENCE,
+        }
+    }
+}
+
+/// What a species does that its class wouldn't, or no natural class would. Never an error.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Advice {
+    /// Values outside the class's natural ranges, unusual kinds, and the side-ratio cap.
+    pub warnings: Vec<String>,
+    /// Traits no natural class has.
+    pub alien: Vec<String>,
+}
+
+/// The largest side radius ratio that keeps the leader at `LEAD_MIN` of its parent.
+fn side_max(kids: u32) -> f64 {
+    ((1.0 - LEAD_MIN * LEAD_MIN) / f64::from(kids - 1)).sqrt()
+}
+
+/// A warning when `kind` is not one of the kinds a class expects.
+fn unusual<T: Copy + PartialEq + serde::Serialize>(
+    module: &str,
+    kind: T,
+    expected: &[T],
+    label: &str,
+) -> Option<String> {
+    (!expected.is_empty() && !expected.contains(&kind)).then(|| {
+        let names: Vec<String> = expected.iter().map(|&k| name_of(k)).collect();
+        format!(
+            "{module} “{}” is unusual for a {label} (expects {}).",
+            name_of(kind),
+            names.join(KIND_SEP)
+        )
+    })
+}
+
+/// Advice for a resolved species: its class's natural ranges and kinds, the traits no natural class has, and the side-ratio cap.
+///
+/// - `resolved`: the species after all its layers.
+///
+/// Returns the warnings and alien traits, in the reference's order.
+pub fn advise(resolved: &Resolved) -> Advice {
+    let rules = resolved.class.rules();
+    let label = rules.label.to_lowercase();
+    let out_of_range = rules.ranges.iter().filter_map(|&(path, low, high)| {
+        resolved
+            .number(path)
+            .filter(|value| !(low..=high).contains(value))
+            .map(|value| {
+                format!("{path} = {value} is outside the natural {label} range {low}–{high}.")
+            })
+    });
+    let unusual_kinds = [
+        unusual("bark", resolved.bark, rules.bark_kinds, &label),
+        unusual(
+            "foliage",
+            resolved.foliage.kind(),
+            rules.foliage_kinds,
+            &label,
+        ),
+    ];
+    let cap = side_max(resolved.form.kids);
+    let capped = (resolved.form.rad_side > cap + SIDE_EPSILON).then(|| {
+        format!(
+            "With {} children per fork, the side ratio is capped at {cap:.3} so the leader keeps {:.0}% of the radius.",
+            resolved.form.kids,
+            LEAD_MIN * 100.0
+        )
+    });
+    Advice {
+        warnings: out_of_range
+            .chain(unusual_kinds.into_iter().flatten())
+            .chain(capped)
+            .collect(),
+        alien: alien(resolved),
+    }
+}
+
+/// Traits outside every natural class: a range path where every natural class that has it says no, or a kind none has.
+fn alien(resolved: &Resolved) -> Vec<String> {
+    let natural: Vec<&ClassRules> = Class::ALL
+        .iter()
+        .map(|class| class.rules())
+        .filter(|rules| rules.natural)
+        .collect();
+    let paths = natural
+        .iter()
+        .flat_map(|rules| rules.ranges.iter().map(|&(path, _, _)| path))
+        .fold(Vec::<&str>::new(), |seen, path| {
+            match seen.contains(&path) {
+                true => seen,
+                false => seen.into_iter().chain([path]).collect(),
+            }
+        });
+    let outside_all = |path: &str, value: f64| {
+        natural.iter().all(|rules| {
+            rules
+                .ranges
+                .iter()
+                .find(|&&(p, _, _)| p == path)
+                .is_some_and(|&(_, low, high)| !(low..=high).contains(&value))
+        })
+    };
+    let ranges = paths.into_iter().filter_map(|path| {
+        resolved
+            .number(path)
+            .filter(|&value| outside_all(path, value))
+            .map(|value| format!("{path} = {value} (no natural class goes there)"))
+    });
+    let bark = natural
+        .iter()
+        .all(|rules| !rules.bark_kinds.contains(&resolved.bark))
+        .then(|| format!("bark {} (no natural class has it)", name_of(resolved.bark)));
+    let foliage = natural
+        .iter()
+        .all(|rules| !rules.foliage_kinds.contains(&resolved.foliage.kind()))
+        .then(|| {
+            format!(
+                "foliage {} (no natural class has it)",
+                name_of(resolved.foliage.kind())
+            )
+        });
+    ranges.chain(bark).chain(foliage).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::species::fields::{Leaves, Needles};
+    use crate::species::kinds::Class;
+    use crate::species::{Foliage, Resolved, load, parse};
+
+    #[test]
+    fn every_class_layer_parses_and_resolves() {
+        Class::ALL.iter().for_each(|&class| {
+            let layer = parse(class.rules().defaults).unwrap();
+            assert_eq!(layer.class, class);
+            assert!(Resolved::core(class).with(&layer).is_ok(), "{class:?}");
+        });
+    }
+
+    #[test]
+    fn herb_defaults_reach_the_species() {
+        let r = load(r#"{"class":"herb"}"#).unwrap();
+        assert!(r.wood.domes);
+        assert_eq!(
+            r.foliage,
+            Foliage::Leaves(Leaves {
+                per_tip: 3,
+                size: 1.2
+            })
+        );
+    }
+
+    #[test]
+    fn switching_kind_drops_the_class_fields() {
+        let r = load(r#"{"class":"herb","foliage":{"kind":"needles"}}"#).unwrap();
+        assert_eq!(r.foliage, Foliage::Needles(Needles::default()));
+    }
+
+    #[test]
+    fn natural_ranges_warn() {
+        let advice = advise(&load(r#"{"class":"conifer","form":{"kids":5}}"#).unwrap());
+        assert!(
+            advice
+                .warnings
+                .contains(&"form.kids = 5 is outside the natural conifer range 2–3.".to_owned()),
+            "{advice:?}"
+        );
+    }
+
+    #[test]
+    fn unusual_kinds_warn() {
+        let advice = advise(&load(r#"{"class":"herb","foliage":{"kind":"needles"}}"#).unwrap());
+        assert_eq!(
+            advice.warnings,
+            ["foliage “needles” is unusual for a herb or flower (expects leaves or none)."]
+        );
+    }
+
+    #[test]
+    fn side_ratio_is_capped() {
+        let advice =
+            advise(&load(r#"{"class":"experimental","form":{"kids":3,"radSide":0.7}}"#).unwrap());
+        assert_eq!(
+            advice.warnings,
+            [
+                "With 3 children per fork, the side ratio is capped at 0.648 so the leader keeps 40% of the radius."
+            ]
+        );
+    }
+
+    #[test]
+    fn a_kind_no_natural_class_has_is_alien() {
+        let advice =
+            advise(&load(r#"{"class":"experimental","foliage":{"kind":"mixed"}}"#).unwrap());
+        assert_eq!(advice.alien, ["foliage mixed (no natural class has it)"]);
+    }
+}

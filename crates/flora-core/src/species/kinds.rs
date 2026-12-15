@@ -63,16 +63,6 @@ pub enum FoliageKind {
 impl FoliageKind {
     /// Every kind, in declaration order.
     pub const ALL: [FoliageKind; 4] = [Self::Needles, Self::Leaves, Self::Mixed, Self::None];
-
-    /// The kind's name, as the species format spells it.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Needles => "needles",
-            Self::Leaves => "leaves",
-            Self::Mixed => "mixed",
-            Self::None => "none",
-        }
-    }
 }
 
 /// What kind of plant a species is: its class adds defaults and natural ranges.
@@ -93,14 +83,37 @@ pub enum Class {
     Reference,
 }
 
+impl Class {
+    /// Every class, in declaration order.
+    pub const ALL: [Class; 6] = [
+        Self::Conifer,
+        Self::Broadleaf,
+        Self::Shrub,
+        Self::Herb,
+        Self::Experimental,
+        Self::Reference,
+    ];
+}
+
+/// A choice's name as the species format spells it: serde's, so it is written in one place.
+///
+/// - `choice`: any of this module's enums.
+///
+/// Returns the name, e.g. `needles`.
+pub fn name_of<T: Serialize>(choice: T) -> String {
+    match serde_json::to_value(choice) {
+        Ok(serde_json::Value::String(name)) => name,
+        other => unreachable!("a kind serializes to its name, not {other:?}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn foliage_kind_names_are_the_serde_names() {
-        FoliageKind::ALL.iter().for_each(|&k| {
-            assert_eq!(serde_json::to_value(k).unwrap(), k.name());
-        });
+    fn names_are_the_species_spelling() {
+        assert_eq!(name_of(FoliageKind::Needles), "needles");
+        assert_eq!(name_of(BarkKind::Birch), "birch");
     }
 }

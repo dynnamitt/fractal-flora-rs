@@ -1,0 +1,30 @@
+{
+  "id": "chimera",
+  "name": "Alien: needle-leaf umbel chimera",
+  "class": "experimental",
+  "form": {
+    "depth": 5,
+    "kids": 5,
+    "angle": 35,
+    "deflect": 0,
+    "lenSide": 0.7,
+    "lenLead": 0.75,
+    "radSide": 0.45
+  },
+  "world": {
+    "gravity": 0.2,
+    "light": 0.9
+  },
+  "bark": {
+    "kind": "plates"
+  },
+  "foliage": {
+    "kind": "mixed",
+    "years": 2,
+    "fascicle": 2,
+    "len": 2,
+    "density": 2.5,
+    "perTip": 3,
+    "size": 1.5
+  }
+}
