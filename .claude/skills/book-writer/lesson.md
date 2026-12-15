@@ -17,7 +17,7 @@ and why the second is better. It is a blockquote with exactly five parts, in thi
   items shown earlier": repeat the changed lines inside the lesson, even if the chapter shows them
   elsewhere. When the change deletes code, After shows the same spot without it (a line or two of
   what remains around it).
-- **Tags run old to new:** `chNN-impl` → `chNN-simplify`, or `chNN-simplify` → `chNN-review`. Check
+- **Tags run old to new:** `partN-impl` → `partN-simplify`, or `partN-simplify` → `partN-review`. Check
   that each block's lines really exist at the tag in its label: `git show <tag>:<path>`.
 - **Labels:** `> **Before:** **`<path>`** at `<tag>` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/<tag>/<path>))`,
   and the same for After.

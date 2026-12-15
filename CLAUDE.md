@@ -40,7 +40,8 @@ a tutorial book. Hosted at `github.com/dynnamitt/fractal-flora-rs`; `main` is th
 1. Work the current plan task by task: failing test, implement until green, commit.
 2. At the end of each part run `/simplify` on that part's diff and commit `simplify(<scope>): <what changed>` (scopes `input`, `mesh`, `client`), with `--allow-empty` if nothing changed.
 3. One fresh whole-branch review before the PR; fixes start with a red test.
-4. Book chapters are written after their part's code is on `main`. `/book-writer`'s gates (`simplify(chNN)`, `tests/chNN.rs`, a `chNN` tag) date from v1: update them to the part scopes before writing Part I.
+4. After a part's PR merges, tag and push (`git tag -a <tag> <commit> -m …`, then `git push origin <tags>`): `partN-impl` (the last commit before simplify), `partN-simplify`, `partN-review` (the review-fix commit, if any), `partN` (the merge commit), and `chNN` at the merge commit for every chapter of the part. The book links these tags, never bare SHAs.
+5. `/book-writer NN` then writes a chapter: an author subagent, then a fresh editor. It refuses a chapter whose `chNN`, `partN-impl` or `partN-simplify` tag is missing.
 
 ## Commands
 
