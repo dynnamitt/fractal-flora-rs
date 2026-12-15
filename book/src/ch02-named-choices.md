@@ -2,10 +2,10 @@
 
 *Code at [`ch02`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch02).*
 
-The last chapter ended on a resolved sunflower, and most of what `sampler` printed was numbers. A few
-values weren't: `"phyllo": "golden"`, `"taper": "continuous"`, `"kind": "smooth"`, `"kind": "leaves"`.
-Each one is a pick from a short, fixed list. Branches turn around the stem in one of four ways. Bark
-comes in seven kinds. A species belongs to one of six classes.
+The last chapter ended on a resolved sunflower, and most of what `sampler` printed was numbers. Four
+values weren't: `"class": "herb"`, `"phyllo": "golden"`, `"taper": "continuous"` and
+`"kind": "leaves"`. Each one is a pick from a short, fixed list. Branches turn around the stem in one
+of four ways. A stem narrows in one of two. A species belongs to one of six classes.
 
 In the file these are strings, because JSON has nothing else to offer. Inside the program they
 shouldn't stay strings. A string can hold `"spiral"`, `"Golden"` or `"golden "`, and every piece of
@@ -13,7 +13,7 @@ code that reads one would have to wonder which it got. The fix is to check the n
 border, and turn it into a value that can only be one of the right things. In Rust that value is an
 enum.
 
-What "done" means for this chapter is a name that isn't on the list being refused, with the list
+What "done" meant for this chapter is a name that isn't on the list being refused, with the list
 spelled out:
 
 ```console
@@ -22,13 +22,20 @@ unknown variant `spiral`, expected one of `planar`, `golden`, `decussate`, `rand
 
 The interesting part is how little code produces that line.
 
-## Five enums
+## Four enums
 
 Here's the first of them, the one that says how a fork's children turn around their parent:
 
 **`crates/flora-core/src/species/kinds.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02/crates/flora-core/src/species/kinds.rs))
 
 ```rust
+//! Named choices: enums that serde reads and writes by name.
+
+use serde::{Deserialize, Serialize};
+
+/// Joins kind names in a message.
+const KIND_SEP: &str = " or ";
+
 /// How the children of a fork turn around their parent, fork after fork.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -50,18 +57,23 @@ four variants, no data. Each variant carries a one-line doc comment, because the
 variant is a public item like any other. The comments double as the only description a reader of the
 species format gets, so they say what the choice does to the plant, not what the word means.
 
-The other four look the same. `Taper` has two variants (`Continuous`, `Stepped`), `BarkKind` seven
-(`Plates` through `Plane`), `FoliageKind` four (`Needles`, `Leaves`, `Mixed`, `None`) and `Class` six
-(`Conifer` through `Reference`). Every one has the same two attribute lines on top.
+The other three look the same. `Taper` has two variants (`Continuous`, `Stepped`), `FoliageKind` four
+(`Needles`, `Leaves`, `Mixed`, `None`) and `Class` six (`Conifer`, `Broadleaf`, `Shrub`, `Herb`,
+`Experimental`, `Reference`). Every one has the same two attribute lines on top.
 
 `FoliageKind::None` might make you blink. Isn't `None` taken? Only as `Option::None` in the prelude.
 Inside the enum the variant is always reached as `FoliageKind::None` or `Self::None`, so the two never
 meet. In JSON it's the string `"none"`, not `null`: bare wood is a choice a species makes, not a
 missing value.
 
+A species file may also say `"bark": {"kind": "birch"}`. Nothing in this crate draws bark, so there's
+no enum for it: the species reader accepts the key and throws it away unread (Chapter 5 shows how).
+The price: a file that says `"brich"` gets through as quietly as one that says `"birch"`, because no
+list was ever consulted.
+
 ## What derive writes for you
 
-The derive line asks for seven traits. Five are about using the value, and the next section gets to
+The derive line asks for seven traits. Five are about using the value, and a later section gets to
 them. The last two, `Serialize` and `Deserialize`, are serde's, and they're the ones doing this
 chapter's work.
 
@@ -72,7 +84,7 @@ a constant list of the variant names and a `match` from each name to its variant
 matches nothing becomes serde's `unknown_variant` error, handed the same constant list. That's where
 `expected one of `planar`, `golden`, …` comes from: you never wrote the list, so it can't disagree
 with the enum. If you have `cargo expand` installed, run it on the crate and you'll see the generated
-impls in full; it's long, and none of it is yours to maintain.
+impls in full. They're long, and none of it is yours to maintain.
 
 `#[derive(Serialize)]` is the mirror image: a `match` from each variant to its name, handed to the
 serializer as a unit variant. `serde_json` writes that as a plain string.
@@ -95,8 +107,7 @@ to normalise anything.
 ## Once it's a value
 
 After parsing, there's no string left. A `Phyllo` is one of four values and nothing else. That's the
-part of Rust a JavaScript reader will find most foreign, and the clearest way to see it is the same
-choice in the JS version of this generator:
+part a JavaScript reader will find most foreign. Here's the same choice in the JS generator:
 
 **`src/core/tree.js`** (excerpt, [full file](https://github.com/dynnamitt/fractal_flora-js/blob/main/src/core/tree.js))
 
@@ -112,8 +123,8 @@ against a list when it loads a species, so in practice the chain is safe; the sa
 different file from the code that relies on it.
 
 In Rust the type carries it. A `match` on one of these enums has to name every variant, or say `_`
-out loud, and the compiler checks. Here's the one `match` over `Class` that exists so far, turning a
-class into its rules (Chapter 8 is about what's inside them):
+out loud, and the compiler checks. Here's the `match` over `Class` that turns a class into its rules
+(Chapter 8 is about what's inside them):
 
 **`crates/flora-core/src/species/classes.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02/crates/flora-core/src/species/classes.rs))
 
@@ -145,7 +156,7 @@ each derivable trait gives you.
 
 ## Every value, where something needs them
 
-Two of the five enums also list their own values:
+Two of the four enums also list their own values:
 
 **`crates/flora-core/src/species/kinds.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02/crates/flora-core/src/species/kinds.rs))
 
@@ -173,8 +184,8 @@ impl FoliageKind {
 `ALL` is an associated constant: a fact about the type, read as `FoliageKind::ALL` without a value in
 hand. It's an array, not a `Vec`, so it costs nothing at run time. `Class::ALL` is the same with six
 entries. Only these two have one, because only these two have code that walks every value: a foliage
-field in the wrong place looks through every kind for the one it belongs to, and the advice in Chapter
-8 walks every class. `Phyllo` doesn't need an `ALL`, so it doesn't have one.
+field in the wrong place looks through every kind for the one it belongs to (Chapter 6), and the
+advice walks every class (Chapter 8). `Phyllo` doesn't need an `ALL`, so it doesn't have one.
 
 One honest caveat. Nothing ties `ALL` to the enum. The `4` in the type fixes how many entries you
 wrote, not that they're all the variants. Add a fifth foliage kind and forget `ALL`, and it compiles
@@ -191,12 +202,20 @@ already has the table, inside the derive. So it asks serde:
 **`crates/flora-core/src/species/kinds.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch02/crates/flora-core/src/species/kinds.rs))
 
 ```rust
+/// One of this module's enums: serde writes each as a bare name, which `name_of` relies on.
+pub trait Choice: Serialize + Copy {}
+
+impl Choice for Phyllo {}
+impl Choice for Taper {}
+impl Choice for FoliageKind {}
+impl Choice for Class {}
+
 /// A choice's name as the species format spells it: serde's, so it is written in one place.
 ///
 /// - `choice`: any of this module's enums.
 ///
 /// Returns the name, e.g. `needles`.
-pub fn name_of<T: Serialize>(choice: T) -> String {
+pub fn name_of<T: Choice>(choice: T) -> String {
     match serde_json::to_value(choice) {
         Ok(serde_json::Value::String(name)) => name,
         other => unreachable!("a kind serializes to its name, not {other:?}"),
@@ -206,11 +225,51 @@ pub fn name_of<T: Serialize>(choice: T) -> String {
 
 `serde_json::to_value` serializes into a `serde_json::Value` instead of into text. For one of these
 enums that's always `Value::String` holding the name, so the first arm takes it out. Anything else
-would mean an enum in this module stopped being a plain named choice, which is a bug in the crate, not
-bad input. `unreachable!` says that and panics with what it got. The `match` here is an expression
-again: `name_of` returns whatever it evaluates to.
+would mean a choice stopped being a plain name, which is a bug in the crate, not bad input.
+`unreachable!` says that and panics with what it got.
 
 It allocates a small `Value` on the way, which would matter in a hot loop. Messages aren't one.
+
+`Choice` is a marker trait: no methods, only two supertraits and a list of who implements it. An
+empty `impl` block is all it takes to join. What it buys is the bound on `name_of`.
+
+> **Review lesson: a bound should promise what the body assumes**
+>
+> `name_of` accepted any `Serialize`. `name_of(8)` compiled, then hit the `unreachable!` at run time:
+> the arm was only unreachable if every caller knew which types were meant.
+>
+> **Before:** **`crates/flora-core/src/species/kinds.rs`** at `part1-simplify` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/part1-simplify/crates/flora-core/src/species/kinds.rs))
+>
+> ```rust
+> pub fn name_of<T: Serialize>(choice: T) -> String {
+> // …
+> pub fn names_of<T: Serialize + Copy>(choices: &[T]) -> String {
+> ```
+>
+> **After:** **`crates/flora-core/src/species/kinds.rs`** at `part1-review` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/part1-review/crates/flora-core/src/species/kinds.rs))
+>
+> ```rust
+> /// One of this module's enums: serde writes each as a bare name, which `name_of` relies on.
+> pub trait Choice: Serialize + Copy {}
+>
+> impl Choice for Phyllo {}
+> impl Choice for Taper {}
+> impl Choice for FoliageKind {}
+> impl Choice for Class {}
+> // …
+> pub fn name_of<T: Choice>(choice: T) -> String {
+> // …
+> pub fn names_of<T: Choice>(choices: &[T]) -> String {
+> ```
+>
+> The assumption moved from a comment into the type system. `name_of(8)` is now a compile error that
+> names the missing trait, and the list of types the `unreachable!` arm trusts sits in one place, under
+> the doc line that says why.
+
+The list is a record kept inside the crate, not a lock. `Choice` is `pub`, so another crate could
+implement it for a type of its own and reach that panic. Closing the door takes the sealed-trait
+pattern (a supertrait in a private module), which this crate doesn't use: so far every caller is
+inside the crate.
 
 A list of names is one call more:
 
@@ -222,17 +281,15 @@ A list of names is one call more:
 /// - `choices`: any of this module's enums.
 ///
 /// Returns the names joined with ` or `.
-pub fn names_of<T: Serialize + Copy>(choices: &[T]) -> String {
+pub fn names_of<T: Choice>(choices: &[T]) -> String {
     let names: Vec<String> = choices.iter().map(|&choice| name_of(choice)).collect();
     names.join(KIND_SEP)
 }
 ```
 
 A pipeline, [like `sampler`'s](ch01-a-workspace-and-one-binary.md#data-out-a-pipeline-for-the-rest),
-maps each choice to its name, `collect` builds the `Vec`, and `join` puts ` or ` between them. `KIND_SEP` sits in the file's const block, right after the imports. `|&choice|` destructures the
-`&T` that `iter` hands out, which works because `T: Copy`.
-
-Both are generic over `T: Serialize`, so one function serves all five enums.
+maps each choice to its name, `collect` builds the `Vec`, and `join` puts `KIND_SEP` between them.
+`|&choice|` destructures the `&T` that `iter` hands out, which works because `Choice` requires `Copy`.
 
 > **Review lesson: a phrase used in two places is a function**
 >
@@ -271,70 +328,6 @@ Both are generic over `T: Serialize`, so one function serves all five enums.
 > The join now lives once, in `kinds.rs`, beside `name_of`, and both messages call it. The closure
 > passed to `then` shrinks to a single `format!` expression with no intermediate binding.
 
-## Writing a choice back
-
-Derive writes a `BarkKind` the way it reads one: as a bare string, `"smooth"`. That's right wherever
-the format has a bare string. But the format wraps bark in a module, `"bark": {"kind": "smooth"}`, the
-same shape as foliage, which has fields beside its kind. Bark has no fields, so the resolved species
-stores just the `BarkKind`. Reading is handled by a one-field struct, `SparseBark`. Writing needed
-handling too.
-
-> **Review lesson: what you print should read back as input**
->
-> The resolved species wrote `"bark": "smooth"`, and a species file can't say that. Feed `sampler`'s
-> output back to it, and it refused its own work:
-> `invalid type: string "smooth", expected struct SparseBark`.
->
-> **Before:** **`crates/flora-core/src/species/mod.rs`** at `part1-impl` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/part1-impl/crates/flora-core/src/species/mod.rs))
->
-> ```rust
-> /// The bark a layer picks.
-> #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
-> #[serde(deny_unknown_fields)]
-> pub struct SparseBark {
-> // …
-> pub struct Resolved {
-> // …
->     /// The bark kind.
->     pub bark: BarkKind,
->     /// The foliage and its fields.
->     pub foliage: Foliage,
-> }
-> ```
->
-> **After:** **`crates/flora-core/src/species/mod.rs`** at `part1-simplify` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/part1-simplify/crates/flora-core/src/species/mod.rs))
->
-> ```rust
-> /// The bark a layer picks.
-> #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-> #[serde(deny_unknown_fields)]
-> pub struct SparseBark {
-> // …
-> pub struct Resolved {
-> // …
->     /// The bark kind, written `{"kind": …}` as a layer writes it.
->     #[serde(serialize_with = "bark_as_layer")]
->     pub bark: BarkKind,
->     /// The foliage and its fields.
->     pub foliage: Foliage,
-> }
->
-> /// Writes the bark the way a species layer does, so a resolved species reads back as one.
-> fn bark_as_layer<S: serde::Serializer>(kind: &BarkKind, serializer: S) -> Result<S::Ok, S::Error> {
->     SparseBark { kind: Some(*kind) }.serialize(serializer)
-> }
-> ```
->
-> `bark_as_layer` builds a new `SparseBark` and lets its derive do the writing, so the shape written is
-> the shape read, by construction. No JSON is spelled out by hand, and the field keeps its plain type.
-
-`serialize_with` names a function that serde calls for this one field instead of the field type's own
-`Serialize`. Its signature is fixed by serde: the value by reference, any `Serializer`, and the
-serializer's result back. Anything you can serialize can go inside.
-
-That's why Chapter 1's output had `"bark": {"kind": "smooth"}`: what `sampler` writes on stdout is
-a species file you could hand straight back to it.
-
 ## Running it
 
 A species that asks for a spiral:
@@ -352,7 +345,8 @@ $ echo $?
 ```
 
 Every word of that message came from the derive, and the position from `serde_json`, which knows
-where it was in the text when the name failed. The `main` from Chapter 1 printed it on stderr and
+where it was in the text when the name failed. The `main` from
+[Chapter 1](ch01-a-workspace-and-one-binary.md#one-exit-path) printed it on stderr and
 exited 1, because the error came back from `load` as a value like any other.
 
 Capitals don't sneak through either:
@@ -362,21 +356,31 @@ $ cargo run -q --bin sampler -- caps.json
 unknown variant `Golden`, expected one of `planar`, `golden`, `decussate`, `random` at line 3 column 30
 ```
 
-And a species whose choices are all real names, just odd ones for its class, gets through and draws
-advice instead. The kind names in those lines come from `name_of` and `names_of`:
+The kind names in the library's own messages come from `name_of` and `names_of`. A herb that puts a
+needle field on its leaves gets the error from the start of the last section:
+
+```console
+$ cat years.json
+{ "class": "herb", "foliage": { "kind": "leaves", "years": 3 } }
+$ cargo run -q --bin sampler -- years.json
+foliage.years only exists for foliage kind needles or mixed, and this one is leaves.
+$ echo $?
+1
+```
+
+And a species whose choices are all real names, just an odd one for its class, gets through and
+draws advice instead:
 
 ```console
 $ cat odd.json
-{ "class": "conifer", "bark": { "kind": "birch" }, "foliage": { "kind": "leaves" } }
+{ "class": "conifer", "foliage": { "kind": "leaves" } }
 $ cargo run -q --bin sampler -- odd.json > /dev/null
-warning: bark “birch” is unusual for a conifer (expects plates).
 warning: foliage “leaves” is unusual for a conifer (expects needles or none).
 $ echo $?
 0
 ```
 
-A birch-barked conifer in leaves is allowed. It's just not a conifer anyone has met.
+A conifer in leaves is allowed. It's just not a conifer anyone has met.
 
-A named choice is one kind of field. The next chapter
-gives every field, numbers included, one line of its own: its name, its type, its default and its
-range.
+A named choice is one kind of field. The next chapter gives every field, numbers included, one line
+of its own: its name, its type, its default and its range.

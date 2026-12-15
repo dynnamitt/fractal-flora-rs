@@ -2,8 +2,8 @@
 
 *Code at [`ch01`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch01).*
 
-This book grows plants. You write a species as JSON (how deep it branches, how its leaves sit, what
-bark it wears) and the library turns it into a low-poly mesh. That's a long way off. Before any of it,
+This book grows plants. You write a species as JSON (how deep it branches, how its leaves sit, how
+thick its stem starts) and the library turns it into a low-poly mesh. That's a long way off. Before any of it,
 the code needs somewhere to live and a way in from the outside.
 
 The way in is one program, `sampler`. You hand it a species file. It hands back the species with
@@ -65,8 +65,8 @@ insta = "1"
 every crate follows. `publish = false` keeps a stray `cargo publish` from sending a book project to
 crates.io.
 
-The dependency list is short on purpose, and it stays that way. Every crate in it is something you'd
-have to learn before you could read this code. `serde` and `serde_json` earn their place on the first
+The dependency list is short on purpose: every crate in it is one more thing to learn before you can
+read the code. `serde` and `serde_json` earn their place on the first
 day: reading JSON into typed structs, with errors that say which line went wrong, is a solved problem,
 and solving it again would teach you nothing about plants. `insta` is a dev-dependency, so it's never
 built into the library. It does snapshot testing, and it waits for Part II, where a whole mesh is too
@@ -90,7 +90,7 @@ Three lines. `//!` documents the crate itself, and `#![deny(missing_docs)]` (the
 makes it an inner attribute, applying to the whole crate) turns every undocumented public item into a
 compile error. A library that a book walks through had better explain its own API, and this way the
 compiler keeps score. `pub mod species;` declares the one module, whose file is
-`src/species/mod.rs`. It holds the species format, and it's what the next seven chapters are about
+`src/species/mod.rs`. It holds the species format, and it's what the next eight chapters are about
 ([RPL 7.2](https://doc.rust-lang.org/book/ch07-02-defining-modules-to-control-scope-and-privacy.html)
 covers how `mod` maps to files).
 
@@ -173,7 +173,7 @@ after the imports, where you'd look for anything you might want to change. A bar
 codes are `u8` because that's what `ExitCode::from` takes, and success doesn't need a name because
 `ExitCode::SUCCESS` already has one.
 
-Each constant carries its own doc comment. That's not fussiness; it's how `///` works.
+Each exit code carries its own doc comment. That's not fussiness; it's how `///` works.
 
 > **Review lesson: a doc comment documents one item**
 >
@@ -199,9 +199,8 @@ Each constant carries its own doc comment. That's not fussiness; it's how `///` 
 > pub const EXIT_USAGE: u8 = 2;
 > ```
 >
-> Each code now says what it means where it's declared, and the docs list three described items
-> instead of one. With `#![deny(missing_docs)]` on the crate, an undocumented public item is a compile
-> error, so the gap can't come back quietly.
+> Each code now says what it means where it's declared. With `#![deny(missing_docs)]` on the crate,
+> the old line doesn't even compile: two of its three items are undocumented.
 
 ### One exit path
 
@@ -213,8 +212,7 @@ place the program might stop. Here there's exactly one. Every outcome, good or b
 that `run` returns, and `main` turns that value into output and an exit code in one `match`.
 
 That split gives each function one job. `run` decides; it never prints. `main` prints; it never
-decides. The `match` covers both arms of the `Result`, and the compiler won't let it forget one. When
-a later chapter adds a new way to fail, it adds a `map_err` inside `run`, and `main` doesn't change.
+decides. When a later chapter adds a new way to fail, it adds a `map_err` inside `run`, and `main` doesn't change.
 
 The error type is a plain tuple, `(u8, String)`: the exit code and the message, paired at the moment
 the failure happens. `map_err` does the pairing. A file that can't be read becomes
@@ -255,7 +253,7 @@ let [path] = args else {
 `[path]` is a slice pattern. It matches a slice of exactly one element and binds that element to
 `path`. No arguments, or two, and the pattern fails, so the `else` block runs, and it has to leave the
 function (the compiler checks). After that line, `path` is simply there, with no index and no
-`unwrap`. The question "was there exactly one argument?" and the answer "here it is" are one line.
+`unwrap`.
 
 `main` collects the arguments into a `Vec<String>` and lends `run` a slice of it. Taking `&[String]`
 instead of reading `std::env::args()` itself also keeps `run` free of the process around it: it gets
@@ -290,8 +288,8 @@ let err = advice
 Two lists turn into lines, `chain` puts one after the other, and `collect` gathers them into one
 `String` (`String` implements `FromIterator<String>`, and `Sampled`'s field type tells `collect`
 which one to build). The imperative version would start with `let mut err = String::new()` and
-`push_str` into it from two loops. The pipeline says the same in one expression, and `err` is never
-half-built: it exists only once it's complete. That habit, values built in one go rather than filled
+`push_str` into it from two loops. Here `err` is never half-built: it exists only once it's
+complete. That habit, values built in one go rather than filled
 in step by step, runs through the whole crate.
 
 ## Testing a binary from the outside
@@ -323,8 +321,7 @@ them. Test helpers have a way of growing ahead of their callers.
 
 > **Review lesson: don't silence a warning to keep a helper for later**
 >
-> Every file in `tests/` compiles as its own crate, and each one that says `mod common;` gets the whole
-> module. A helper written for tests to come, `spec`, had no caller yet, so a blanket
+> Each test file that says `mod common;` compiles the whole module. A helper written for tests to come, `spec`, had no caller yet, so a blanket
 > `allow(dead_code)` kept the build quiet.
 >
 > **Before:** **`crates/flora-core/tests/common/mod.rs`**
@@ -399,7 +396,6 @@ differs from a generic herb:
 $ cargo run -q --bin sampler -- examples/sunflower.json
 {
   "id": "sunflower",
-  "name": "Sunflower",
   "class": "herb",
   "form": {
     "depth": 6,
@@ -430,9 +426,6 @@ $ cargo run -q --bin sampler -- examples/sunflower.json
     "domes": true,
     "taper": "continuous"
   },
-  "bark": {
-    "kind": "smooth"
-  },
   "foliage": {
     "kind": "leaves",
     "perTip": 8,
@@ -443,8 +436,11 @@ $ echo $?
 0
 ```
 
-Five numbers went in; close to thirty fields came out, and stderr stayed empty because a sunflower is a
-perfectly ordinary herb. Every one of those fields has a type, a default and a range, and the rest of
-Part I is about where they come from. It starts with the words in that output that aren't numbers:
-`golden`, `continuous`, `smooth`, `leaves`. Each is a choice from a fixed list, and the next chapter
+Five numbers went in; over two dozen fields came out, and stderr stayed empty because a sunflower is a
+perfectly ordinary herb. One line went missing on the way: `name`. The format reads it and drops it,
+because a label for people has no say in the mesh.
+
+Every one of those fields has a type, a default and a range, and the rest of Part I is about where
+they come from. It starts with the words in that output that aren't numbers:
+`herb`, `golden`, `continuous`, `leaves`. Each is a choice from a fixed list, and the next chapter
 makes each list an enum.
