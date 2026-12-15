@@ -73,9 +73,9 @@ defaults and natural ranges. Leaving a natural range is advice, never an error.
 **Part goal:** `sampler` also writes `species.obj`: a low-poly sunflower made from the species
 (stem, head, leaves), before any growth exists. Every tube has six sides; leaves are hexagons.
 
-10. **A mesh is a few arrays.** *Goal:* positions, normals, colours and triangle indices, joined without copying the logic twice.
+10. **A mesh is a few arrays.** *Goal:* positions, normals, a part id per vertex and triangle indices, joined without copying the logic twice. Colour is the viewer's choice, by part.
     *First test:* two meshes joined: the second one's indices are offset by the first one's vertex count.
-    *Shows:* `struct Mesh`, `Mesh::concat` as a `fold`, `painted(self, rgba) -> Mesh`, `[f32; 3]` helpers.
+    *Shows:* `struct Mesh`, `Mesh::concat` as a `fold`, `enum Part`, `as_part(self, part) -> Mesh`, OBJ `g <part>` groups, `[f32; 3]` helpers.
     [RPL 8.1](https://doc.rust-lang.org/book/ch08-01-vectors.html), [RPL 13.2](https://doc.rust-lang.org/book/ch13-02-iterators.html)
 11. **Six sides.** *Goal:* a tube with six sides, normals pointing out, triangles wound counter-clockwise.
     *First test:* 12 vertices, 12 triangles, every face looks away from the axis.
