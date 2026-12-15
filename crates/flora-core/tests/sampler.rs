@@ -1,0 +1,96 @@
+//! `sampler` end to end: arguments in, stdout, stderr and the exit code out.
+
+use std::process::Command;
+
+const SAMPLER: &str = env!("CARGO_BIN_EXE_sampler");
+const SUNFLOWER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/sunflower.json");
+const INPUTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/inputs");
+const SEEKER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/species/seeker.json");
+
+/// Runs `sampler` and returns its exit code, stdout and stderr.
+fn run(args: &[&str]) -> (i32, String, String) {
+    let output = Command::new(SAMPLER)
+        .args(args)
+        .output()
+        .expect("sampler starts");
+    (
+        output.status.code().expect("exited normally"),
+        String::from_utf8(output.stdout).expect("utf-8 stdout"),
+        String::from_utf8(output.stderr).expect("utf-8 stderr"),
+    )
+}
+
+fn input(name: &str) -> String {
+    format!("{INPUTS}/{name}")
+}
+
+#[test]
+fn sunflower_resolves_without_advice() {
+    let (code, out, err) = run(&[SUNFLOWER]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    let resolved: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        (
+            resolved["form"]["trunkLen"].as_f64(),
+            resolved["foliage"]["perTip"].as_u64()
+        ),
+        (Some(40.0), Some(8))
+    );
+}
+
+#[test]
+fn two_bad_fields_give_two_lines() {
+    let (code, out, err) = run(&[&input("two-errors.json")]);
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert_eq!(
+        err,
+        "form.depth = 0 is outside the hard range 1–12.\nform.kids = 9 is outside the hard range 2–8.\n"
+    );
+}
+
+#[test]
+fn not_an_object_is_an_error_not_a_panic() {
+    ["not-object.json", "empty.json", "null.json", "string.json"]
+        .iter()
+        .for_each(|name| {
+            let (code, _, err) = run(&[&input(name)]);
+            assert_eq!(code, 1, "{name}: {err}");
+            assert!(
+                !err.trim().is_empty() && !err.contains("panicked"),
+                "{name}: {err}"
+            );
+        });
+}
+
+#[test]
+fn advice_goes_to_stderr() {
+    let (code, out, err) = run(&[SEEKER]);
+    assert_eq!(code, 0);
+    assert!(out.starts_with('{'));
+    assert_eq!(
+        err.lines().collect::<Vec<_>>(),
+        [
+            "alien: form.curl = 20 (no natural class goes there)",
+            "alien: world.light = -0.8 (no natural class goes there)",
+        ]
+    );
+}
+
+#[test]
+fn missing_file_names_it() {
+    let (code, _, err) = run(&["nope.json"]);
+    assert_eq!(code, 1);
+    assert!(err.starts_with("cannot read nope.json: "), "{err}");
+}
+
+#[test]
+fn wrong_argument_count_is_usage() {
+    [&[][..], &["a.json", "b.json"]].iter().for_each(|args| {
+        let (code, _, err) = run(args);
+        assert_eq!(code, 2, "{args:?}");
+        assert!(
+            err.contains("usage: sampler <species.json>"),
+            "{args:?}: {err}"
+        );
+    });
+}

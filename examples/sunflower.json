@@ -1,0 +1,7 @@
+{
+  "id": "sunflower",
+  "name": "Sunflower",
+  "class": "herb",
+  "form": { "trunkLen": 40, "baseR": 1.2, "angle": 50 },
+  "foliage": { "perTip": 8, "size": 5 }
+}
