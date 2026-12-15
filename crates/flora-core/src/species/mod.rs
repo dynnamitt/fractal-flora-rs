@@ -8,7 +8,7 @@ use fields::{
     Form, Leaves, Needles, Noise, SparseForm, SparseLeaves, SparseNeedles, SparseNoise, SparseWood,
     SparseWorld, Wood, World,
 };
-use kinds::{BarkKind, Class, FoliageKind, name_of, names_of};
+use kinds::{Class, FoliageKind, name_of, names_of};
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -23,8 +23,6 @@ const LINE_SEP: &str = "\n";
 pub struct SparseSpec {
     /// A stable id, e.g. `sunflower`.
     pub id: Option<String>,
-    /// A name for people.
-    pub name: Option<String>,
     /// The class whose defaults and natural ranges apply.
     pub class: Class,
     /// `form` fields.
@@ -35,24 +33,18 @@ pub struct SparseSpec {
     pub noise: Option<SparseNoise>,
     /// `wood` fields.
     pub wood: Option<SparseWood>,
-    /// The bark kind.
-    pub bark: Option<SparseBark>,
     /// The foliage kind and its fields.
     pub foliage: Option<SparseFoliage>,
-    /// Where a bred species came from: read, then dropped, as it isn't part of the plant.
+    /// A name for people: read, then dropped, as the mesh doesn't need it.
+    pub name: Option<IgnoredAny>,
+    /// A bark kind: read, then dropped; the client colours the wood.
+    pub bark: Option<IgnoredAny>,
+    /// Where a bred species came from: read, then dropped.
     pub lineage: Option<IgnoredAny>,
     /// A camera hint: read, then dropped.
     pub view: Option<IgnoredAny>,
     /// Read, then dropped.
     pub bred: Option<IgnoredAny>,
-}
-
-/// The bark a layer picks.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SparseBark {
-    /// The kind, if this layer picks one.
-    pub kind: Option<BarkKind>,
 }
 
 /// The foliage a layer sets. Its fields stay untyped until the kind is known, which may come from below.
@@ -247,9 +239,6 @@ pub struct Resolved {
     /// The species' id, if it has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    /// The species' name, if it has one.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
     /// The class.
     pub class: Class,
     /// Relative rules.
@@ -260,20 +249,12 @@ pub struct Resolved {
     pub noise: Noise,
     /// Joints and taper.
     pub wood: Wood,
-    /// The bark kind, written `{"kind": …}` as a layer writes it.
-    #[serde(serialize_with = "bark_as_layer")]
-    pub bark: BarkKind,
     /// The foliage and its fields.
     pub foliage: Foliage,
 }
 
-/// Writes the bark the way a species layer does, so a resolved species reads back as one.
-fn bark_as_layer<S: serde::Serializer>(kind: &BarkKind, serializer: S) -> Result<S::Ok, S::Error> {
-    SparseBark { kind: Some(*kind) }.serialize(serializer)
-}
-
 impl Resolved {
-    /// The core layer: every field at its default, smooth bark, no foliage.
+    /// The core layer: every field at its default, no foliage.
     ///
     /// - `class`: the class the species belongs to.
     ///
@@ -281,13 +262,11 @@ impl Resolved {
     pub fn core(class: Class) -> Resolved {
         Resolved {
             id: None,
-            name: None,
             class,
             form: Form::default(),
             world: World::default(),
             noise: Noise::default(),
             wood: Wood::default(),
-            bark: BarkKind::Smooth,
             foliage: Foliage::None,
         }
     }
@@ -306,17 +285,11 @@ impl Resolved {
         both(both(both(form, world), both(noise, wood)), foliage).map(
             |(((form, world), (noise, wood)), foliage)| Resolved {
                 id: layer.id.clone().or_else(|| self.id.clone()),
-                name: layer.name.clone().or_else(|| self.name.clone()),
                 class: self.class,
                 form,
                 world,
                 noise,
                 wood,
-                bark: layer
-                    .bark
-                    .as_ref()
-                    .and_then(|b| b.kind)
-                    .unwrap_or(self.bark),
                 foliage,
             },
         )
@@ -450,12 +423,17 @@ mod tests {
     }
 
     #[test]
-    fn js_only_keys_are_accepted_and_dropped() {
+    fn keys_the_mesh_doesnt_need_are_read_and_dropped() {
         let r = load(
-            r#"{"class":"experimental","lineage":{"id":"x"},"view":{"camera":"orbit"},"bred":1}"#,
+            r#"{"class":"experimental","name":"x","bark":{"kind":"birch"},"lineage":{"id":"x"},"view":{"camera":"orbit"},"bred":1}"#,
         )
         .unwrap();
         assert_eq!(r, Resolved::core(Class::Experimental));
+        let written = serde_json::to_value(&r).unwrap();
+        assert!(
+            written.get("name").is_none() && written.get("bark").is_none(),
+            "{written}"
+        );
     }
 
     #[test]
@@ -507,6 +485,6 @@ mod tests {
         let r = Resolved::core(Class::Experimental);
         assert_eq!(r.number("form.kids"), Some(2.0));
         assert_eq!(r.number("world.light"), Some(0.7));
-        assert_eq!(r.number("bark.kind"), None);
+        assert_eq!(r.number("wood.domes"), None);
     }
 }
