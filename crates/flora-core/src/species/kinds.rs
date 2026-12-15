@@ -60,6 +60,21 @@ pub enum FoliageKind {
     None,
 }
 
+impl FoliageKind {
+    /// Every kind, in declaration order.
+    pub const ALL: [FoliageKind; 4] = [Self::Needles, Self::Leaves, Self::Mixed, Self::None];
+
+    /// The kind's name, as the species format spells it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Needles => "needles",
+            Self::Leaves => "leaves",
+            Self::Mixed => "mixed",
+            Self::None => "none",
+        }
+    }
+}
+
 /// What kind of plant a species is: its class adds defaults and natural ranges.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -76,4 +91,16 @@ pub enum Class {
     Experimental,
     /// A reference fixture, not a plant.
     Reference,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn foliage_kind_names_are_the_serde_names() {
+        FoliageKind::ALL.iter().for_each(|&k| {
+            assert_eq!(serde_json::to_value(k).unwrap(), k.name());
+        });
+    }
 }

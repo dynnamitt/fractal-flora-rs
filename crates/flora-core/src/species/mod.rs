@@ -2,3 +2,444 @@
 
 pub mod fields;
 pub mod kinds;
+
+use fields::{
+    Form, Leaves, Needles, Noise, SparseForm, SparseLeaves, SparseNeedles, SparseNoise, SparseWood,
+    SparseWorld, Wood, World,
+};
+use kinds::{BarkKind, Class, FoliageKind};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::fmt;
+
+/// Joins the kinds a misplaced foliage field belongs to.
+const KIND_SEP: &str = " or ";
+/// Joins the messages of an invalid species.
+const LINE_SEP: &str = "\n";
+
+/// One layer of a species as written: only what it sets.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SparseSpec {
+    /// A stable id, e.g. `sunflower`.
+    pub id: Option<String>,
+    /// A name for people.
+    pub name: Option<String>,
+    /// The class whose defaults and natural ranges apply.
+    pub class: Class,
+    /// `form` fields.
+    pub form: Option<SparseForm>,
+    /// `world` fields.
+    pub world: Option<SparseWorld>,
+    /// `noise` fields.
+    pub noise: Option<SparseNoise>,
+    /// `wood` fields.
+    pub wood: Option<SparseWood>,
+    /// The bark kind.
+    pub bark: Option<SparseBark>,
+    /// The foliage kind and its fields.
+    pub foliage: Option<SparseFoliage>,
+}
+
+/// The bark a layer picks.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SparseBark {
+    /// The kind, if this layer picks one.
+    pub kind: Option<BarkKind>,
+}
+
+/// The foliage a layer sets. Its fields stay untyped until the kind is known, which may come from below.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct SparseFoliage {
+    /// The kind, if this layer picks one.
+    pub kind: Option<FoliageKind>,
+    /// Every other key, checked against the resolved kind.
+    #[serde(flatten)]
+    pub fields: Map<String, Value>,
+}
+
+/// What grows at the tips, carrying only the fields of its kind.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Foliage {
+    /// Needles.
+    Needles(Needles),
+    /// Leaves.
+    Leaves(Leaves),
+    /// Needles and leaves.
+    Mixed {
+        /// The needle fields.
+        #[serde(flatten)]
+        needles: Needles,
+        /// The leaf fields.
+        #[serde(flatten)]
+        leaves: Leaves,
+    },
+    /// Bare wood.
+    None,
+}
+
+impl Foliage {
+    /// The defaults of one kind.
+    ///
+    /// - `kind`: the foliage kind.
+    ///
+    /// Returns that kind with every field at its default.
+    pub fn defaults(kind: FoliageKind) -> Foliage {
+        match kind {
+            FoliageKind::Needles => Foliage::Needles(Needles::default()),
+            FoliageKind::Leaves => Foliage::Leaves(Leaves::default()),
+            FoliageKind::Mixed => Foliage::Mixed {
+                needles: Needles::default(),
+                leaves: Leaves::default(),
+            },
+            FoliageKind::None => Foliage::None,
+        }
+    }
+
+    /// The kind.
+    pub fn kind(&self) -> FoliageKind {
+        match self {
+            Foliage::Needles(_) => FoliageKind::Needles,
+            Foliage::Leaves(_) => FoliageKind::Leaves,
+            Foliage::Mixed { .. } => FoliageKind::Mixed,
+            Foliage::None => FoliageKind::None,
+        }
+    }
+
+    /// The leaf fields, for the kinds that have leaves.
+    pub fn leaves(&self) -> Option<&Leaves> {
+        match self {
+            Foliage::Leaves(leaves) | Foliage::Mixed { leaves, .. } => Some(leaves),
+            _ => None,
+        }
+    }
+
+    /// Applies one layer's foliage. A kind that differs from this one starts again from its defaults.
+    ///
+    /// - `sparse`: the layer's kind and fields.
+    ///
+    /// Returns the new foliage, or one message per misplaced field and per value outside its hard range.
+    pub fn with(&self, sparse: &SparseFoliage) -> Result<Foliage, Vec<String>> {
+        let start = match sparse.kind {
+            Some(kind) if kind != self.kind() => Foliage::defaults(kind),
+            _ => *self,
+        };
+        let misplaced: Vec<String> = sparse
+            .fields
+            .keys()
+            .filter(|key| !owns(start.kind(), key))
+            .map(|key| misplaced(start.kind(), key))
+            .collect();
+        let needles = |n: &Needles| {
+            typed::<SparseNeedles>(&sparse.fields, Needles::FIELD_NAMES).and_then(|s| n.with(&s))
+        };
+        let leaves = |l: &Leaves| {
+            typed::<SparseLeaves>(&sparse.fields, Leaves::FIELD_NAMES).and_then(|s| l.with(&s))
+        };
+        let applied = match start {
+            Foliage::Needles(n) => needles(&n).map(Foliage::Needles),
+            Foliage::Leaves(l) => leaves(&l).map(Foliage::Leaves),
+            Foliage::Mixed {
+                needles: n,
+                leaves: l,
+            } => both(needles(&n), leaves(&l))
+                .map(|(needles, leaves)| Foliage::Mixed { needles, leaves }),
+            Foliage::None => Ok(Foliage::None),
+        };
+        both(misplaced.is_empty().then_some(()).ok_or(misplaced), applied).map(|((), f)| f)
+    }
+}
+
+/// Whether foliage of `kind` has a field called `key`.
+fn owns(kind: FoliageKind, key: &str) -> bool {
+    match kind {
+        FoliageKind::Needles => Needles::FIELD_NAMES.contains(&key),
+        FoliageKind::Leaves => Leaves::FIELD_NAMES.contains(&key),
+        FoliageKind::Mixed => owns(FoliageKind::Needles, key) || owns(FoliageKind::Leaves, key),
+        FoliageKind::None => false,
+    }
+}
+
+/// The message for a foliage field that `kind` doesn't have: where it lives instead, if anywhere.
+fn misplaced(kind: FoliageKind, key: &str) -> String {
+    let homes: Vec<&str> = FoliageKind::ALL
+        .iter()
+        .filter(|&&home| owns(home, key))
+        .map(|home| home.name())
+        .collect();
+    match homes.is_empty() {
+        true => format!("foliage.{key} is not a field."),
+        false => format!(
+            "foliage.{key} only exists for foliage kind {}, and this one is {}.",
+            homes.join(KIND_SEP),
+            kind.name()
+        ),
+    }
+}
+
+/// Reads the keys in `names` from untyped foliage fields into their sparse struct.
+fn typed<S: DeserializeOwned>(
+    fields: &Map<String, Value>,
+    names: &[&str],
+) -> Result<S, Vec<String>> {
+    let picked: Map<String, Value> = fields
+        .iter()
+        .filter(|(key, _)| names.contains(&key.as_str()))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    serde_json::from_value(Value::Object(picked)).map_err(|e| vec![format!("foliage: {e}.")])
+}
+
+/// Both results, or every error from either.
+fn both<A, B>(a: Result<A, Vec<String>>, b: Result<B, Vec<String>>) -> Result<(A, B), Vec<String>> {
+    match (a, b) {
+        (Ok(a), Ok(b)) => Ok((a, b)),
+        (a, b) => Err(a.err().into_iter().chain(b.err()).flatten().collect()),
+    }
+}
+
+/// Applies a module's sparse layer if there is one.
+fn apply<T: Copy, S>(
+    base: &T,
+    sparse: &Option<S>,
+    with: impl Fn(&T, &S) -> Result<T, Vec<String>>,
+) -> Result<T, Vec<String>> {
+    sparse.as_ref().map_or(Ok(*base), |s| with(base, s))
+}
+
+/// A species with every field set, after all its layers.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Resolved {
+    /// The species' id, if it has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// The species' name, if it has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The class.
+    pub class: Class,
+    /// Relative rules.
+    pub form: Form,
+    /// Absolute rules.
+    pub world: World,
+    /// Natural noise.
+    pub noise: Noise,
+    /// Joints and taper.
+    pub wood: Wood,
+    /// The bark kind.
+    pub bark: BarkKind,
+    /// The foliage and its fields.
+    pub foliage: Foliage,
+}
+
+impl Resolved {
+    /// The core layer: every field at its default, smooth bark, no foliage.
+    ///
+    /// - `class`: the class the species belongs to.
+    ///
+    /// Returns the species before any layer applies.
+    pub fn core(class: Class) -> Resolved {
+        Resolved {
+            id: None,
+            name: None,
+            class,
+            form: Form::default(),
+            world: World::default(),
+            noise: Noise::default(),
+            wood: Wood::default(),
+            bark: BarkKind::Smooth,
+            foliage: Foliage::None,
+        }
+    }
+
+    /// Applies one layer on top of this one.
+    ///
+    /// - `layer`: what the layer sets.
+    ///
+    /// Returns the new species, or every error from every module of the layer.
+    pub fn with(&self, layer: &SparseSpec) -> Result<Resolved, Vec<String>> {
+        let form = apply(&self.form, &layer.form, Form::with);
+        let world = apply(&self.world, &layer.world, World::with);
+        let noise = apply(&self.noise, &layer.noise, Noise::with);
+        let wood = apply(&self.wood, &layer.wood, Wood::with);
+        let foliage = apply(&self.foliage, &layer.foliage, Foliage::with);
+        both(both(both(form, world), both(noise, wood)), foliage).map(
+            |(((form, world), (noise, wood)), foliage)| Resolved {
+                id: layer.id.clone().or_else(|| self.id.clone()),
+                name: layer.name.clone().or_else(|| self.name.clone()),
+                class: self.class,
+                form,
+                world,
+                noise,
+                wood,
+                bark: layer
+                    .bark
+                    .as_ref()
+                    .and_then(|b| b.kind)
+                    .unwrap_or(self.bark),
+                foliage,
+            },
+        )
+    }
+
+    /// A numeric field by its path.
+    ///
+    /// - `path`: `module.field`, e.g. `form.kids`.
+    ///
+    /// Returns the value as `f64`, or `None` when the path names no number.
+    pub fn number(&self, path: &str) -> Option<f64> {
+        match path.split_once('.')? {
+            ("form", field) => self.form.number(field),
+            ("world", field) => self.world.number(field),
+            ("noise", field) => self.noise.number(field),
+            _ => None,
+        }
+    }
+}
+
+/// Why a species can't be used.
+#[derive(Debug)]
+pub enum SpecError {
+    /// The JSON has the wrong shape: serde's first error, with its line and column.
+    Json(serde_json::Error),
+    /// The shape is right but values are not: one message each.
+    Invalid(Vec<String>),
+}
+
+impl fmt::Display for SpecError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SpecError::Json(e) => write!(f, "{e}"),
+            SpecError::Invalid(messages) => f.write_str(&messages.join(LINE_SEP)),
+        }
+    }
+}
+
+impl std::error::Error for SpecError {}
+
+/// Reads one layer of a species from JSON, without checking its values.
+///
+/// - `json`: the species text.
+///
+/// Returns the layer, or serde's first shape error.
+pub fn parse(json: &str) -> Result<SparseSpec, SpecError> {
+    serde_json::from_str(json).map_err(SpecError::Json)
+}
+
+/// Reads a species and resolves it through its layers.
+///
+/// - `json`: the species text.
+///
+/// Returns the resolved species, or what is wrong with it.
+pub fn load(json: &str) -> Result<Resolved, SpecError> {
+    let spec = parse(json)?;
+    [&spec]
+        .into_iter()
+        .try_fold(Resolved::core(spec.class), |resolved, layer| {
+            resolved.with(layer)
+        })
+        .map_err(SpecError::Invalid)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fields::{Leaves, Needles};
+    use super::kinds::Class;
+    use super::*;
+
+    #[test]
+    fn an_empty_species_is_the_core() {
+        assert_eq!(
+            load(r#"{"class":"experimental"}"#).unwrap(),
+            Resolved::core(Class::Experimental)
+        );
+    }
+
+    #[test]
+    fn errors_from_every_module_come_together() {
+        let e =
+            load(r#"{"class":"experimental","form":{"depth":0},"world":{"light":9}}"#).unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "form.depth = 0 is outside the hard range 1–12.\nworld.light = 9 is outside the hard range -1–1.5."
+        );
+    }
+
+    #[test]
+    fn shape_errors_say_where() {
+        let e = load("{\"class\":\"experimental\",\n\"form\":{\"dept\":3}}")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            e.contains("unknown field `dept`") && e.contains("line 2"),
+            "{e}"
+        );
+    }
+
+    #[test]
+    fn class_is_required_and_named() {
+        let missing = load("{}").unwrap_err().to_string();
+        assert!(missing.contains("missing field `class`"), "{missing}");
+        let unknown = load(r#"{"class":"tree"}"#).unwrap_err().to_string();
+        assert!(unknown.contains("unknown variant `tree`"), "{unknown}");
+    }
+
+    #[test]
+    fn foliage_fields_belong_to_their_kind() {
+        let e =
+            load(r#"{"class":"experimental","foliage":{"kind":"leaves","years":2,"colour":1}}"#)
+                .unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            // serde_json's Map keeps keys sorted, so misplaced fields come alphabetically.
+            "foliage.colour is not a field.\nfoliage.years only exists for foliage kind needles or mixed, and this one is leaves."
+        );
+    }
+
+    #[test]
+    fn foliage_type_errors_name_the_module() {
+        let e = load(r#"{"class":"experimental","foliage":{"kind":"leaves","perTip":"many"}}"#)
+            .unwrap_err()
+            .to_string();
+        assert!(e.starts_with("foliage: invalid type"), "{e}");
+    }
+
+    #[test]
+    fn mixed_takes_both_field_sets() {
+        let r = load(r#"{"class":"experimental","foliage":{"kind":"mixed","years":2,"perTip":3}}"#)
+            .unwrap();
+        assert_eq!(
+            r.foliage,
+            Foliage::Mixed {
+                needles: Needles {
+                    years: 2,
+                    ..Needles::default()
+                },
+                leaves: Leaves {
+                    per_tip: 3,
+                    ..Leaves::default()
+                },
+            }
+        );
+    }
+
+    #[test]
+    fn foliage_serializes_flat_with_its_kind() {
+        let json = serde_json::to_value(Foliage::Leaves(Leaves::default())).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({"kind":"leaves","perTip":7,"size":2.2})
+        );
+    }
+
+    #[test]
+    fn number_reads_a_path() {
+        let r = Resolved::core(Class::Experimental);
+        assert_eq!(r.number("form.kids"), Some(2.0));
+        assert_eq!(r.number("world.light"), Some(0.7));
+        assert_eq!(r.number("bark.kind"), None);
+    }
+}
