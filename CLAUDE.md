@@ -19,10 +19,10 @@ a tutorial book. Hosted at `github.com/dynnamitt/fractal-flora-rs`; `main` is th
 ## Decided
 
 - The only CLI is `cargo run --bin sampler -- species.json`. No other binaries, subcommands or flags. It prints the resolved species on stdout, advice on stderr, writes `species.obj` beside the input, and never overwrites its input.
-- Input is JSON through serde + serde_json, in the full JS schema (modules, variants, hard ranges, defaults, classes, natural ranges). Labels, tiers, units and steps are UI metadata and are not copied.
+- Input is JSON through serde + serde_json, in the JS schema minus what the mesh doesn't need: modules form, world, noise, wood and the foliage variant, with hard ranges, defaults, classes and natural ranges. `name`, `bark`, `lineage`, `view` and `bred` are read and silently dropped, so JS species still load; any other unknown key is refused. Labels, tiers, units and steps are UI metadata and are not copied.
 - Errors: serde's shape errors keep their line and column; our range checks report every bad field at once. Messages are full sentences ending in `.`; ranges use an en dash (`1–12`).
 - Allowed crates: serde, serde_json, insta (libm comes with Part IV). Ask before adding one.
-- Low-poly contract: every tube and ball has 6 segments around; leaves are hexagons (a hexa leaf exists only here, not in the JS); needles are kept. Meshes are `f32`, Y up, centimetres, counter-clockwise front faces.
+- Low-poly contract: every tube and ball has 6 segments around; leaves are hexagons (a hexa leaf exists only here, not in the JS); needles are kept. Meshes are `f32`, Y up, centimetres, counter-clockwise front faces. No colours in the mesh: every vertex carries a part id (`Part`), the OBJ groups faces by part (`g stem`), and the client picks the colours.
 - `flora-ffi` holds no geometry and no validation: one `#[repr(C)]` struct out, one free back.
 - The client is native only until `flora-ffi` builds to wasm. It takes the mesh from the library, never from an `.obj`.
 - The book never frames itself as a port, and never mentions v1, the reset, the `draft1/*` or `draft2/*` tags or any rename. Checks against the JS reference are repo-only tests (`tests/js_species.rs`), not book material.

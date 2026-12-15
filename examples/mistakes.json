@@ -1,0 +1,9 @@
+{
+  "id": "mistakes",
+  "name": "A sunflower with every kind of mistake",
+  "class": "herb",
+  "view": { "camera": "orbit" },
+  "form": { "depth": -1, "kids": 2.5, "trunkLen": 40.0 },
+  "world": { "light": 9 },
+  "foliage": { "perTip": "many", "size": 99, "years": 2 }
+}
