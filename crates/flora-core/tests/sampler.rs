@@ -191,3 +191,26 @@ fn a_mesh_that_cannot_be_written_still_prints_the_species() {
     );
     assert!(err.starts_with("cannot write "), "{err}");
 }
+
+#[test]
+fn a_leftover_unfinished_mesh_is_replaced() {
+    let species = copy_to_tmp("leftover", SUNFLOWER, "sunflower.json");
+    let unfinished = species.with_extension("obj.unfinished");
+    std::fs::write(&unfinished, "half a mesh").unwrap();
+    let (code, _, err) = run(&[&species]);
+    assert_eq!(code, 0, "{err}");
+    let mesh = std::fs::read_to_string(species.with_extension("obj")).unwrap();
+    assert!(mesh.starts_with("# fractal-flora sampler\n"));
+    assert!(!unfinished.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_left_where_the_unfinished_mesh_goes_never_writes_through_to_the_input() {
+    let species = copy_to_tmp("leftover-link", SUNFLOWER, "plant.json");
+    let before = std::fs::read(&species).unwrap();
+    std::os::unix::fs::symlink("plant.json", species.with_extension("obj.unfinished")).unwrap();
+    let (code, _, err) = run(&[&species]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(std::fs::read(&species).unwrap(), before, "input changed");
+}

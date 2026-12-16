@@ -94,23 +94,28 @@ fn run(args: &[String]) -> Result<Sampled, (u8, String)> {
     Ok(Sampled { out, err, code })
 }
 
-/// Puts `text` at `path` by writing a new file beside it and renaming that over `path`. A link
-/// already at `path` is replaced, never written through, so the file it points to (perhaps the
-/// input) is left as it was.
+/// Puts `text` at `path` by writing a new file beside it, syncing it to disk and renaming that over
+/// `path`, so a crash leaves the old file or the whole new one. A link already at `path` is
+/// replaced, never written through, so the file it points to (perhaps the input) is left as it was.
 ///
 /// - `path`: where the text goes.
 /// - `text`: the file's contents.
 ///
 /// Returns `Ok`, or the error that stopped it; the unfinished file is then removed. An
-/// unfinished file that is already there is an error and is left alone.
+/// unfinished file left by an earlier run is removed first (a link there, not what it points to).
 fn write_in_place(path: &Path, text: &str) -> std::io::Result<()> {
     let unfinished = path.with_extension(UNFINISHED_EXTENSION);
+    match std::fs::remove_file(&unfinished) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
     let file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&unfinished)?;
     (&file)
         .write_all(text.as_bytes())
+        .and_then(|()| file.sync_all())
         .and_then(|()| std::fs::rename(&unfinished, path))
         .inspect_err(|_| {
             std::fs::remove_file(&unfinished).ok();
