@@ -6,9 +6,11 @@ use crate::species::Resolved;
 
 /// The head's radius per unit of stem radius.
 const HEAD_RADIUS_PER_BASE_R: f32 = 4.0;
+/// The head's radius is at most this share of the stem's height, so the stem's lower half shows.
+const HEAD_RADIUS_MAX_PER_TRUNK_LEN: f32 = 0.5;
 
 /// The sunflower of a species: a stem `form.trunkLen` tall and `form.baseR` wide, with a head on
-/// top.
+/// top: a ball of radius `4 × baseR` that never reaches below half the stem.
 ///
 /// - `resolved`: the species.
 ///
@@ -20,7 +22,7 @@ pub fn sunflower(resolved: &Resolved) -> Mesh {
         tube(radius, height, Part::Stem),
         ball(
             [0.0, height, 0.0],
-            radius * HEAD_RADIUS_PER_BASE_R,
+            (radius * HEAD_RADIUS_PER_BASE_R).min(height * HEAD_RADIUS_MAX_PER_TRUNK_LEN),
             Part::Head,
         ),
     ])
@@ -50,5 +52,26 @@ mod tests {
         // the head's top: trunkLen 40 plus 4 × baseR 1.2; f32 at 45 is coarser than TOLERANCE
         let top = mesh.positions.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
         assert!((top - (40.0 + 4.8)).abs() < 1e-4, "{top}");
+    }
+
+    #[test]
+    fn a_thick_short_stem_still_shows_below_its_head() {
+        [(16, 4), (2, 8)].iter().for_each(|&(trunk_len, base_r)| {
+            let species = format!(
+                r#"{{"class": "herb", "form": {{"trunkLen": {trunk_len}, "baseR": {base_r}}}}}"#
+            );
+            let mesh = sunflower(&load(&species).unwrap());
+            let lowest_head = mesh
+                .positions
+                .iter()
+                .zip(&mesh.parts)
+                .filter(|&(_, &part)| part == Part::Head)
+                .map(|(p, _)| p[1])
+                .fold(f32::MAX, f32::min);
+            assert!(
+                lowest_head >= trunk_len as f32 / 2.0 - 1e-4,
+                "trunkLen {trunk_len}, baseR {base_r}: the head reaches down to {lowest_head}"
+            );
+        });
     }
 }

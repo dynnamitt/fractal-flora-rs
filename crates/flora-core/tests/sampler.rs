@@ -155,3 +155,39 @@ fn a_bad_species_writes_no_mesh() {
     assert_eq!(code, 1);
     assert!(!species.with_extension("obj").exists());
 }
+#[cfg(unix)]
+#[test]
+fn a_link_where_the_mesh_goes_never_writes_through_to_the_input() {
+    ["symlink", "hard-link"].iter().for_each(|how| {
+        let species = copy_to_tmp(&format!("link-{how}"), SUNFLOWER, "plant.json");
+        let before = std::fs::read(&species).unwrap();
+        let mesh_path = species.with_extension("obj");
+        match *how {
+            "symlink" => std::os::unix::fs::symlink("plant.json", &mesh_path),
+            _ => std::fs::hard_link(&species, &mesh_path),
+        }
+        .unwrap();
+        let (code, _, err) = run(&[&species]);
+        assert_eq!(code, 0, "{how}: {err}");
+        assert_eq!(
+            std::fs::read(&species).unwrap(),
+            before,
+            "{how}: input changed"
+        );
+        let mesh = std::fs::read_to_string(species.with_extension("obj")).unwrap();
+        assert!(mesh.starts_with("# fractal-flora sampler\n"), "{how}");
+    });
+}
+
+#[test]
+fn a_mesh_that_cannot_be_written_still_prints_the_species() {
+    let species = copy_to_tmp("unwritable", SUNFLOWER, "sunflower.json");
+    std::fs::create_dir(species.with_extension("obj")).unwrap();
+    let (code, out, err) = run(&[&species]);
+    assert_eq!(code, 1, "{err}");
+    assert!(
+        out.starts_with('{'),
+        "stdout still has the species: {out:?}"
+    );
+    assert!(err.starts_with("cannot write "), "{err}");
+}
