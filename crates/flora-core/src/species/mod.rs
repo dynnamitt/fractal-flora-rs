@@ -11,7 +11,7 @@ use fields::{
 use kinds::{Class, FoliageKind, name_of, names_of};
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -192,26 +192,25 @@ fn typed<S: DeserializeOwned, T>(
     type_of: fn(&str) -> Option<&'static str>,
     with: impl Fn(&S) -> Result<T, Vec<String>>,
 ) -> Result<T, Vec<String>> {
-    let (right, wrong): (Map<String, Value>, Map<String, Value>) = fields
+    let read = |pairs: &[(&String, &Value)]| -> serde_json::Result<S> {
+        serde_json::from_value(Value::Object(
+            pairs
+                .iter()
+                .map(|&(key, value)| (key.clone(), value.clone()))
+                .collect(),
+        ))
+    };
+    let (right, wrong): (Vec<_>, Vec<_>) = fields
         .iter()
-        .filter(|(key, _)| type_of(key).is_some())
-        .map(|(key, value)| (key.clone(), value.clone()))
-        .partition(|(key, value)| {
-            serde_json::from_value::<S>(Value::Object(Map::from_iter([(
-                key.clone(),
-                value.clone(),
-            )])))
-            .is_ok()
-        });
+        .filter_map(|(key, value)| type_of(key).map(|kind| (key, value, kind)))
+        .partition(|&(key, value, _)| read(&[(key, value)]).is_ok());
     let wrong: Vec<String> = wrong
         .iter()
-        .filter_map(|(key, value)| {
-            type_of(key).map(|kind| format!("foliage.{key} = {value} is not a {kind}."))
-        })
+        .map(|(key, value, kind)| format!("foliage.{key} = {value} is not a {kind}."))
         .collect();
-    let layer =
-        serde_json::from_value(Value::Object(right)).map_err(|e| vec![format!("foliage: {e}.")]);
-    both(none(wrong), layer.and_then(|layer| with(&layer))).map(|((), applied)| applied)
+    let right: Vec<(&String, &Value)> = right.iter().map(|&(key, value, _)| (key, value)).collect();
+    let layer = read(&right).expect("fields that each read alone read together");
+    both(none(wrong), with(&layer)).map(|((), applied)| applied)
 }
 
 /// `Ok` when there are no messages.
