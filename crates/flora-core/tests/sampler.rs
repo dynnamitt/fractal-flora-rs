@@ -214,3 +214,38 @@ fn a_link_left_where_the_unfinished_mesh_goes_never_writes_through_to_the_input(
     assert_eq!(code, 0, "{err}");
     assert_eq!(std::fs::read(&species).unwrap(), before, "input changed");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_path_that_is_not_utf8_is_still_a_path() {
+    use std::os::unix::ffi::OsStrExt;
+    let name = OsStr::from_bytes(b"sun\xFFflower.json");
+    let species = copy_to_tmp("not-utf8", SUNFLOWER, "placeholder.json");
+    let renamed = species.with_file_name(name);
+    std::fs::rename(&species, &renamed).expect("rename to a non-utf-8 name");
+    let output = Command::new(SAMPLER)
+        .arg(&renamed)
+        .output()
+        .expect("sampler starts");
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(renamed.with_extension("obj").exists());
+}
+
+#[test]
+fn a_reader_that_stops_early_is_not_a_crash() {
+    let species = copy_to_tmp("closed-pipe", SUNFLOWER, "sunflower.json");
+    let mut child = Command::new(SAMPLER)
+        .arg(&species)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("sampler starts");
+    drop(child.stdout.take());
+    let status = child.wait().expect("sampler exits");
+    assert_eq!(status.code(), Some(0));
+}
