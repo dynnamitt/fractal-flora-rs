@@ -7,6 +7,7 @@ use crate::species::kinds::Choice;
 use serde::Serialize;
 
 pub mod shapes;
+pub mod sunflower;
 
 /// What a vertex belongs to; the viewer colours by it.
 #[repr(u8)]
