@@ -78,7 +78,8 @@ impl Class {
     ];
 }
 
-/// One of this module's enums: serde writes each as a bare name, which `name_of` relies on.
+/// An enum serde writes as a bare name, which `name_of` relies on: this module's enums and
+/// `mesh::Part`.
 pub trait Choice: Serialize + Copy {}
 
 impl Choice for Phyllo {}
@@ -88,7 +89,7 @@ impl Choice for Class {}
 
 /// A choice's name as the species format spells it: serde's, so it is written in one place.
 ///
-/// - `choice`: any of this module's enums.
+/// - `choice`: any [`Choice`].
 ///
 /// Returns the name, e.g. `needles`.
 pub fn name_of<T: Choice>(choice: T) -> String {
