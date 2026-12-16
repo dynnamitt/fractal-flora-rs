@@ -6,6 +6,8 @@
 use crate::species::kinds::Choice;
 use serde::Serialize;
 
+pub mod shapes;
+
 /// What a vertex belongs to; the viewer colours by it.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
