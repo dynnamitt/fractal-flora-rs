@@ -1,7 +1,7 @@
 //! Classes: the defaults and natural ranges of a kind of plant, and the advice they give.
 
 use crate::species::kinds::{Choice, Class, FoliageKind, name_of, names_of};
-use crate::species::{Resolved, range_text};
+use crate::species::{Resolved, SparseSpec, parse, range_text};
 
 /// The leader never drops below this share of its parent's radius (Leonardo's rule).
 const LEAD_MIN: f64 = 0.4;
@@ -111,6 +111,20 @@ impl Class {
             Class::Experimental => &EXPERIMENTAL,
             Class::Reference => &REFERENCE,
         }
+    }
+
+    /// The class's own layer, read from its defaults.
+    ///
+    /// Returns the layer. Panics if the defaults don't parse or name another class: they are
+    /// this crate's text, so a fault there is a bug here, never one in the user's file.
+    pub fn layer(self) -> SparseSpec {
+        let layer = parse(self.rules().defaults)
+            .unwrap_or_else(|e| panic!("the {self:?} class defaults don't parse: {e}"));
+        assert_eq!(
+            layer.class, self,
+            "the {self:?} class defaults name another class"
+        );
+        layer
     }
 }
 
@@ -236,13 +250,12 @@ mod tests {
     use super::*;
     use crate::species::fields::{Leaves, Needles};
     use crate::species::kinds::Class;
-    use crate::species::{Foliage, Resolved, load, parse};
+    use crate::species::{Foliage, Resolved, load};
 
     #[test]
     fn every_class_layer_parses_and_resolves() {
         Class::ALL.iter().for_each(|&class| {
-            let layer = parse(class.rules().defaults).unwrap();
-            assert_eq!(layer.class, class);
+            let layer = class.layer();
             assert!(Resolved::core(class).with(&layer).is_ok(), "{class:?}");
         });
     }

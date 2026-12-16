@@ -372,7 +372,7 @@ pub fn parse(json: &str) -> Result<SparseSpec, SpecError> {
 /// Returns the resolved species, or what is wrong with it.
 pub fn load(json: &str) -> Result<Resolved, SpecError> {
     let spec = parse(json)?;
-    let class_layer = parse(spec.class.rules().defaults)?;
+    let class_layer = spec.class.layer();
     [&class_layer, &spec]
         .into_iter()
         .try_fold(Resolved::core(spec.class), |resolved, layer| {
