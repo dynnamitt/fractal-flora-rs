@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** `cargo run --bin sampler -- species.json` reads a species in the full JS schema, reports every error well, writes a low-poly sunflower (stem tube + head ball + hexa leaves) as `.obj`; a Zig/raylib/flecs client draws the same mesh straight from the Rust lib through a C ABI.
+**Goal:** `cargo run --bin sampler -- species.json` reads a species in the full JS schema, reports every error well, writes a low-poly sunflower (stem tube + head ball; no leaves: they come later as cards the client's shader draws) as `.obj`; a Zig/raylib/flecs client draws the same mesh straight from the Rust lib through a C ABI.
 
 **Architecture:** `flora-core` (lib + the one binary `sampler`) owns species parsing/resolving/advice (`species/`) and geometry (`mesh/`). `flora-ffi` is a thin `staticlib` that hands a `Mesh` across the C ABI with one free. `client/` is a copy of `../zig-rayflecs` whose `build.zig` runs cargo, links the staticlib and embeds `examples/sunflower.json`.
 
@@ -21,7 +21,7 @@
 - Not built here: the user layer, provenance, `sparse()`, the kind-switch info message, `toEngine`, species presets as a library.
 - Messages are full sentences ending in `.`; numbers print with Rust `{}` (`0.9`, `2`, `-0.8`); ranges use an en dash `1–12`; names in kind messages use `“ ”` as the JS does.
 - Style (`CLAUDE.md` § Style): iterator pipelines, `fold`/`try_fold`, `fn with(&self, …) -> Result<Self, …>` instead of `&mut self` setters, names spelled out. Tunables in a named-const block at the top of each file; public items get `///` docs (summary, params, returns).
-- Low-poly contract: every tube and the ball have exactly 6 segments around (`SIDES = 6`). Leaves are hexagons.
+- Low-poly contract: every tube and the ball have exactly 6 segments around (`SIDES = 6`).
 - Meshes: `f32`, Y up, centimetres, counter-clockwise front faces. No colours: every vertex carries a `Part` id, and the client picks the colours; the OBJ writes one `g <part>` group per run of faces.
 - Simplify gates: after Tasks 4, 6 and 8 run `/simplify` on that part's diff and commit `simplify(<scope>): <what changed>` (`--allow-empty` if nothing changed). Scopes: `input`, `mesh`, `client`.
 - Every commit: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` pass; from Task 8 also `zig build test` and `zig fmt --check build.zig src` in `client/`.
@@ -31,7 +31,7 @@
 1. **Input named `*.obj`** — `sampler plant.obj` would write its output over its input. Expect a refusal, exit 1, file untouched. Test in Task 6.
 2. **Not-an-object input** (`[]`, `""`, empty file, `null`) — expect serde's message on stderr and exit 1, never a panic. Test in Task 4.
 3. **A layer switches foliage kind** — herb class sets leaves `perTip: 3`; a species saying `"foliage": {"kind": "needles"}` must get needle defaults and no leaf fields. Test in Task 2.
-4. **No leaves** (`foliage.kind` none or needles, or `perTip: 0`) — still a valid sunflower: stem and head only. Test in Task 6.
+4. **Foliage in the species** — the Part II mesh has no leaves; any foliage gives the same stem and head. Test in Task 6.
 5. **Bad bytes across the C ABI** (invalid UTF-8, `len` 0 with a null pointer) — expect an error string, never a crash. Test in Task 7.
 
 ---
@@ -48,8 +48,8 @@ crates/flora-core/src/species/kinds.rs      Phyllo, Taper, FoliageKind, Class, C
 crates/flora-core/src/species/fields.rs     fields! macro; Form, World, Noise, Wood, Needles, Leaves (+ Sparse*)
 crates/flora-core/src/species/classes.rs    ClassRules, Class::rules, Advice, advise
 crates/flora-core/src/mesh/mod.rs           Part, Mesh, vector helpers
-crates/flora-core/src/mesh/shapes.rs        tube, ball, hexa_leaf
-crates/flora-core/src/mesh/sunflower.rs     sunflower, azimuths
+crates/flora-core/src/mesh/shapes.rs        tube, ball
+crates/flora-core/src/mesh/sunflower.rs     sunflower
 crates/flora-core/src/mesh/obj.rs           to_obj
 crates/flora-core/src/bin/sampler.rs        the CLI
 crates/flora-core/tests/sampler.rs          runs env!("CARGO_BIN_EXE_sampler")
@@ -320,50 +320,43 @@ Fixtures: write each entry of `../fract-tree-gen/src/core/species.js` as `tests/
 
 **Interfaces:**
 - Produces:
-  - `#[repr(u8)] pub enum Part { Stem, Head, Leaf }` — `Clone, Copy, Debug, PartialEq, Eq, Serialize`, `rename_all = "lowercase"`, a `Choice`, so `name_of(Part::Leaf)` is `leaf`. Later parts add variants (needle, joint, bud) when they build them.
+  - `#[repr(u8)] pub enum Part { Stem, Head }` — `Clone, Copy, Debug, PartialEq, Eq, Serialize`, `rename_all = "lowercase"`, a `Choice`, so `name_of(Part::Head)` is `head`. Later parts add variants (leaf, needle, joint, bud) when they build them.
   - `pub struct Mesh { pub positions: Vec<[f32; 3]>, pub normals: Vec<[f32; 3]>, pub parts: Vec<Part>, pub indices: Vec<u32> }` — `Clone, Debug, Default, PartialEq`. Invariant: `positions`, `normals`, `parts` have equal length; `indices.len() % 3 == 0`; every index < vertex count.
-  - `impl Mesh { pub fn concat(meshes: impl IntoIterator<Item = Mesh>) -> Mesh; pub fn as_part(self, part: Part) -> Mesh; pub fn triangle_count(&self) -> usize }` — `concat` is a `fold` that offsets indices.
-  - `shapes::SIDES: usize = 6`, `shapes::BANDS: usize = 4`, `shapes::LEAF_WIDTH: f32 = 0.5` (width / length).
-  - `pub fn tube(radius: f32, height: f32) -> Mesh` — axis on +Y from `y = 0`, open ends, 2 rings × `SIDES`, radial normals.
-  - `pub fn ball(center: [f32; 3], radius: f32) -> Mesh` — `SIDES` around × `BANDS` from pole to pole, normals `(p - center) / radius`, no zero-area triangles.
-  - `pub fn hexa_leaf(base: [f32; 3], direction: [f32; 3], across: [f32; 3], length: f32) -> Mesh` — hexagon from `base` to `base + direction·length`, widest (`LEAF_WIDTH·length`) at ¼ and ¾ of its length, fanned from its centre: 7 vertices, 6 triangles, then the same flipped for the back (14 vertices, 12 triangles). `direction` and `across` are unit and perpendicular.
+  - `impl Mesh { pub fn concat(meshes: impl IntoIterator<Item = Mesh>) -> Mesh; pub fn triangle_count(&self) -> usize }` — `concat` is a `fold` that offsets indices.
+  - `shapes::SIDES: usize = 6`, `shapes::BANDS: usize = 4`.
+  - `pub fn tube(radius: f32, height: f32, part: Part) -> Mesh` — axis on +Y from `y = 0`, open ends, 2 rings × `SIDES`, radial normals.
+  - `pub fn ball(center: [f32; 3], radius: f32, part: Part) -> Mesh` — `SIDES` around × `BANDS` from pole to pole, normals `(p - center) / radius`, no zero-area triangles.
   - `pub fn to_obj(mesh: &Mesh) -> String` — first line `# fractal-flora sampler`; `v x y z`, `vn x y z`, then the faces: `g <part>` (the part of a triangle's first vertex) whenever it changes, `f a//a b//b c//c` 1-based; all numbers with `{}`.
-  - Shapes return `parts` filled with `Part::Stem`; `as_part` replaces them.
+  - Every shape takes the part its vertices belong to.
 
 - [ ] **Step 1: Write the failing tests** (shared checker in `mesh/mod.rs` tests: `fn assert_well_formed(m: &Mesh)` — invariant above, every normal of length 1 ± 1e-5)
 
 ```rust
 #[test] fn tube_has_six_sides_and_faces_out() {
-    let m = tube(2.0, 10.0);
+    let m = tube(2.0, 10.0, Part::Stem);
     assert_well_formed(&m);
     assert_eq!((m.positions.len(), m.triangle_count()), (12, 12));
     // every triangle's geometric normal points away from the axis
 }
 #[test] fn ball_sits_on_its_sphere_and_faces_out() {
-    let m = ball([0.0, 5.0, 0.0], 3.0);
+    let m = ball([0.0, 5.0, 0.0], 3.0, Part::Head);
     assert_well_formed(&m);
     // every |p - c| == 3 ± 1e-5; every triangle: cross(b-a, c-a) · (centroid - c) > 0; area > 0
 }
-#[test] fn hexa_leaf_is_double_sided() {
-    let m = hexa_leaf([0.0; 3], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0], 4.0);
-    assert_well_formed(&m);
-    assert_eq!((m.positions.len(), m.triangle_count()), (14, 12));
-    // max |x| == 1.0 (LEAF_WIDTH·length / 2), max y == 4.0; front normals == -back normals
-}
 #[test] fn concat_offsets_indices() {
-    let m = Mesh::concat([tube(1.0, 1.0), tube(1.0, 1.0)]);
-    assert_eq!(m.indices[m.indices.len() / 2], tube(1.0, 1.0).indices[0] + 12);
+    let m = Mesh::concat([tube(1.0, 1.0, Part::Stem), tube(1.0, 1.0, Part::Stem)]);
+    assert_eq!(m.indices[m.indices.len() / 2], tube(1.0, 1.0, Part::Stem).indices[0] + 12);
 }
 #[test] fn obj_of_one_triangle() {
-    let m = Mesh { positions: vec![[0.0,0.0,0.0],[1.0,0.0,0.0],[0.0,1.0,0.0]], normals: vec![[0.0,0.0,1.0]; 3], parts: vec![Part::Leaf; 3], indices: vec![0,1,2] };
-    assert_eq!(to_obj(&m), "# fractal-flora sampler\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 1\nvn 0 0 1\nvn 0 0 1\ng leaf\nf 1//1 2//2 3//3\n");
+    let m = Mesh { positions: vec![[0.0,0.0,0.0],[1.0,0.0,0.0],[0.0,1.0,0.0]], normals: vec![[0.0,0.0,1.0]; 3], parts: vec![Part::Head; 3], indices: vec![0,1,2] };
+    assert_eq!(to_obj(&m), "# fractal-flora sampler\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 1\nvn 0 0 1\nvn 0 0 1\ng head\nf 1//1 2//2 3//3\n");
 }
 ```
 
 - [ ] **Step 2:** `cargo test -p flora-core --lib mesh` — FAIL.
-- [ ] **Step 3:** Implement; private `[f32; 3]` helpers (`add`, `sub`, `scale`, `cross`, `dot`, `normalize`) live in `mesh/mod.rs`.
+- [ ] **Step 3:** Implement; crate-private `[f32; 3]` helpers (`add`, `scale`) live in `mesh/mod.rs`; `sub`, `dot`, `cross` only in its tests.
 - [ ] **Step 4:** `cargo test -p flora-core --lib` — PASS.
-- [ ] **Step 5: Commit** `mesh: tube, ball, hexa leaf and an OBJ writer`
+- [ ] **Step 5: Commit** `mesh: tube, ball and an OBJ writer`
 
 ---
 
@@ -374,32 +367,22 @@ Fixtures: write each entry of `../fract-tree-gen/src/core/species.js` as `tests/
 - Modify: `src/bin/sampler.rs`, `tests/sampler.rs` (`sunflower_resolves_without_advice` now expects stderr to be only the `wrote …` line, and runs on the temp copy)
 
 **Interfaces:**
-- Consumes: `Resolved`, `Foliage::leaves`, `Phyllo`, Task 5 shapes.
+- Consumes: `Resolved`, Task 5 shapes.
 - Produces:
-  - `pub fn sunflower(resolved: &Resolved) -> Mesh` — `Mesh::concat` of stem, head, leaves.
-  - `pub fn azimuths(phyllo: Phyllo) -> impl Iterator<Item = f32>` — radians: planar `i·π`; golden `i·137.50776°`; decussate `(i / 2)·90° + (i % 2)·180°`; random → golden with `// shortcut: random needs the seeded streams; golden until they exist.`
-- Consts (top of `sunflower.rs`): `HEAD_RADIUS_PER_BASE_R = 4.0`, `LEAF_LOW = 0.15`, `LEAF_HIGH = 0.75` (shares of stem height).
-- Geometry, with `h = form.trunk_len`, `r = form.base_r`, `θ = form.angle`:
-  - stem: `tube(r, h)` as `Part::Stem`; head: `ball([0, h, 0], r·HEAD_RADIUS_PER_BASE_R)` as `Part::Head`.
-  - leaf `i` of `n = leaves.per_tip` (0 when `foliage.leaves()` is `None`), azimuth `φ` from `azimuths`: height `h·(LEAF_LOW + (LEAF_HIGH − LEAF_LOW)·(i + 0.5)/n)`, base `(r·cos φ, height, r·sin φ)`, direction `(sin θ·cos φ, cos θ, sin θ·sin φ)`, across `(−sin φ, 0, cos φ)`, length `leaves.size`; as `Part::Leaf`.
+  - `pub fn sunflower(resolved: &Resolved) -> Mesh` — `Mesh::concat` of stem and head.
+- Consts (top of `sunflower.rs`): `HEAD_RADIUS_PER_BASE_R = 4.0`.
+- Geometry, with `h = form.trunk_len`, `r = form.base_r`:
+  - stem: `tube(r, h, Part::Stem)`; head: `ball([0, h, 0], r·HEAD_RADIUS_PER_BASE_R, Part::Head)`.
 - `sampler` additionally writes `to_obj(&sunflower(&resolved))` to the input path with extension `obj` and prints `wrote <path>: <v> vertices, <t> triangles` on stderr after the advice lines. If that path equals the input path → exit 1, `<file> would be overwritten by its own mesh; rename it.`, nothing written.
 
 - [ ] **Step 1: Write the failing tests**
 
 `sunflower.rs`:
 ```rust
-#[test] fn azimuths_follow_the_phyllotaxis() {
-    // decussate first four: 0, π, π/2, 3π/2; golden second: 137.50776° in radians; planar second: π
-}
-#[test] fn sunflower_is_stem_head_and_eight_leaves() {
-    let m = sunflower(&load(include_str!("../../../../examples/sunflower.json")).unwrap());
-    let ball_vertices = ball([0.0; 3], 1.0).positions.len();
-    assert_eq!(m.positions.len(), 12 + ball_vertices + 8 * 14);
+#[test] fn sunflower_is_a_stem_and_a_head() {
+    let m = sunflower(&load(SUNFLOWER).unwrap());
+    // 12 stem vertices, 20 head vertices; the stem trunkLen 40 tall and baseR 1.2 wide;
     // the highest vertex is the head's top: 40 + 4.8
-}
-#[test] fn no_leaves_is_still_a_sunflower() {
-    ["none", "needles"].iter().for_each(|k| { /* foliage.kind k → 12 + ball_vertices vertices */ });
-    // and {"foliage":{"perTip":0}} → same
 }
 #[test] fn sunflower_obj_snapshot() {
     insta::assert_snapshot!(to_obj(&sunflower(&load(SUNFLOWER).unwrap())));
@@ -413,7 +396,7 @@ Fixtures: write each entry of `../fract-tree-gen/src/core/species.js` as `tests/
 ```
 
 - [ ] **Step 2:** `cargo test -p flora-core` — FAIL.
-- [ ] **Step 3:** Implement; accept the snapshot only after opening `examples/sunflower.obj` (`cargo run --bin sampler -- examples/sunflower.json`) in a viewer (Blender: File → Import → Wavefront) and seeing stem, head and leaves at the right angles. Add `examples/*.obj` to `.gitignore`.
+- [ ] **Step 3:** Implement; accept the snapshot only after opening `examples/sunflower.obj` (`cargo run --bin sampler -- examples/sunflower.json`) in a viewer (Blender: File → Import → Wavefront) and seeing the stem with its head on top. Add `examples/*.obj` to `.gitignore`.
 - [ ] **Step 4:** `cargo test` — PASS.
 - [ ] **Step 5: Commit** `mesh: sampler writes a low-poly sunflower as .obj`
 - [ ] **Step 6: Simplify gate.** `/simplify` on the diff since `simplify(input)`; apply; `cargo test`; commit `simplify(mesh): <what changed>`.
@@ -509,7 +492,7 @@ test "yaw wraps at 360" { // progress 13 s → yaw == 30 ± 1e-3
 - [ ] **Step 3:** `cd client && zig build test` — FAIL.
 - [ ] **Step 4:** Implement `build.zig`, `flora.zig`, `sim.zig`, `main.zig`.
 - [ ] **Step 5:** `zig build test` — PASS; `zig fmt --check build.zig build.zig.zon src` — clean.
-- [ ] **Step 6:** `zig build run` — a window shows the green stem, yellow head and leaves turning slowly. Screenshot it for the PR.
+- [ ] **Step 6:** `zig build run` — a window shows the green stem and yellow head turning slowly. Screenshot it for the PR.
 - [ ] **Step 7: Commit** `client: zig-rayflecs app draws the sunflower straight from flora-ffi`
 - [ ] **Step 8: Simplify gate.** `/simplify` on the diff since `simplify(mesh)` (Rust and Zig); apply; `cargo test && (cd client && zig build test)`; commit `simplify(client): <what changed>`.
 
