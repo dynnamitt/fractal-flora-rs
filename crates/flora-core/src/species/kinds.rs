@@ -78,7 +78,8 @@ impl Class {
     ];
 }
 
-/// One of this module's enums: serde writes each as a bare name, which `name_of` relies on.
+/// A closed set of names that serde writes as bare strings, which `name_of` relies on: this
+/// module's enums, and `mesh::Part`.
 pub trait Choice: Serialize + Copy {}
 
 impl Choice for Phyllo {}
@@ -88,19 +89,19 @@ impl Choice for Class {}
 
 /// A choice's name as the species format spells it: serde's, so it is written in one place.
 ///
-/// - `choice`: any of this module's enums.
+/// - `choice`: any [`Choice`].
 ///
 /// Returns the name, e.g. `needles`.
 pub fn name_of<T: Choice>(choice: T) -> String {
     match serde_json::to_value(choice) {
         Ok(serde_json::Value::String(name)) => name,
-        other => unreachable!("a kind serializes to its name, not {other:?}"),
+        other => unreachable!("a choice serializes to its name, not {other:?}"),
     }
 }
 
 /// Several choices' names, as a message lists them: `needles or mixed`.
 ///
-/// - `choices`: any of this module's enums.
+/// - `choices`: any [`Choice`]s.
 ///
 /// Returns the names joined with ` or `.
 pub fn names_of<T: Choice>(choices: &[T]) -> String {

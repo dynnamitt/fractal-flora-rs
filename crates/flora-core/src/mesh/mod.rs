@@ -57,14 +57,18 @@ impl Mesh {
         })
     }
 
-    /// The same mesh with every vertex in one part.
+    /// The same surface seen from the other side: every normal reversed, every triangle wound
+    /// the other way round.
     ///
-    /// - `part`: the part every vertex gets.
-    ///
-    /// Returns the relabelled mesh.
-    pub fn as_part(self, part: Part) -> Mesh {
+    /// Returns the flipped mesh, at the same vertex positions.
+    pub fn flipped(self) -> Mesh {
         Mesh {
-            parts: vec![part; self.positions.len()],
+            normals: self.normals.iter().map(|&n| scale(n, -1.0)).collect(),
+            indices: self
+                .indices
+                .chunks_exact(3)
+                .flat_map(|t| [t[0], t[2], t[1]])
+                .collect(),
             ..self
         }
     }
@@ -119,20 +123,19 @@ pub fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     ]
 }
 
-/// The same direction with length 1; the zero vector stays zero.
-pub fn normalize(a: [f32; 3]) -> [f32; 3] {
-    match dot(a, a).sqrt() {
-        0.0 => a,
-        length => scale(a, 1.0 / length),
-    }
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
 
-    /// Normals are unit within this.
-    const UNIT_TOLERANCE: f32 = 1e-5;
+    /// Two `f32` lengths or angles agree within this.
+    pub(crate) const TOLERANCE: f32 = 1e-5;
+    /// The sample species every mesh test grows.
+    pub(crate) const SUNFLOWER: &str = include_str!("../../../../examples/sunflower.json");
+
+    /// Checks that `got` is `want` within [`TOLERANCE`].
+    pub(crate) fn assert_close(got: f32, want: f32) {
+        assert!((got - want).abs() < TOLERANCE, "{got} is not {want}");
+    }
 
     /// Checks the mesh invariant: one position, normal and part per vertex, whole triangles,
     /// indices in range, and unit normals.
@@ -147,7 +150,7 @@ pub(crate) mod tests {
         );
         mesh.normals.iter().for_each(|&n| {
             assert!(
-                (dot(n, n).sqrt() - 1.0).abs() < UNIT_TOLERANCE,
+                (dot(n, n).sqrt() - 1.0).abs() < TOLERANCE,
                 "unit normal {n:?}"
             )
         });
@@ -165,7 +168,8 @@ pub(crate) mod tests {
         cross(sub(b, a), sub(c, a))
     }
 
-    fn triangle(part: Part) -> Mesh {
+    /// One triangle in the XY plane, facing +Z.
+    pub(crate) fn triangle(part: Part) -> Mesh {
         Mesh {
             positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
             normals: vec![[0.0, 0.0, 1.0]; 3],
@@ -189,10 +193,14 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn as_part_relabels_every_vertex() {
+    fn flipped_faces_the_other_way() {
+        let back = triangle(Part::Leaf).flipped();
+        assert_well_formed(&back);
+        assert_eq!(back.indices, [0, 2, 1]);
+        assert_eq!(back.normals, [[0.0, 0.0, -1.0]; 3]);
         assert_eq!(
-            triangle(Part::Stem).as_part(Part::Head).parts,
-            [Part::Head; 3]
+            triangles(&back).map(face_normal).collect::<Vec<_>>(),
+            [[0.0, 0.0, -1.0]]
         );
     }
 
@@ -213,7 +221,5 @@ pub(crate) mod tests {
                 .collect::<Vec<_>>(),
             [[0.0, 0.0, 1.0]]
         );
-        assert_eq!(normalize([0.0; 3]), [0.0; 3]);
-        assert_eq!(normalize([0.0, 3.0, 4.0]), [0.0, 0.6, 0.8]);
     }
 }

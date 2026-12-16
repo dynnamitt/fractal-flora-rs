@@ -1,8 +1,7 @@
 //! The low-poly shapes a plant is made of. Every round shape has [`SIDES`] segments around.
 
-use super::{Mesh, Part, vertex_index};
-use super::{add, cross, scale};
-use std::f32::consts::{PI, TAU};
+use super::{Mesh, Part, add, cross, scale, vertex_index};
+use std::f32::consts::PI;
 
 /// Segments around every tube and ball: the low-poly contract.
 pub const SIDES: usize = 6;
@@ -10,6 +9,18 @@ pub const SIDES: usize = 6;
 pub const BANDS: usize = 4;
 /// A leaf's width as a share of its length.
 pub const LEAF_WIDTH: f32 = 0.5;
+/// √3 / 2: the sine of 60°.
+const SIN_60: f32 = 0.866_025_4;
+/// The unit direction of each of the [`SIDES`] corners around the Y axis, turning from +X toward
+/// +Z in sixths of a turn: `(cos a, 0, sin a)`, written out so no corner costs a sine.
+const AROUND: [[f32; 3]; SIDES] = [
+    [1.0, 0.0, 0.0],
+    [0.5, 0.0, SIN_60],
+    [-0.5, 0.0, SIN_60],
+    [-1.0, 0.0, 0.0],
+    [-0.5, 0.0, -SIN_60],
+    [0.5, 0.0, -SIN_60],
+];
 /// A hexa leaf's corners, going round its front counter-clockwise from the base:
 /// (share of the length along it, share of the half-width across it).
 const LEAF_CORNERS: [(f32, f32); 6] = [
@@ -23,14 +34,11 @@ const LEAF_CORNERS: [(f32, f32); 6] = [
 /// Where a hexa leaf's fan starts, as a share of its length.
 const LEAF_CENTER: f32 = 0.5;
 
-/// The unit direction of corner `side` around the Y axis, turning from +X toward +Z.
+/// Corner `corner` of a closed outline of `count` corners, and the one after it.
 ///
-/// - `side`: the corner, `0..SIDES`; it wraps, so `SIDES` is corner 0 again.
-///
-/// Returns `(cos a, 0, sin a)` for `a = side · 360° / SIDES`.
-fn around(side: usize) -> [f32; 3] {
-    let angle = TAU * (side % SIDES) as f32 / SIDES as f32;
-    [angle.cos(), 0.0, angle.sin()]
+/// Returns both as indices from the outline's first corner; the last corner's next is corner 0.
+fn corner_pair(corner: usize, count: usize) -> [u32; 2] {
+    [corner, (corner + 1) % count].map(vertex_index)
 }
 
 /// The two triangles of the quad between ring `lower` and ring `upper` at corner `side`, wound
@@ -41,7 +49,7 @@ fn around(side: usize) -> [f32; 3] {
 ///
 /// Returns six indices.
 fn quad(lower: u32, upper: u32, side: usize) -> [u32; 6] {
-    let [this, next] = [side, (side + 1) % SIDES].map(vertex_index);
+    let [this, next] = corner_pair(side, SIDES);
     [
         lower + this,
         upper + this,
@@ -56,22 +64,23 @@ fn quad(lower: u32, upper: u32, side: usize) -> [u32; 6] {
 ///
 /// - `radius`: the distance from the axis to each corner.
 /// - `height`: the length along +Y.
+/// - `part`: what every vertex belongs to.
 ///
-/// Returns 12 vertices with normals pointing straight away from the axis, 12 triangles facing
-/// out, every vertex `Part::Stem`.
-pub fn tube(radius: f32, height: f32) -> Mesh {
-    let rings = [0.0, height];
-    let corners = || {
-        rings
-            .iter()
-            .flat_map(|&y| (0..SIDES).map(move |side| (y, around(side))))
-    };
+/// Returns 12 vertices with normals pointing straight away from the axis, and 12 triangles
+/// facing out.
+pub fn tube(radius: f32, height: f32, part: Part) -> Mesh {
+    let (positions, normals): (Vec<_>, Vec<_>) = [0.0, height]
+        .iter()
+        .flat_map(|&y| {
+            AROUND
+                .iter()
+                .map(move |&direction @ [x, _, z]| ([x * radius, y, z * radius], direction))
+        })
+        .unzip();
     Mesh {
-        positions: corners()
-            .map(|(y, [x, _, z])| [x * radius, y, z * radius])
-            .collect(),
-        normals: corners().map(|(_, direction)| direction).collect(),
-        parts: vec![Part::Stem; rings.len() * SIDES],
+        parts: vec![part; positions.len()],
+        positions,
+        normals,
         indices: (0..SIDES)
             .flat_map(|side| quad(0, vertex_index(SIDES), side))
             .collect(),
@@ -83,35 +92,31 @@ pub fn tube(radius: f32, height: f32) -> Mesh {
 ///
 /// - `center`: the ball's centre.
 /// - `radius`: the distance from the centre to every vertex.
+/// - `part`: what every vertex belongs to.
 ///
-/// Returns 20 vertices with normals pointing away from the centre and 36 triangles facing out,
-/// none of them without area; every vertex `Part::Stem`.
-pub fn ball(center: [f32; 3], radius: f32) -> Mesh {
-    let north = [0.0, 1.0, 0.0];
-    let south = [0.0, -1.0, 0.0];
+/// Returns 20 vertices with normals pointing away from the centre, and 36 triangles facing out,
+/// none of them without area.
+pub fn ball(center: [f32; 3], radius: f32, part: Part) -> Mesh {
     let rings = (1..BANDS).flat_map(|band| {
-        let polar = PI * band as f32 / BANDS as f32;
-        (0..SIDES).map(move |side| {
-            let [x, _, z] = around(side);
-            [x * polar.sin(), polar.cos(), z * polar.sin()]
-        })
+        let (sin, cos) = (PI * band as f32 / BANDS as f32).sin_cos();
+        AROUND.iter().map(move |&[x, _, z]| [x * sin, cos, z * sin])
     });
-    let normals: Vec<[f32; 3]> = std::iter::once(north)
+    let normals: Vec<[f32; 3]> = std::iter::once([0.0, 1.0, 0.0])
         .chain(rings)
-        .chain(std::iter::once(south))
+        .chain(std::iter::once([0.0, -1.0, 0.0]))
         .collect();
     let ring = |band: usize| vertex_index(1 + (band - 1) * SIDES);
-    let south_pole = vertex_index(normals.len() - 1);
+    let (north_pole, south_pole) = (0, vertex_index(normals.len() - 1));
+    let (top, bottom) = (ring(1), ring(BANDS - 1));
     let caps = (0..SIDES).flat_map(|side| {
-        let [this, next] = [side, (side + 1) % SIDES].map(vertex_index);
-        let last = ring(BANDS - 1);
+        let [this, next] = corner_pair(side, SIDES);
         [
-            ring(1) + this,
-            0,
-            ring(1) + next,
+            top + this,
+            north_pole,
+            top + next,
             south_pole,
-            last + this,
-            last + next,
+            bottom + this,
+            bottom + next,
         ]
     });
     let bands = (1..BANDS - 1)
@@ -121,7 +126,7 @@ pub fn ball(center: [f32; 3], radius: f32) -> Mesh {
             .iter()
             .map(|&direction| add(center, scale(direction, radius)))
             .collect(),
-        parts: vec![Part::Stem; normals.len()],
+        parts: vec![part; normals.len()],
         normals,
         indices: caps.chain(bands).collect(),
     }
@@ -134,48 +139,49 @@ pub fn ball(center: [f32; 3], radius: f32) -> Mesh {
 /// - `direction`: the unit direction from base to tip.
 /// - `across`: a unit direction perpendicular to `direction`, along the leaf's width.
 /// - `length`: from base to tip.
+/// - `part`: what every vertex belongs to.
 ///
-/// Returns 14 vertices and 12 triangles: the front (facing `across × direction`) and then the
-/// back, the same corners with reversed normals and winding; every vertex `Part::Stem`.
-pub fn hexa_leaf(base: [f32; 3], direction: [f32; 3], across: [f32; 3], length: f32) -> Mesh {
+/// Returns 14 vertices and 12 triangles: the front (facing `across × direction`), then the back,
+/// the front [`Mesh::flipped`].
+pub fn hexa_leaf(
+    base: [f32; 3],
+    direction: [f32; 3],
+    across: [f32; 3],
+    length: f32,
+    part: Part,
+) -> Mesh {
     let half_width = LEAF_WIDTH * length / 2.0;
-    let point = |along: f32, side: f32| {
+    let point = |(along, side): (f32, f32)| {
         add(
             add(base, scale(direction, along * length)),
             scale(across, side * half_width),
         )
     };
-    let outline: Vec<[f32; 3]> = std::iter::once(point(LEAF_CENTER, 0.0))
-        .chain(LEAF_CORNERS.iter().map(|&(along, side)| point(along, side)))
+    let positions: Vec<[f32; 3]> = std::iter::once((LEAF_CENTER, 0.0))
+        .chain(LEAF_CORNERS)
+        .map(point)
         .collect();
-    let front = cross(across, direction);
-    let vertices = vertex_index(outline.len());
-    let fan = |corner: usize| [corner + 1, (corner + 1) % LEAF_CORNERS.len() + 1].map(vertex_index);
-    let front_faces = (0..LEAF_CORNERS.len()).flat_map(|corner| {
-        let [this, next] = fan(corner);
-        [0, this, next]
-    });
-    let back_faces = (0..LEAF_CORNERS.len()).flat_map(|corner| {
-        let [this, next] = fan(corner);
-        [vertices, vertices + next, vertices + this]
-    });
-    Mesh {
-        positions: [outline.as_slice(), outline.as_slice()].concat(),
-        normals: [
-            vec![front; outline.len()],
-            vec![scale(front, -1.0); outline.len()],
-        ]
-        .concat(),
-        parts: vec![Part::Stem; 2 * outline.len()],
-        indices: front_faces.chain(back_faces).collect(),
-    }
+    let front = Mesh {
+        normals: vec![cross(across, direction); positions.len()],
+        parts: vec![part; positions.len()],
+        positions,
+        indices: (0..LEAF_CORNERS.len())
+            .flat_map(|corner| {
+                let [this, next] = corner_pair(corner, LEAF_CORNERS.len());
+                [0, this + 1, next + 1]
+            })
+            .collect(),
+    };
+    Mesh::concat([front.clone(), front.flipped()])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mesh::tests::{assert_well_formed, face_normal, triangles};
-    use crate::mesh::{add, dot, scale, sub};
+    use crate::mesh::tests::{TOLERANCE, assert_close, assert_well_formed, face_normal, triangles};
+    use crate::mesh::{dot, sub};
+
+    use crate::mesh::{add, scale};
 
     /// The centre of a triangle.
     fn centroid(t: [[f32; 3]; 3]) -> [f32; 3] {
@@ -185,16 +191,16 @@ mod tests {
     #[test]
     fn ball_sits_on_its_sphere_and_faces_out() {
         let center = [0.0, 5.0, 0.0];
-        let mesh = ball(center, 3.0);
+        let mesh = ball(center, 3.0, Part::Head);
         assert_well_formed(&mesh);
         assert_eq!((mesh.positions.len(), mesh.triangle_count()), (20, 36));
         mesh.positions.iter().for_each(|&p| {
             let offset = sub(p, center);
-            assert!((dot(offset, offset).sqrt() - 3.0).abs() < 1e-5, "{p:?}");
+            assert_close(dot(offset, offset).sqrt(), 3.0);
         });
         triangles(&mesh).for_each(|t| {
             let normal = face_normal(t);
-            assert!(dot(normal, normal) > 1e-6, "{t:?} has no area");
+            assert!(dot(normal, normal).sqrt() > TOLERANCE, "{t:?} has no area");
             assert!(
                 dot(normal, sub(centroid(t), center)) > 0.0,
                 "{t:?} faces in"
@@ -204,7 +210,7 @@ mod tests {
 
     #[test]
     fn hexa_leaf_is_double_sided() {
-        let mesh = hexa_leaf([0.0; 3], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0], 4.0);
+        let mesh = hexa_leaf([0.0; 3], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0], 4.0, Part::Leaf);
         assert_well_formed(&mesh);
         assert_eq!((mesh.positions.len(), mesh.triangle_count()), (14, 12));
         let widest = mesh
@@ -221,21 +227,54 @@ mod tests {
 
     #[test]
     fn each_leaf_face_winds_toward_its_normal() {
-        let mesh = hexa_leaf([1.0, 2.0, 3.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0], 2.0);
-        mesh.indices.chunks_exact(3).for_each(|t| {
-            let corners = [0, 1, 2].map(|c| mesh.positions[t[c] as usize]);
-            let normal = mesh.normals[t[0] as usize];
-            assert!(dot(face_normal(corners), normal) > 0.0, "{t:?}");
-            assert!(
-                t.iter().all(|&i| mesh.normals[i as usize] == normal),
-                "{t:?}"
-            );
+        let mesh = hexa_leaf(
+            [1.0, 2.0, 3.0],
+            [0.0, 0.0, 1.0],
+            [0.0, 1.0, 0.0],
+            2.0,
+            Part::Leaf,
+        );
+        triangles(&mesh)
+            .zip(mesh.indices.chunks_exact(3))
+            .for_each(|(corners, t)| {
+                let normal = mesh.normals[t[0] as usize];
+                assert!(dot(face_normal(corners), normal) > 0.0, "{t:?}");
+                assert!(
+                    t.iter().all(|&i| mesh.normals[i as usize] == normal),
+                    "{t:?}"
+                );
+            });
+    }
+
+    #[test]
+    fn every_shape_carries_the_part_it_is_given() {
+        assert!(
+            tube(1.0, 1.0, Part::Head)
+                .parts
+                .iter()
+                .all(|&p| p == Part::Head)
+        );
+        assert!(
+            ball([0.0; 3], 1.0, Part::Leaf)
+                .parts
+                .iter()
+                .all(|&p| p == Part::Leaf)
+        );
+    }
+
+    #[test]
+    fn the_corner_table_turns_in_sixths() {
+        AROUND.iter().enumerate().for_each(|(side, &[x, y, z])| {
+            let angle = std::f32::consts::TAU * side as f32 / SIDES as f32;
+            assert_close(x, angle.cos());
+            assert_close(z, angle.sin());
+            assert_eq!(y, 0.0);
         });
     }
 
     #[test]
     fn tube_has_six_sides_and_faces_out() {
-        let mesh = tube(2.0, 10.0);
+        let mesh = tube(2.0, 10.0, Part::Stem);
         assert_well_formed(&mesh);
         assert_eq!((mesh.positions.len(), mesh.triangle_count()), (12, 12));
         triangles(&mesh).for_each(|t| {
@@ -246,12 +285,12 @@ mod tests {
 
     #[test]
     fn tube_corners_sit_on_its_radius_and_normals_point_away() {
-        let mesh = tube(2.0, 10.0);
+        let mesh = tube(2.0, 10.0, Part::Stem);
         mesh.positions
             .iter()
             .zip(&mesh.normals)
             .for_each(|(&[x, y, z], &normal)| {
-                assert!(((x * x + z * z).sqrt() - 2.0).abs() < 1e-5);
+                assert_close((x * x + z * z).sqrt(), 2.0);
                 assert!(y == 0.0 || y == 10.0);
                 assert_eq!(normal, scale([x, 0.0, z], 0.5));
             });

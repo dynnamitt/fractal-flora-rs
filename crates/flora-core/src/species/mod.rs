@@ -475,7 +475,7 @@ mod tests {
 
     #[test]
     fn resolved_output_reads_back_as_the_same_species() {
-        let resolved = load(include_str!("../../../../examples/sunflower.json")).unwrap();
+        let resolved = load(crate::mesh::tests::SUNFLOWER).unwrap();
         let written = serde_json::to_string(&resolved).unwrap();
         assert_eq!(load(&written).unwrap(), resolved, "{written}");
     }

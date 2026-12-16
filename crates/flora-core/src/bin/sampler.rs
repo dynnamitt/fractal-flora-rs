@@ -8,17 +8,20 @@ use flora_core::species::load;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-/// Bad input: the messages go to stderr.
+/// Bad input, or a file that can't be read or written: the messages go to stderr.
 const EXIT_INVALID: u8 = 1;
 /// Bad arguments: the usage line goes to stderr.
 const EXIT_USAGE: u8 = 2;
+/// The one way to call `sampler`.
 const USAGE: &str = "usage: sampler <species.json>";
 /// The mesh file's extension, in place of the input's.
 const MESH_EXTENSION: &str = "obj";
 
 /// What a successful run prints: data on stdout, advice for people on stderr.
 struct Sampled {
+    /// The resolved species, as JSON.
     out: String,
+    /// Advice, then the line naming the mesh written.
     err: String,
 }
 

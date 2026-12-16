@@ -2,9 +2,14 @@
 
 use super::{Mesh, Part};
 use crate::species::kinds::name_of;
+use std::fmt::Write;
 
 /// The first line of every file `to_obj` writes.
-const HEADER: &str = "# fractal-flora sampler";
+const HEADER: &str = "# fractal-flora sampler\n";
+/// Bytes to reserve per vertex: a `v` and a `vn` line of about 30 bytes each.
+const BYTES_PER_VERTEX: usize = 60;
+/// Bytes to reserve per triangle: one `f` line.
+const BYTES_PER_TRIANGLE: usize = 30;
 
 /// The mesh as OBJ text: `v` lines, `vn` lines, then the faces, with a `g <part>` line wherever
 /// the part changes. A face's part is its first vertex's; indices are 1-based, each vertex
@@ -14,48 +19,44 @@ const HEADER: &str = "# fractal-flora sampler";
 ///
 /// Returns the text, ending in a newline.
 pub fn to_obj(mesh: &Mesh) -> String {
-    let vertices = mesh
-        .positions
-        .iter()
-        .map(|[x, y, z]| format!("v {x} {y} {z}\n"));
-    let normals = mesh
-        .normals
-        .iter()
-        .map(|[x, y, z]| format!("vn {x} {y} {z}\n"));
-    let faces = mesh.indices.chunks_exact(3);
-    let parts: Vec<Part> = faces.clone().map(|t| mesh.parts[t[0] as usize]).collect();
-    let groups = std::iter::once(None)
-        .chain(parts.iter().map(Some))
-        .zip(&parts)
-        .map(|(previous, part)| match previous == Some(part) {
-            true => String::new(),
-            false => format!("g {}\n", name_of(*part)),
-        });
-    let faces = groups.zip(faces).map(|(group, t)| {
-        let [a, b, c] = [t[0], t[1], t[2]].map(|i| i + 1);
-        format!("{group}f {a}//{a} {b}//{b} {c}//{c}\n")
-    });
-    std::iter::once(format!("{HEADER}\n"))
-        .chain(vertices)
-        .chain(normals)
-        .chain(faces)
-        .collect()
+    let capacity = HEADER.len()
+        + BYTES_PER_VERTEX * mesh.positions.len()
+        + BYTES_PER_TRIANGLE * mesh.triangle_count();
+    let text = vectors(
+        String::with_capacity(capacity) + HEADER,
+        "v",
+        &mesh.positions,
+    );
+    let text = vectors(text, "vn", &mesh.normals);
+    let (text, _) = mesh.indices.chunks_exact(3).fold(
+        (text, None::<Part>),
+        |(mut text, previous), triangle| {
+            let part = mesh.parts[triangle[0] as usize];
+            if previous != Some(part) {
+                writeln!(text, "g {}", name_of(part)).expect("writing to a String");
+            }
+            let [a, b, c] = [triangle[0], triangle[1], triangle[2]].map(|i| i + 1);
+            writeln!(text, "f {a}//{a} {b}//{b} {c}//{c}").expect("writing to a String");
+            (text, Some(part))
+        },
+    );
+    text
+}
+
+/// `text` with one `<prefix> x y z` line per vector appended.
+fn vectors(text: String, prefix: &str, vectors: &[[f32; 3]]) -> String {
+    vectors.iter().fold(text, |mut text, [x, y, z]| {
+        writeln!(text, "{prefix} {x} {y} {z}").expect("writing to a String");
+        text
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::mesh::sunflower::sunflower;
+    use crate::mesh::tests::{SUNFLOWER, triangle};
     use crate::species::load;
-
-    fn triangle(part: Part) -> Mesh {
-        Mesh {
-            positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
-            normals: vec![[0.0, 0.0, 1.0]; 3],
-            parts: vec![part; 3],
-            indices: vec![0, 1, 2],
-        }
-    }
 
     #[test]
     fn obj_of_one_triangle() {
@@ -73,12 +74,12 @@ mod tests {
             triangle(Part::Leaf),
         ]);
         let obj = to_obj(&mesh);
-        let groups: Vec<&str> = obj
+        let faces: Vec<&str> = obj
             .lines()
             .filter(|line| line.starts_with('g') || line.starts_with('f'))
             .collect();
         assert_eq!(
-            groups,
+            faces,
             [
                 "g stem",
                 "f 1//1 2//2 3//3",
@@ -96,7 +97,6 @@ mod tests {
 
     #[test]
     fn sunflower_obj_snapshot() {
-        let species = load(include_str!("../../../../examples/sunflower.json")).unwrap();
-        insta::assert_snapshot!(to_obj(&sunflower(&species)));
+        insta::assert_snapshot!(to_obj(&sunflower(&load(SUNFLOWER).unwrap())));
     }
 }
