@@ -1,5 +1,6 @@
 //! `sampler` end to end: arguments in, stdout, stderr and the exit code out.
 
+use std::path::PathBuf;
 use std::process::Command;
 
 const SAMPLER: &str = env!("CARGO_BIN_EXE_sampler");
@@ -24,10 +25,32 @@ fn input(name: &str) -> String {
     format!("{INPUTS}/{name}")
 }
 
+/// Copies `source` as `name` into an empty folder under the test temp dir, so the mesh
+/// `sampler` writes beside it never lands in the repository and no earlier run's mesh is there.
+///
+/// - `folder`: the folder's name, one per call, since tests run in parallel.
+///
+/// Returns the copy's path.
+fn copy_to_tmp(folder: &str, source: &str, name: &str) -> PathBuf {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(folder);
+    std::fs::remove_dir_all(&folder).ok();
+    std::fs::create_dir_all(&folder).expect("temp folder");
+    let copy = folder.join(name);
+    std::fs::copy(source, &copy).expect("copy input");
+    copy
+}
+
+fn path_text(path: &std::path::Path) -> &str {
+    path.to_str().expect("utf-8 temp path")
+}
+
 #[test]
 fn sunflower_resolves_without_advice() {
-    let (code, out, err) = run(&[SUNFLOWER]);
-    assert_eq!((code, err.as_str()), (0, ""));
+    let species = copy_to_tmp("resolves", SUNFLOWER, "sunflower.json");
+    let (code, out, err) = run(&[path_text(&species)]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(err.lines().count(), 1, "only the wrote line: {err}");
+    assert!(err.starts_with("wrote "), "{err}");
     let resolved: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(
         (
@@ -64,11 +87,12 @@ fn not_an_object_is_an_error_not_a_panic() {
 
 #[test]
 fn advice_goes_to_stderr() {
-    let (code, out, err) = run(&[SEEKER]);
+    let species = copy_to_tmp("advice", SEEKER, "seeker.json");
+    let (code, out, err) = run(&[path_text(&species)]);
     assert_eq!(code, 0);
     assert!(out.starts_with('{'));
     assert_eq!(
-        err.lines().collect::<Vec<_>>(),
+        err.lines().take(2).collect::<Vec<_>>(),
         [
             "alien: form.curl = 20 (no natural class goes there)",
             "alien: world.light = -0.8 (no natural class goes there)",
@@ -93,4 +117,84 @@ fn wrong_argument_count_is_usage() {
             "{args:?}: {err}"
         );
     });
+}
+
+#[test]
+fn sampler_writes_the_obj_beside_the_input() {
+    let species = copy_to_tmp("writes", SUNFLOWER, "sunflower.json");
+    let (code, _, err) = run(&[path_text(&species)]);
+    assert_eq!(code, 0, "{err}");
+    let mesh_path = species.with_extension("obj");
+    let obj = std::fs::read_to_string(&mesh_path).expect("the obj was written");
+    assert!(obj.starts_with("# fractal-flora sampler\n"));
+    assert_eq!(
+        err,
+        format!(
+            "wrote {}: 144 vertices, 144 triangles\n",
+            mesh_path.display()
+        )
+    );
+}
+
+#[test]
+fn an_obj_input_is_never_overwritten() {
+    ["plant.obj", "PLANT.OBJ"].iter().for_each(|name| {
+        let species = copy_to_tmp(&format!("never-overwritten-{name}"), SUNFLOWER, name);
+        let before = std::fs::read(&species).unwrap();
+        let (code, out, err) = run(&[path_text(&species)]);
+        assert_eq!((code, out.as_str()), (1, ""), "{name}");
+        assert_eq!(
+            err,
+            format!(
+                "{} would be overwritten by its own mesh; rename it.\n",
+                species.display()
+            )
+        );
+        assert_eq!(std::fs::read(&species).unwrap(), before, "{name}");
+    });
+}
+
+#[test]
+fn a_bad_species_writes_no_mesh() {
+    let species = copy_to_tmp("bad", &input("two-errors.json"), "two-errors.json");
+    let (code, _, _) = run(&[path_text(&species)]);
+    assert_eq!(code, 1);
+    assert!(!species.with_extension("obj").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_where_the_mesh_goes_never_writes_through_to_the_input() {
+    ["symlink", "hard-link"].iter().for_each(|how| {
+        let species = copy_to_tmp(&format!("link-{how}"), SUNFLOWER, "plant.json");
+        let before = std::fs::read(&species).unwrap();
+        let mesh_path = species.with_extension("obj");
+        match *how {
+            "symlink" => std::os::unix::fs::symlink("plant.json", &mesh_path),
+            _ => std::fs::hard_link(&species, &mesh_path),
+        }
+        .unwrap();
+        let (code, _, err) = run(&[path_text(&species)]);
+        assert_eq!(code, 0, "{how}: {err}");
+        assert_eq!(
+            std::fs::read(&species).unwrap(),
+            before,
+            "{how}: input changed"
+        );
+        let mesh = std::fs::read_to_string(species.with_extension("obj")).unwrap();
+        assert!(mesh.starts_with("# fractal-flora sampler\n"), "{how}");
+    });
+}
+
+#[test]
+fn a_mesh_that_cannot_be_written_still_prints_the_species() {
+    let species = copy_to_tmp("unwritable", SUNFLOWER, "sunflower.json");
+    std::fs::create_dir(species.with_extension("obj")).unwrap();
+    let (code, out, err) = run(&[path_text(&species)]);
+    assert_eq!(code, 1, "{err}");
+    assert!(
+        out.starts_with('{'),
+        "stdout still has the species: {out:?}"
+    );
+    assert!(err.starts_with("cannot write "), "{err}");
 }
