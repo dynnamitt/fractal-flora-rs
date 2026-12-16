@@ -5,9 +5,12 @@ use flora_core::mesh::obj::to_obj;
 use flora_core::mesh::sunflower::sunflower;
 use flora_core::species::classes::advise;
 use flora_core::species::load;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+/// Success.
+const EXIT_OK: u8 = 0;
 /// Bad input, or a file that can't be read or written: the messages go to stderr.
 const EXIT_INVALID: u8 = 1;
 /// Bad arguments: the usage line goes to stderr.
@@ -16,22 +19,26 @@ const EXIT_USAGE: u8 = 2;
 const USAGE: &str = "usage: sampler <species.json>";
 /// The mesh file's extension, in place of the input's.
 const MESH_EXTENSION: &str = "obj";
+/// The extension of the file the mesh is written to before it is renamed into place.
+const UNFINISHED_EXTENSION: &str = "obj.unfinished";
 
-/// What a successful run prints: data on stdout, advice for people on stderr.
+/// What a run that read the species prints: data on stdout, advice for people on stderr.
 struct Sampled {
     /// The resolved species, as JSON.
     out: String,
-    /// Advice, then the line naming the mesh written.
+    /// Advice, then the line naming the mesh written, or why it couldn't be.
     err: String,
+    /// `EXIT_OK`, or `EXIT_INVALID` when the mesh couldn't be written.
+    code: u8,
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match run(&args) {
-        Ok(Sampled { out, err }) => {
+        Ok(Sampled { out, err, code }) => {
             print!("{out}");
             eprint!("{err}");
-            ExitCode::SUCCESS
+            ExitCode::from(code)
         }
         Err((code, message)) => {
             eprintln!("{message}");
@@ -55,18 +62,21 @@ fn run(args: &[String]) -> Result<Sampled, (u8, String)> {
     let resolved = load(&json).map_err(|e| (EXIT_INVALID, e.to_string()))?;
     let advice = advise(&resolved);
     let mesh = sunflower(&resolved);
-    std::fs::write(&mesh_path, to_obj(&mesh)).map_err(|e| {
-        (
+    let (code, wrote) = match write_in_place(&mesh_path, &to_obj(&mesh)) {
+        Ok(()) => (
+            EXIT_OK,
+            format!(
+                "wrote {}: {} vertices, {} triangles\n",
+                mesh_path.display(),
+                mesh.positions.len(),
+                mesh.triangle_count()
+            ),
+        ),
+        Err(e) => (
             EXIT_INVALID,
-            format!("cannot write {}: {e}.", mesh_path.display()),
-        )
-    })?;
-    let wrote = format!(
-        "wrote {}: {} vertices, {} triangles\n",
-        mesh_path.display(),
-        mesh.positions.len(),
-        mesh.triangle_count()
-    );
+            format!("cannot write {}: {e}.\n", mesh_path.display()),
+        ),
+    };
     let out =
         serde_json::to_string_pretty(&resolved).expect("a resolved species serializes") + "\n";
     let err = advice
@@ -81,7 +91,30 @@ fn run(args: &[String]) -> Result<Sampled, (u8, String)> {
         )
         .chain(std::iter::once(wrote))
         .collect();
-    Ok(Sampled { out, err })
+    Ok(Sampled { out, err, code })
+}
+
+/// Puts `text` at `path` by writing a new file beside it and renaming that over `path`. A link
+/// already at `path` is replaced, never written through, so the file it points to (perhaps the
+/// input) is left as it was.
+///
+/// - `path`: where the text goes.
+/// - `text`: the file's contents.
+///
+/// Returns `Ok`, or the error that stopped it; the unfinished file is then removed. An
+/// unfinished file that is already there is an error and is left alone.
+fn write_in_place(path: &Path, text: &str) -> std::io::Result<()> {
+    let unfinished = path.with_extension(UNFINISHED_EXTENSION);
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&unfinished)?;
+    (&file)
+        .write_all(text.as_bytes())
+        .and_then(|()| std::fs::rename(&unfinished, path))
+        .inspect_err(|_| {
+            std::fs::remove_file(&unfinished).ok();
+        })
 }
 
 /// Where the mesh of the species at `input` goes: beside it, extension `obj`.
