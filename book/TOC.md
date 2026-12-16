@@ -83,7 +83,7 @@ defaults and natural ranges. Leaving a natural range is advice, never an error.
 12. **A low-poly ball.** *Goal:* the head: six around, four bands, no triangle without area.
     *First test:* every vertex sits on the sphere; every face points outward.
 13. **Out to a file.** *Goal:* the sunflower, a stem and its head, as `.obj` text beside the input, never over it.
-    *First test:* one triangle writes exactly six known lines; an input named `plant.obj` is refused and left untouched.
+    *First test:* one triangle writes exactly nine known lines; an input named `plant.obj` is refused and left untouched.
     *Shows:* `sunflower(&Resolved) -> Mesh`, `to_obj(&Mesh) -> String` as a `fold` into one `String`, OBJ `g <part>` groups, `Path::with_extension`, `insta` snapshots for a whole mesh [P6].
 
 - *Learn more (placeholder):* winding order and backface culling · glTF vs OBJ · meshoptimizer

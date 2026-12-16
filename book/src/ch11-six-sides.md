@@ -248,8 +248,9 @@ the current function, but it borrows `y`". With it, the closure takes its own co
 half. `(Vec<_>, Vec<_>)` says which collections, and the compiler fills in the `_`s.
 
 The field order in the `Mesh` literal isn't cosmetic. `parts` reads `positions.len()` before the
-shorthand on the next line moves `positions` away. Swap them and you get the partial move from
-[Chapter 10](ch10-a-mesh-is-a-few-arrays.md#ownership-does-the-bookkeeping): "borrow of moved value".
+shorthand on the next line moves `positions` away. Swap them and you get the "borrow of moved
+value" error from [Chapter 10](ch10-a-mesh-is-a-few-arrays.md#ownership-does-the-bookkeeping),
+this time on a whole local instead of a field.
 
 > **Review lesson: build arrays that must line up in one walk, then split them**
 >
