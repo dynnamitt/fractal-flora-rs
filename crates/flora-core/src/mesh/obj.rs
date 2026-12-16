@@ -1,10 +1,13 @@
 //! Wavefront OBJ: the mesh as text any 3D viewer opens.
 
-use super::{Mesh, Part};
+use super::Mesh;
 use crate::species::kinds::name_of;
+use std::fmt::Write;
 
 /// The first line of every file `to_obj` writes.
 const HEADER: &str = "# fractal-flora sampler";
+/// A guess at one line's length in bytes, to size the text once.
+const LINE_BYTES: usize = 32;
 
 /// The mesh as OBJ text: `v` lines, `vn` lines, then the faces, with a `g <part>` line wherever
 /// the part changes. A face's part is its first vertex's; indices are 1-based, each vertex
@@ -14,48 +17,46 @@ const HEADER: &str = "# fractal-flora sampler";
 ///
 /// Returns the text, ending in a newline.
 pub fn to_obj(mesh: &Mesh) -> String {
-    let vertices = mesh
+    let faces = mesh.indices.chunks_exact(3);
+    let face_part = |t: &[u32]| mesh.parts[t[0] as usize];
+    let previous_parts = std::iter::once(None).chain(faces.clone().map(|t| Some(face_part(t))));
+    let lines = 1 + mesh.positions.len() + mesh.normals.len() + 2 * mesh.triangle_count();
+    let header = with_line(
+        String::with_capacity(lines * LINE_BYTES),
+        format_args!("{HEADER}"),
+    );
+    let coordinates = mesh
         .positions
         .iter()
-        .map(|[x, y, z]| format!("v {x} {y} {z}\n"));
-    let normals = mesh
-        .normals
-        .iter()
-        .map(|[x, y, z]| format!("vn {x} {y} {z}\n"));
-    let faces = mesh.indices.chunks_exact(3);
-    let parts: Vec<Part> = faces.clone().map(|t| mesh.parts[t[0] as usize]).collect();
-    let groups = std::iter::once(None)
-        .chain(parts.iter().map(Some))
-        .zip(&parts)
-        .map(|(previous, part)| match previous == Some(part) {
-            true => String::new(),
-            false => format!("g {}\n", name_of(*part)),
-        });
-    let faces = groups.zip(faces).map(|(group, t)| {
-        let [a, b, c] = [t[0], t[1], t[2]].map(|i| i + 1);
-        format!("{group}f {a}//{a} {b}//{b} {c}//{c}\n")
+        .map(|position| ("v", position))
+        .chain(mesh.normals.iter().map(|normal| ("vn", normal)));
+    let text = coordinates.fold(header, |text, (kind, [x, y, z])| {
+        with_line(text, format_args!("{kind} {x} {y} {z}"))
     });
-    std::iter::once(format!("{HEADER}\n"))
-        .chain(vertices)
-        .chain(normals)
-        .chain(faces)
-        .collect()
+    previous_parts.zip(faces).fold(text, |text, (previous, t)| {
+        let part = face_part(t);
+        let text = match previous == Some(part) {
+            true => text,
+            false => with_line(text, format_args!("g {}", name_of(part))),
+        };
+        let [a, b, c] = [t[0], t[1], t[2]].map(|i| i + 1);
+        with_line(text, format_args!("f {a}//{a} {b}//{b} {c}//{c}"))
+    })
+}
+
+/// `text` with `line` and a newline appended: the owned accumulator of `to_obj`'s folds.
+fn with_line(mut text: String, line: std::fmt::Arguments) -> String {
+    writeln!(text, "{line}").expect("writing to a String cannot fail");
+    text
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mesh::Part;
     use crate::mesh::sunflower::sunflower;
+    use crate::mesh::tests::{SUNFLOWER, triangle};
     use crate::species::load;
-
-    fn triangle(part: Part) -> Mesh {
-        Mesh {
-            positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
-            normals: vec![[0.0, 0.0, 1.0]; 3],
-            parts: vec![part; 3],
-            indices: vec![0, 1, 2],
-        }
-    }
 
     #[test]
     fn obj_of_one_triangle() {
@@ -91,12 +92,12 @@ mod tests {
 
     #[test]
     fn the_empty_mesh_is_the_header_alone() {
-        assert_eq!(to_obj(&Mesh::default()), "# fractal-flora sampler\n");
+        assert_eq!(to_obj(&Mesh::default()), format!("{HEADER}\n"));
     }
 
     #[test]
     fn sunflower_obj_snapshot() {
-        let species = load(include_str!("../../../../examples/sunflower.json")).unwrap();
+        let species = load(SUNFLOWER).unwrap();
         insta::assert_snapshot!(to_obj(&sunflower(&species)));
     }
 }

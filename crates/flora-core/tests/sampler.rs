@@ -1,5 +1,6 @@
 //! `sampler` end to end: arguments in, stdout, stderr and the exit code out.
 
+use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -9,7 +10,7 @@ const INPUTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/inputs");
 const SEEKER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/species/seeker.json");
 
 /// Runs `sampler` and returns its exit code, stdout and stderr.
-fn run(args: &[&str]) -> (i32, String, String) {
+fn run<A: AsRef<OsStr>>(args: &[A]) -> (i32, String, String) {
     let output = Command::new(SAMPLER)
         .args(args)
         .output()
@@ -40,14 +41,10 @@ fn copy_to_tmp(folder: &str, source: &str, name: &str) -> PathBuf {
     copy
 }
 
-fn path_text(path: &std::path::Path) -> &str {
-    path.to_str().expect("utf-8 temp path")
-}
-
 #[test]
 fn sunflower_resolves_without_advice() {
     let species = copy_to_tmp("resolves", SUNFLOWER, "sunflower.json");
-    let (code, out, err) = run(&[path_text(&species)]);
+    let (code, out, err) = run(&[&species]);
     assert_eq!(code, 0, "{err}");
     assert_eq!(err.lines().count(), 1, "only the wrote line: {err}");
     assert!(err.starts_with("wrote "), "{err}");
@@ -88,7 +85,7 @@ fn not_an_object_is_an_error_not_a_panic() {
 #[test]
 fn advice_goes_to_stderr() {
     let species = copy_to_tmp("advice", SEEKER, "seeker.json");
-    let (code, out, err) = run(&[path_text(&species)]);
+    let (code, out, err) = run(&[&species]);
     assert_eq!(code, 0);
     assert!(out.starts_with('{'));
     assert_eq!(
@@ -122,7 +119,7 @@ fn wrong_argument_count_is_usage() {
 #[test]
 fn sampler_writes_the_obj_beside_the_input() {
     let species = copy_to_tmp("writes", SUNFLOWER, "sunflower.json");
-    let (code, _, err) = run(&[path_text(&species)]);
+    let (code, _, err) = run(&[&species]);
     assert_eq!(code, 0, "{err}");
     let mesh_path = species.with_extension("obj");
     let obj = std::fs::read_to_string(&mesh_path).expect("the obj was written");
@@ -138,7 +135,7 @@ fn an_obj_input_is_never_overwritten() {
     ["plant.obj", "PLANT.OBJ"].iter().for_each(|name| {
         let species = copy_to_tmp(&format!("never-overwritten-{name}"), SUNFLOWER, name);
         let before = std::fs::read(&species).unwrap();
-        let (code, out, err) = run(&[path_text(&species)]);
+        let (code, out, err) = run(&[&species]);
         assert_eq!((code, out.as_str()), (1, ""), "{name}");
         assert_eq!(
             err,
@@ -154,7 +151,7 @@ fn an_obj_input_is_never_overwritten() {
 #[test]
 fn a_bad_species_writes_no_mesh() {
     let species = copy_to_tmp("bad", &input("two-errors.json"), "two-errors.json");
-    let (code, _, _) = run(&[path_text(&species)]);
+    let (code, _, _) = run(&[&species]);
     assert_eq!(code, 1);
     assert!(!species.with_extension("obj").exists());
 }

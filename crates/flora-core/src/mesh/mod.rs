@@ -55,18 +55,6 @@ impl Mesh {
         })
     }
 
-    /// The same mesh with every vertex in one part.
-    ///
-    /// - `part`: the part every vertex gets.
-    ///
-    /// Returns the relabelled mesh.
-    pub fn as_part(self, part: Part) -> Mesh {
-        Mesh {
-            parts: vec![part; self.positions.len()],
-            ..self
-        }
-    }
-
     /// The number of triangles.
     pub fn triangle_count(&self) -> usize {
         self.indices.len() / 3
@@ -89,48 +77,47 @@ fn extended<T>(mut items: Vec<T>, more: impl IntoIterator<Item = T>) -> Vec<T> {
 }
 
 /// `a + b`.
-pub fn add(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+pub(crate) fn add(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
-/// `a − b`.
-pub fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
 /// `a · s`.
-pub fn scale(a: [f32; 3], s: f32) -> [f32; 3] {
+pub(crate) fn scale(a: [f32; 3], s: f32) -> [f32; 3] {
     a.map(|c| c * s)
-}
-
-/// The dot product.
-pub fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-/// The cross product, right-handed.
-pub fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-/// The same direction with length 1; the zero vector stays zero.
-pub fn normalize(a: [f32; 3]) -> [f32; 3] {
-    match dot(a, a).sqrt() {
-        0.0 => a,
-        length => scale(a, 1.0 / length),
-    }
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
 
-    /// Normals are unit within this.
-    const UNIT_TOLERANCE: f32 = 1e-5;
+    /// Lengths and coordinates agree within this.
+    pub(crate) const TOLERANCE: f32 = 1e-5;
+    /// The sunflower example species.
+    pub(crate) const SUNFLOWER: &str = include_str!("../../../../examples/sunflower.json");
+
+    /// Asserts `got` is `want` within [`TOLERANCE`].
+    pub(crate) fn assert_close(got: f32, want: f32) {
+        assert!((got - want).abs() < TOLERANCE, "{got} is not {want}");
+    }
+
+    /// `a − b`.
+    pub(crate) fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+        [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+    }
+
+    /// The dot product.
+    pub(crate) fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+        a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+    }
+
+    /// The cross product, right-handed.
+    pub(crate) fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    }
 
     /// Checks the mesh invariant: one position, normal and part per vertex, whole triangles,
     /// indices in range, and unit normals.
@@ -143,12 +130,9 @@ pub(crate) mod tests {
             mesh.indices.iter().all(|&i| (i as usize) < vertices),
             "indices in range"
         );
-        mesh.normals.iter().for_each(|&n| {
-            assert!(
-                (dot(n, n).sqrt() - 1.0).abs() < UNIT_TOLERANCE,
-                "unit normal {n:?}"
-            )
-        });
+        mesh.normals
+            .iter()
+            .for_each(|&n| assert_close(dot(n, n).sqrt(), 1.0));
     }
 
     /// Each triangle's corners, in winding order.
@@ -163,7 +147,8 @@ pub(crate) mod tests {
         cross(sub(b, a), sub(c, a))
     }
 
-    fn triangle(part: Part) -> Mesh {
+    /// One triangle in the XY plane, facing +Z, every vertex in `part`.
+    pub(crate) fn triangle(part: Part) -> Mesh {
         Mesh {
             positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
             normals: vec![[0.0, 0.0, 1.0]; 3],
@@ -187,14 +172,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn as_part_relabels_every_vertex() {
-        assert_eq!(
-            triangle(Part::Stem).as_part(Part::Head).parts,
-            [Part::Head; 3]
-        );
-    }
-
-    #[test]
     fn parts_have_the_names_the_viewer_reads() {
         use crate::species::kinds::name_of;
         assert_eq!([Part::Stem, Part::Head].map(name_of), ["stem", "head"]);
@@ -208,7 +185,5 @@ pub(crate) mod tests {
                 .collect::<Vec<_>>(),
             [[0.0, 0.0, 1.0]]
         );
-        assert_eq!(normalize([0.0; 3]), [0.0; 3]);
-        assert_eq!(normalize([0.0, 3.0, 4.0]), [0.0, 0.6, 0.8]);
     }
 }
