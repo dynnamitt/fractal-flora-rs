@@ -2,6 +2,24 @@
 
 use crate::species::kinds::{Phyllo, Taper};
 
+/// A field type other than a number, named as messages name it: `foliage.buds = 3 is not a bool.`
+pub trait FieldType {
+    /// The name, in the species format's words rather than Rust's.
+    const NAME: &'static str;
+}
+
+impl FieldType for bool {
+    const NAME: &'static str = "bool";
+}
+
+impl FieldType for Phyllo {
+    const NAME: &'static str = "phyllo name";
+}
+
+impl FieldType for Taper {
+    const NAME: &'static str = "taper name";
+}
+
 /// Declares one field module from one line per field: `rust_name "jsonName": Type = default, lo..=hi;`.
 ///
 /// Makes the resolved struct (every field), its sparse twin (every field an `Option`, unknown
@@ -11,7 +29,7 @@ use crate::species::kinds::{Phyllo, Taper};
 macro_rules! fields {
     (@check $module:literal, $json:literal, $type:ty, $value:expr, $lo:literal, $hi:literal) => {
         $value.and_then(|v: f64| match ((($lo as f64)..=($hi as f64)).contains(&v), (v as $type) as f64 == v) {
-            (false, _) => Some(format!("{}.{} = {} is outside the hard range {}–{}.", $module, $json, v, $lo, $hi)),
+            (false, _) => Some(format!("{}.{} = {} is outside the hard range {}.", $module, $json, v, $crate::species::range_text($lo as f64, $hi as f64))),
             (true, false) => Some(format!("{}.{} = {} is not a whole number.", $module, $json, v)),
             (true, true) => None,
         })
@@ -24,7 +42,7 @@ macro_rules! fields {
     (@from $value:expr, $type:ty, $lo:literal) => { $value as $type };
     (@from $value:expr, $type:ty) => { $value };
     (@type $type:ty, $lo:literal) => { "number" };
-    (@type $type:ty) => { stringify!($type) };
+    (@type $type:ty) => { <$type as FieldType>::NAME };
     (@number $value:expr, $lo:literal) => {
         Some($value as f64)
     };
@@ -102,7 +120,7 @@ macro_rules! fields {
             ///
             /// - `json_name`: e.g. `kids`.
             ///
-            /// Returns `number` for a number, the Rust type for the rest, or `None` for an unknown name.
+            /// Returns `number` for a number, the [`FieldType`] name for the rest, or `None` for an unknown name.
             pub fn type_of(json_name: &str) -> Option<&'static str> {
                 match json_name {
                     $($json => Some(fields!(@type $type $(, $lo)?)),)+
@@ -193,6 +211,24 @@ mod tests {
         assert_eq!(Needles::default().years, 3);
         assert_eq!(Leaves::default().per_tip, 7);
         assert!(!Wood::default().domes);
+    }
+
+    #[test]
+    fn types_are_named_as_the_species_format_spells_them() {
+        assert_eq!(
+            (
+                Form::type_of("kids"),
+                Form::type_of("phyllo"),
+                Wood::type_of("taper"),
+                Wood::type_of("domes")
+            ),
+            (
+                Some("number"),
+                Some("phyllo name"),
+                Some("taper name"),
+                Some("bool")
+            )
+        );
     }
 
     #[test]

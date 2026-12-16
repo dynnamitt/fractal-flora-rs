@@ -1,7 +1,7 @@
 //! Classes: the defaults and natural ranges of a kind of plant, and the advice they give.
 
-use crate::species::Resolved;
 use crate::species::kinds::{Choice, Class, FoliageKind, name_of, names_of};
+use crate::species::{Resolved, range_text};
 
 /// The leader never drops below this share of its parent's radius (Leonardo's rule).
 const LEAD_MIN: f64 = 0.4;
@@ -157,7 +157,10 @@ pub fn advise(resolved: &Resolved) -> Advice {
             .number(path)
             .filter(|value| !(low..=high).contains(value))
             .map(|value| {
-                format!("{path} = {value} is outside the natural {label} range {low}–{high}.")
+                format!(
+                    "{path} = {value} is outside the natural {label} range {}.",
+                    range_text(low, high)
+                )
             })
     });
     let unusual_kinds = [unusual(
@@ -280,6 +283,15 @@ mod tests {
                 .warnings
                 .contains(&"form.kids = 5 is outside the natural conifer range 2–3.".to_owned()),
             "{advice:?}"
+        );
+    }
+
+    #[test]
+    fn a_negative_natural_range_reads_apart() {
+        let advice = advise(&load(r#"{"class":"conifer","form":{"curl":20}}"#).unwrap());
+        assert_eq!(
+            advice.warnings,
+            ["form.curl = 20 is outside the natural conifer range -5 – 5."]
         );
     }
 
