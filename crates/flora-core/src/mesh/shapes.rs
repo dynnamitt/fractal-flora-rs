@@ -1,12 +1,19 @@
 //! The low-poly shapes a plant is made of. Every round shape has [`SIDES`] segments around.
 
 use super::{Mesh, Part, add, scale, vertex_index};
-use std::f32::consts::PI;
+use std::f32::consts::FRAC_1_SQRT_2;
 
 /// Segments around every tube and ball: the low-poly contract.
 pub const SIDES: usize = 6;
 /// Bands of a ball from pole to pole: one ring fewer between them.
 pub const BANDS: usize = 4;
+/// `(sin, cos)` of each ring's angle down from the north pole, a quarter turn per [`BANDS`]:
+/// 45°, 90° and 135°, written out so the equator lies exactly level.
+const RING_SIN_COS: [(f32, f32); BANDS - 1] = [
+    (FRAC_1_SQRT_2, FRAC_1_SQRT_2),
+    (1.0, 0.0),
+    (FRAC_1_SQRT_2, -FRAC_1_SQRT_2),
+];
 
 /// √3 / 2: the sine of 60°.
 const SIN_60: f32 = 0.866_025_4;
@@ -83,10 +90,9 @@ pub fn tube(radius: f32, height: f32, part: Part) -> Mesh {
 /// Returns 20 vertices with normals pointing away from the centre, and 36 triangles facing out,
 /// none of them without area.
 pub fn ball(center: [f32; 3], radius: f32, part: Part) -> Mesh {
-    let rings = (1..BANDS).flat_map(|band| {
-        let (sin, cos) = (PI * band as f32 / BANDS as f32).sin_cos();
-        AROUND.iter().map(move |&[x, _, z]| [x * sin, cos, z * sin])
-    });
+    let rings = RING_SIN_COS
+        .iter()
+        .flat_map(|&(sin, cos)| AROUND.iter().map(move |&[x, _, z]| [x * sin, cos, z * sin]));
     let normals: Vec<[f32; 3]> = std::iter::once([0.0, 1.0, 0.0])
         .chain(rings)
         .chain(std::iter::once([0.0, -1.0, 0.0]))
@@ -198,5 +204,26 @@ mod tests {
             assert_close(z, angle.sin());
             assert_eq!(y, 0.0);
         });
+    }
+
+    #[test]
+    fn the_ball_s_equator_is_level() {
+        let mesh = ball([0.0, 5.0, 0.0], 3.0, Part::Head);
+        let equator = 1 + SIDES * (BANDS / 2 - 1);
+        mesh.normals[equator..equator + SIDES]
+            .iter()
+            .for_each(|n| assert_eq!(n[1], 0.0, "{n:?}"));
+    }
+
+    #[test]
+    fn the_ring_table_steps_by_a_band() {
+        RING_SIN_COS
+            .iter()
+            .enumerate()
+            .for_each(|(ring, &(sin, cos))| {
+                let angle = std::f32::consts::PI * (ring + 1) as f32 / BANDS as f32;
+                assert_close(sin, angle.sin());
+                assert_close(cos, angle.cos());
+            });
     }
 }
