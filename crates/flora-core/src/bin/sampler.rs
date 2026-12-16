@@ -102,9 +102,13 @@ fn run(args: &[String]) -> Result<Sampled, (u8, String)> {
 /// - `text`: the file's contents.
 ///
 /// Returns `Ok`, or the error that stopped it; the unfinished file is then removed. An
-/// unfinished file that is already there is an error and is left alone.
+/// unfinished file left by an earlier run is removed first (a link there, not what it points to).
 fn write_in_place(path: &Path, text: &str) -> std::io::Result<()> {
     let unfinished = path.with_extension(UNFINISHED_EXTENSION);
+    match std::fs::remove_file(&unfinished) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
     let file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
