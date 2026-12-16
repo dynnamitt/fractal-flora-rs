@@ -94,9 +94,9 @@ fn run(args: &[String]) -> Result<Sampled, (u8, String)> {
     Ok(Sampled { out, err, code })
 }
 
-/// Puts `text` at `path` by writing a new file beside it and renaming that over `path`. A link
-/// already at `path` is replaced, never written through, so the file it points to (perhaps the
-/// input) is left as it was.
+/// Puts `text` at `path` by writing a new file beside it, syncing it to disk and renaming that over
+/// `path`, so a crash leaves the old file or the whole new one. A link already at `path` is
+/// replaced, never written through, so the file it points to (perhaps the input) is left as it was.
 ///
 /// - `path`: where the text goes.
 /// - `text`: the file's contents.
@@ -115,6 +115,7 @@ fn write_in_place(path: &Path, text: &str) -> std::io::Result<()> {
         .open(&unfinished)?;
     (&file)
         .write_all(text.as_bytes())
+        .and_then(|()| file.sync_all())
         .and_then(|()| std::fs::rename(&unfinished, path))
         .inspect_err(|_| {
             std::fs::remove_file(&unfinished).ok();
