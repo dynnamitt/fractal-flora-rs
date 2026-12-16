@@ -1,13 +1,27 @@
 //! The low-poly shapes a plant is made of. Every round shape has [`SIDES`] segments around.
 
 use super::{Mesh, Part, vertex_index};
-use super::{add, scale};
+use super::{add, cross, scale};
 use std::f32::consts::{PI, TAU};
 
 /// Segments around every tube and ball: the low-poly contract.
 pub const SIDES: usize = 6;
 /// Bands of a ball from pole to pole: one ring fewer between them.
 pub const BANDS: usize = 4;
+/// A leaf's width as a share of its length.
+pub const LEAF_WIDTH: f32 = 0.5;
+/// A hexa leaf's corners, going round its front counter-clockwise from the base:
+/// (share of the length along it, share of the half-width across it).
+const LEAF_CORNERS: [(f32, f32); 6] = [
+    (0.0, 0.0),
+    (0.25, 1.0),
+    (0.75, 1.0),
+    (1.0, 0.0),
+    (0.75, -1.0),
+    (0.25, -1.0),
+];
+/// Where a hexa leaf's fan starts, as a share of its length.
+const LEAF_CENTER: f32 = 0.5;
 
 /// The unit direction of corner `side` around the Y axis, turning from +X toward +Z.
 ///
@@ -113,6 +127,50 @@ pub fn ball(center: [f32; 3], radius: f32) -> Mesh {
     }
 }
 
+/// A six-sided leaf seen from both sides: a hexagon from `base` to `base + direction · length`,
+/// widest (`LEAF_WIDTH · length`) at ¼ and ¾ of its length, fanned from its centre.
+///
+/// - `base`: where the leaf starts.
+/// - `direction`: the unit direction from base to tip.
+/// - `across`: a unit direction perpendicular to `direction`, along the leaf's width.
+/// - `length`: from base to tip.
+///
+/// Returns 14 vertices and 12 triangles: the front (facing `across × direction`) and then the
+/// back, the same corners with reversed normals and winding; every vertex `Part::Stem`.
+pub fn hexa_leaf(base: [f32; 3], direction: [f32; 3], across: [f32; 3], length: f32) -> Mesh {
+    let half_width = LEAF_WIDTH * length / 2.0;
+    let point = |along: f32, side: f32| {
+        add(
+            add(base, scale(direction, along * length)),
+            scale(across, side * half_width),
+        )
+    };
+    let outline: Vec<[f32; 3]> = std::iter::once(point(LEAF_CENTER, 0.0))
+        .chain(LEAF_CORNERS.iter().map(|&(along, side)| point(along, side)))
+        .collect();
+    let front = cross(across, direction);
+    let vertices = vertex_index(outline.len());
+    let fan = |corner: usize| [corner + 1, (corner + 1) % LEAF_CORNERS.len() + 1].map(vertex_index);
+    let front_faces = (0..LEAF_CORNERS.len()).flat_map(|corner| {
+        let [this, next] = fan(corner);
+        [0, this, next]
+    });
+    let back_faces = (0..LEAF_CORNERS.len()).flat_map(|corner| {
+        let [this, next] = fan(corner);
+        [vertices, vertices + next, vertices + this]
+    });
+    Mesh {
+        positions: [outline.as_slice(), outline.as_slice()].concat(),
+        normals: [
+            vec![front; outline.len()],
+            vec![scale(front, -1.0); outline.len()],
+        ]
+        .concat(),
+        parts: vec![Part::Stem; 2 * outline.len()],
+        indices: front_faces.chain(back_faces).collect(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,6 +198,37 @@ mod tests {
             assert!(
                 dot(normal, sub(centroid(t), center)) > 0.0,
                 "{t:?} faces in"
+            );
+        });
+    }
+
+    #[test]
+    fn hexa_leaf_is_double_sided() {
+        let mesh = hexa_leaf([0.0; 3], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0], 4.0);
+        assert_well_formed(&mesh);
+        assert_eq!((mesh.positions.len(), mesh.triangle_count()), (14, 12));
+        let widest = mesh
+            .positions
+            .iter()
+            .map(|p| p[0].abs())
+            .fold(0.0, f32::max);
+        let tip = mesh.positions.iter().map(|p| p[1]).fold(0.0, f32::max);
+        assert_eq!((widest, tip), (1.0, 4.0));
+        let (front, back) = mesh.normals.split_at(7);
+        assert!(front.iter().all(|&n| n == [0.0, 0.0, 1.0]));
+        assert!(back.iter().all(|&n| n == [0.0, 0.0, -1.0]));
+    }
+
+    #[test]
+    fn each_leaf_face_winds_toward_its_normal() {
+        let mesh = hexa_leaf([1.0, 2.0, 3.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0], 2.0);
+        mesh.indices.chunks_exact(3).for_each(|t| {
+            let corners = [0, 1, 2].map(|c| mesh.positions[t[c] as usize]);
+            let normal = mesh.normals[t[0] as usize];
+            assert!(dot(face_normal(corners), normal) > 0.0, "{t:?}");
+            assert!(
+                t.iter().all(|&i| mesh.normals[i as usize] == normal),
+                "{t:?}"
             );
         });
     }
