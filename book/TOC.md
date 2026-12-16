@@ -72,25 +72,19 @@ defaults and natural ranges. Leaving a natural range is advice, never an error.
 ## Part II: A first mesh (the sunflower)
 
 **Part goal:** `sampler` also writes `species.obj`: a low-poly sunflower made from the species
-(stem, head, leaves), before any growth exists. Every tube has six sides; leaves are hexagons.
+(a stem and its head), before any growth exists. Every tube and ball has six sides around.
 
 10. **A mesh is a few arrays.** *Goal:* positions, normals, a part id per vertex and triangle indices, joined without copying the logic twice. Colour is the viewer's choice, by part.
     *First test:* two meshes joined: the second one's indices are offset by the first one's vertex count.
-    *Shows:* `struct Mesh`, `Mesh::concat` as a `fold`, `enum Part`, `as_part(self, part) -> Mesh`, OBJ `g <part>` groups, `[f32; 3]` helpers.
+    *Shows:* `struct Mesh`, `Mesh::concat` as a `fold`, `enum Part` (every shape takes the part it makes), `[f32; 3]` helpers.
     [RPL 8.1](https://doc.rust-lang.org/book/ch08-01-vectors.html), [RPL 13.2](https://doc.rust-lang.org/book/ch13-02-iterators.html)
 11. **Six sides.** *Goal:* a tube with six sides, normals pointing out, triangles wound counter-clockwise.
     *First test:* 12 vertices, 12 triangles, every face looks away from the axis.
 12. **A low-poly ball.** *Goal:* the head: six around, four bands, no triangle without area.
     *First test:* every vertex sits on the sphere; every face points outward.
-13. **The hexa leaf.** *Goal:* a six-sided leaf, seen from both sides.
-    *First test:* 14 vertices, 12 triangles, the back's normals are the front's reversed.
-14. **Leaves around a stem.** *Goal:* place leaves by phyllotaxis (planar, golden, decussate) and tilt them by the fork angle.
-    *First test:* decussate turns 0°, 180°, 90°, 270°.
-    *Shows:* `fn azimuths(Phyllo) -> impl Iterator<Item = f32>`, `impl Trait` in return position, `sunflower(&Resolved) -> Mesh`.
-    [RPL 10.2](https://doc.rust-lang.org/book/ch10-02-traits.html), [RPL 13.2](https://doc.rust-lang.org/book/ch13-02-iterators.html)
-15. **Out to a file.** *Goal:* `.obj` text beside the input, never over it.
+13. **Out to a file.** *Goal:* the sunflower, a stem and its head, as `.obj` text beside the input, never over it.
     *First test:* one triangle writes exactly six known lines; an input named `plant.obj` is refused and left untouched.
-    *Shows:* `to_obj(&Mesh) -> String`, `Path::with_extension`, `insta` snapshots for a whole mesh [P6].
+    *Shows:* `sunflower(&Resolved) -> Mesh`, `to_obj(&Mesh) -> String` as a `fold` into one `String`, OBJ `g <part>` groups, `Path::with_extension`, `insta` snapshots for a whole mesh [P6].
 
 - *Learn more (placeholder):* winding order and backface culling · glTF vs OBJ · meshoptimizer
 
@@ -99,26 +93,26 @@ defaults and natural ranges. Leaving a natural range is advice, never an error.
 **Part goal:** a Zig app made from the zig-rayflecs template (raylib to draw, flecs for state)
 asks the library for the sunflower and draws it, with no `.obj` in between.
 
-16. **A thin crate for the C ABI.** *Goal:* `flora-ffi` hands one mesh across with one struct and one free; no geometry in the wrapper.
+14. **A thin crate for the C ABI.** *Goal:* `flora-ffi` hands one mesh across with one struct and one free; no geometry in the wrapper.
     *First test:* `{}` comes back as an error string, not a crash; freeing null is fine.
     *Shows:* `staticlib`, `#[repr(C)]`, `#[unsafe(no_mangle)] extern "C"`, `Box::into_raw` / `from_raw`, why a panic can't cross (edition 2024 aborts).
     [RPL 15.1](https://doc.rust-lang.org/book/ch15-01-box.html), [RPL 20.1](https://doc.rust-lang.org/book/ch20-01-unsafe-rust.html)
-17. **A Zig app from a template.** *Goal:* copy zig-rayflecs, rename it, and let `build.zig` run cargo and link the Rust library.
+15. **A Zig app from a template.** *Goal:* copy zig-rayflecs, rename it, and let `build.zig` run cargo and link the Rust library.
     *First test (Zig):* the sunflower crosses the ABI with no error and whole triangles.
     *Shows:* `extern struct` mirroring `#[repr(C)]`, `addSystemCommand`, the native libraries a Rust staticlib needs.
-18. **The mesh in raylib, the plant in flecs.** *Goal:* copy the mesh into raylib, spin it with one flecs system.
+16. **The mesh in raylib, the plant in flecs.** *Goal:* copy the mesh into raylib, spin it with one flecs system.
     *First test (Zig):* the spin system turns the plant 30° in a second and wraps at 360°.
 
 - *Learn more (placeholder):* [Rustonomicon FFI](https://doc.rust-lang.org/nomicon/ffi.html) · cbindgen · `repr(C)` structs vs byte buffers · Zig's C interop
 
 ## Part IV: Numbers you can trust
 
-19. **`Vec3` without allocation.** A `Copy` type with operator traits replaces Part II's `[f32; 3]` helpers; `f64` for growth, `f32` only in the mesh.
+17. **`Vec3` without allocation.** A `Copy` type with operator traits replaces Part II's `[f32; 3]` helpers; `f64` for growth, `f32` only in the mesh.
     [RPL 20.2](https://doc.rust-lang.org/book/ch20-02-advanced-traits.html)
-20. **mulberry32 and `hk`.** Wrapping integer maths; mulberry as an `Iterator`; known-answer tests.
+18. **mulberry32 and `hk`.** Wrapping integer maths; mulberry as an `Iterator`; known-answer tests.
     [RPL 3.2](https://doc.rust-lang.org/book/ch03-02-data-types.html) (integer overflow), [RPL 13.2](https://doc.rust-lang.org/book/ch13-02-iterators.html)
-21. **One stream per branch.** Keys are paths; new randomness gets its own salted stream [P7]; `random` phyllotaxis stops borrowing the golden angle.
-22. **Platform maths.** `libm` vs std `sin`/`pow`; fixtures written once, read by `cargo test` [P11]
+19. **One stream per branch.** Keys are paths; new randomness gets its own salted stream [P7]; `random` phyllotaxis gets its own stream.
+20. **Platform maths.** `libm` vs std `sin`/`pow`; fixtures written once, read by `cargo test` [P11]
 
 - *Learn more (placeholder):* IEEE 754 and FMA contraction · counter-based RNGs (Salmon 2011) · SIMD
 
@@ -126,25 +120,25 @@ asks the library for the sunflower and draws it, with no `.obj` in between.
 
 **Part goal:** the sunflower's one stem becomes a grown tree; `sampler` and the client draw it through the same `Mesh`.
 
-23. **An index arena.** `Vec<Node>` with `NodeId`; a queue that is walked while it grows becomes an index loop under the borrow checker [P3].
+21. **An index arena.** `Vec<Node>` with `NodeId`; a queue that is walked while it grows becomes an index loop under the borrow checker [P3].
     [RPL 4.1](https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html), [RPL 8.1](https://doc.rust-lang.org/book/ch08-01-vectors.html)
-24. **The `KIDS` table and Leonardo's rule.** `side_max`, and the leader kept at `LEAD_MIN` (the rule Part I's advice already warns about)
-25. **World rules.** Gravity and light at each sub-step; the `T`/`N` frame with `reorth`
-26. **Relative rules.** Phyllotaxis as a `match`, jitter, bud death.
-    [RPL 6.2](https://doc.rust-lang.org/book/ch06-02-match.html)
-27. **Self-pruning stubs.** The salted stub stream
-28. **Strahler order and shoot age.** One reverse pass over the arena; BFS order doesn't give contiguous subtrees, so no [P13]
-29. **Caps and bounds.** `MAXN`: a `capped` flag or a `Result`?
-30. **Golden trees.** `insta` snapshots of pine, white, maple, noisy and fractal [P6]; seed sweeps [P8]
+22. **The `KIDS` table and Leonardo's rule.** `side_max`, and the leader kept at `LEAD_MIN` (the rule Part I's advice already warns about)
+23. **World rules.** Gravity and light at each sub-step; the `T`/`N` frame with `reorth`
+24. **Relative rules.** Phyllotaxis as a `match`, jitter, bud death; `fn azimuths(Phyllo) -> impl Iterator<Item = f32>`, `impl Trait` in return position.
+    [RPL 6.2](https://doc.rust-lang.org/book/ch06-02-match.html), [RPL 10.2](https://doc.rust-lang.org/book/ch10-02-traits.html)
+25. **Self-pruning stubs.** The salted stub stream
+26. **Strahler order and shoot age.** One reverse pass over the arena; BFS order doesn't give contiguous subtrees, so no [P13]
+27. **Caps and bounds.** `MAXN`: a `capped` flag or a `Result`?
+28. **Golden trees.** `insta` snapshots of pine, white, maple, noisy and fractal [P6]; seed sweeps [P8]
 
 - *Learn more (placeholder):* generational arenas (slotmap) · Horton–Strahler · Leonardo's rule (Eloy 2011) · L-systems and space colonisation
 
 ## Part VI: Foliage
 
-31. **Needle fascicles.** Golden-angle spirals and needle years; a labelled block break where a loop would need a flag.
+29. **Needle fascicles.** Golden-angle spirals and needle years; a labelled block break where a loop would need a flag.
     [RPL 3.5](https://doc.rust-lang.org/book/ch03-05-control-flow.html)
-32. **Leaves, buds and colour modes.** Part II's hexa leaf moves from the stem to the tips.
-33. **`MAXF` and iterators that stop.** `take`, and `scan` with `?` [P14]
+30. **Leaves, buds and colour modes.** Leaves at the tips as cards that the client's shader turns toward the camera (which part this chapter belongs to is still open).
+31. **`MAXF` and iterators that stop.** `take`, and `scan` with `?` [P14]
 
 - *Learn more (placeholder):* phyllotaxis (Vogel 1979) · alpha-to-coverage · impostors
 
