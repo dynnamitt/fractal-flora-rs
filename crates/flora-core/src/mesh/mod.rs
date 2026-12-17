@@ -3,6 +3,7 @@
 //! `f32`, Y up, centimetres, counter-clockwise front faces. No colours: every vertex carries the
 //! [`Part`] it belongs to, and the viewer picks a colour per part.
 
+use crate::species::Resolved;
 use crate::species::kinds::Choice;
 use serde::Serialize;
 
@@ -61,6 +62,16 @@ impl Mesh {
     }
 }
 
+/// The mesh of a species: the one way a mesh is made from a species. For now it is the sunflower,
+/// a stem and its head; what grows changes, this signature doesn't.
+///
+/// - `resolved`: the species.
+///
+/// Returns its mesh.
+pub fn generate(resolved: &Resolved) -> Mesh {
+    sunflower::sunflower(resolved)
+}
+
 /// A vertex count or position as a mesh index.
 ///
 /// - `n`: the count; a mesh this crate makes stays far below `u32::MAX` vertices.
@@ -94,6 +105,12 @@ pub(crate) mod tests {
     pub(crate) const TOLERANCE: f32 = 1e-5;
     /// The sunflower example species.
     pub(crate) const SUNFLOWER: &str = include_str!("../../../../examples/sunflower.json");
+
+    #[test]
+    fn generate_grows_the_sunflower_for_now() {
+        let resolved = crate::species::load(SUNFLOWER).unwrap();
+        assert_eq!(generate(&resolved), sunflower::sunflower(&resolved));
+    }
 
     /// Asserts `got` is `want` within [`TOLERANCE`].
     pub(crate) fn assert_close(got: f32, want: f32) {

@@ -5,9 +5,10 @@
 //! what it means. `include/flora.h` is generated from this file and only grows.
 #![deny(missing_docs)]
 
+use flora_core::mesh::{Mesh, generate};
 use flora_core::species::kinds::Class;
 use flora_core::species::{FieldError, Species};
-use std::ffi::{CString, c_char};
+use std::ffi::{CString, c_char, c_void};
 use std::ptr::{self, NonNull};
 
 /// A species being built from C. Opaque: C holds only the pointer `flora_species_init` gives.
@@ -181,6 +182,75 @@ impl FloraStatus {
     }
 }
 
+/// What a vertex belongs to, so the client can colour by it. New parts are only appended.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FloraPart(pub u8);
+
+impl FloraPart {
+    /// The stem.
+    pub const STEM: FloraPart = FloraPart(0);
+    /// The flower head.
+    pub const HEAD: FloraPart = FloraPart(1);
+}
+
+/// A triangle mesh, as plain arrays: `f32`, Y up, centimetres, counter-clockwise front faces.
+/// Every three `indices` make a triangle. Give it back with `flora_mesh_unload`; new fields only
+/// go after `owner`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct FloraMesh {
+    /// Three floats per vertex: x, y, z.
+    pub positions: *const f32,
+    /// Three floats per vertex: the unit normal.
+    pub normals: *const f32,
+    /// One part per vertex.
+    pub parts: *const FloraPart,
+    /// The number of vertices.
+    pub vertex_count: u32,
+    /// Three vertex indices per triangle.
+    pub indices: *const u32,
+    /// The number of indices: three per triangle.
+    pub index_count: u32,
+    /// Private: what `flora_mesh_unload` gives back.
+    pub owner: *mut c_void,
+}
+
+impl FloraMesh {
+    /// The mesh with no vertices and nothing to give back.
+    const EMPTY: FloraMesh = FloraMesh {
+        positions: ptr::null(),
+        normals: ptr::null(),
+        parts: ptr::null(),
+        vertex_count: 0,
+        indices: ptr::null(),
+        index_count: 0,
+        owner: ptr::null_mut(),
+    };
+
+    /// Hands `mesh` to C: the arrays point into it, and `owner` carries it back to Rust.
+    fn owning(mesh: Mesh) -> FloraMesh {
+        let count = |n: usize| u32::try_from(n).expect("a mesh has fewer than 2³² vertices");
+        let mesh = Box::new(mesh);
+        let arrays = FloraMesh {
+            // `[f32; 3]` has no padding, so a slice of them reads as three floats each.
+            positions: mesh.positions.as_ptr().cast(),
+            normals: mesh.normals.as_ptr().cast(),
+            // `Part` is `repr(u8)` and `FloraPart` a transparent `u8`: the same bytes.
+            parts: mesh.parts.as_ptr().cast(),
+            vertex_count: count(mesh.positions.len()),
+            indices: mesh.indices.as_ptr(),
+            index_count: count(mesh.indices.len()),
+            ..FloraMesh::EMPTY
+        };
+        // Moving the box moves no array: the pointers above stay good until `flora_mesh_unload`.
+        FloraMesh {
+            owner: Box::into_raw(mesh).cast(),
+            ..arrays
+        }
+    }
+}
+
 /// A new species of `class` that sets nothing of its own; give it back with `flora_species_fini`.
 ///
 /// Returns the species, or NULL when `class` is no class.
@@ -278,9 +348,40 @@ pub unsafe extern "C" fn flora_species_error(species: *const FloraSpecies) -> *c
         .map_or(ptr::null(), |message| message.as_ptr())
 }
 
+/// The mesh of a species: the one way a mesh leaves the library. Give it back with
+/// `flora_mesh_unload`.
+///
+/// Returns the mesh, or the empty mesh for a NULL species.
+///
+/// # Safety
+///
+/// `species` is NULL or a live pointer from `flora_species_init`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flora_gen(species: *const FloraSpecies) -> FloraMesh {
+    // SAFETY: the caller passes NULL or a live species.
+    (unsafe { species.as_ref() }).map_or(FloraMesh::EMPTY, |handle| {
+        FloraMesh::owning(generate(handle.species.resolved()))
+    })
+}
+
+/// Gives a mesh from `flora_gen` back. The empty mesh is fine.
+///
+/// # Safety
+///
+/// `mesh` came from `flora_gen` and is given back once; its arrays are not read after.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flora_mesh_unload(mesh: FloraMesh) {
+    // SAFETY: `owner` is NULL or the `Box<Mesh>` that `FloraMesh::owning` let go of, given back once.
+    drop(
+        NonNull::new(mesh.owner.cast::<Mesh>())
+            .map(|owner| unsafe { Box::from_raw(owner.as_ptr()) }),
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use flora_core::mesh::Part;
     use flora_core::species::fields::{Form, Leaves, Needles, Noise, Wood, World};
     use std::ffi::CStr;
 
@@ -369,6 +470,65 @@ mod tests {
             assert!(flora_species_error(nothing).is_null());
             flora_species_fini(nothing);
         }
+    }
+
+    /// Reads `count` items from C's pointer; a count of 0 never reads it.
+    fn read<T: Copy>(items: *const T, count: usize) -> Vec<T> {
+        match count {
+            0 => Vec::new(),
+            _ => unsafe { std::slice::from_raw_parts(items, count) }.to_vec(),
+        }
+    }
+
+    #[test]
+    fn flora_gen_gives_the_arrays_of_generate() {
+        let herb = Herb::new();
+        assert_eq!(herb.set(FloraField::FORM_TRUNK_LEN, 30.0), FloraStatus::OK);
+        let mesh = unsafe { flora_gen(herb.0) };
+        let want = generate(
+            Species::new(Class::Herb)
+                .with_number("form.trunkLen", 30.0)
+                .unwrap()
+                .resolved(),
+        );
+        let vertices = mesh.vertex_count as usize;
+        assert_eq!(read(mesh.positions, vertices * 3), want.positions.concat());
+        assert_eq!(read(mesh.normals, vertices * 3), want.normals.concat());
+        assert_eq!(read(mesh.indices, mesh.index_count as usize), want.indices);
+        let parts = read(mesh.parts, vertices);
+        assert!(
+            parts
+                .iter()
+                .all(|&part| part == FloraPart::STEM || part == FloraPart::HEAD)
+        );
+        assert_eq!(parts.len(), want.parts.len());
+        unsafe { flora_mesh_unload(mesh) };
+    }
+
+    #[test]
+    fn every_index_names_a_vertex() {
+        let herb = Herb::new();
+        let mesh = unsafe { flora_gen(herb.0) };
+        assert!(mesh.vertex_count > 0 && mesh.index_count % 3 == 0);
+        let indices = read(mesh.indices, mesh.index_count as usize);
+        assert!(indices.iter().all(|&index| index < mesh.vertex_count));
+        unsafe { flora_mesh_unload(mesh) };
+    }
+
+    #[test]
+    fn part_ids_follow_the_core_parts() {
+        assert_eq!(
+            [Part::Stem as u8, Part::Head as u8],
+            [FloraPart::STEM.0, FloraPart::HEAD.0]
+        );
+    }
+
+    #[test]
+    fn a_null_species_gives_the_empty_mesh_and_unloading_it_is_fine() {
+        let mesh = unsafe { flora_gen(ptr::null()) };
+        assert_eq!((mesh.vertex_count, mesh.index_count), (0, 0));
+        assert!(mesh.owner.is_null());
+        unsafe { flora_mesh_unload(mesh) };
     }
 
     #[test]
