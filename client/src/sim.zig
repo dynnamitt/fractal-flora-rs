@@ -16,8 +16,8 @@ pub const Plant = struct { yaw: f32 };
 // with a trap. So declare it correctly and avoid ecs.set.
 extern fn ecs_set_id(world: *ecs.world_t, entity: ecs.entity_t, component: ecs.id_t, size: usize, ptr: ?*const anyopaque) void;
 
-fn set(world: *ecs.world_t, entity: ecs.entity_t, comptime T: type, val: T) void {
-    ecs_set_id(world, entity, ecs.id(T), @sizeOf(T), &val);
+fn set(world: *ecs.world_t, entity: ecs.entity_t, comptime T: type, value: T) void {
+    ecs_set_id(world, entity, ecs.id(T), @sizeOf(T), &value);
 }
 
 /// Registers components and systems on `world`.
@@ -53,16 +53,16 @@ fn plantWorld() struct { world: *ecs.world_t, plant: ecs.entity_t } {
 }
 
 test "spin turns the plant at spin_rate" {
-    const t = plantWorld();
-    defer _ = ecs.fini(t.world);
-    _ = ecs.progress(t.world, 0.5);
-    _ = ecs.progress(t.world, 0.5);
-    try std.testing.expectApproxEqAbs(30, ecs.get(t.world, t.plant, Plant).?.yaw, 1e-4);
+    const scene = plantWorld();
+    defer _ = ecs.fini(scene.world);
+    _ = ecs.progress(scene.world, 0.5);
+    _ = ecs.progress(scene.world, 0.5);
+    try std.testing.expectApproxEqAbs(30, ecs.get(scene.world, scene.plant, Plant).?.yaw, 1e-4);
 }
 
 test "yaw wraps at 360" {
-    const t = plantWorld();
-    defer _ = ecs.fini(t.world);
-    _ = ecs.progress(t.world, 13);
-    try std.testing.expectApproxEqAbs(30, ecs.get(t.world, t.plant, Plant).?.yaw, 1e-3);
+    const scene = plantWorld();
+    defer _ = ecs.fini(scene.world);
+    _ = ecs.progress(scene.world, 13);
+    try std.testing.expectApproxEqAbs(30, ecs.get(scene.world, scene.plant, Plant).?.yaw, 1e-3);
 }

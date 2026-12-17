@@ -26,6 +26,8 @@ const sunflower = [_]struct { flora.Field, f64 }{
 /// How far one press of up or down changes `form.trunkLen`, in centimetres.
 const trunk_step = 4;
 
+/// Up: meshes are Y up, and the plant turns around this axis.
+const up_axis: rl.Vector3 = .{ .x = 0, .y = 1, .z = 0 };
 // The camera looks at half the first mesh's height, from `camera_back` of its height
 // out on x and z and `camera_up` of it up.
 const camera_back = 1.0;
@@ -59,11 +61,10 @@ pub fn main() !void {
 
     while (!rl.windowShouldClose()) {
         const step: f64 = if (rl.isKeyPressed(.up)) trunk_step else if (rl.isKeyPressed(.down)) -trunk_step else 0;
-        // A refused step leaves the species, and so the plant, as it was; errorText says why.
-        if (step != 0) if (species.setNumber(.form_trunk_len, species.getNumber(.form_trunk_len) + step)) {
+        if (step != 0 and grewTrunk(species, step)) {
             rl.unloadModel(model);
             model = try modelOf(species.generate());
-        } else |_| {};
+        }
         _ = ecs.progress(world, rl.getFrameTime());
 
         rl.beginDrawing();
@@ -74,15 +75,21 @@ pub fn main() !void {
     }
 }
 
+/// Whether the species took `step` more centimetres of stem. A refused step leaves the species,
+/// and so the plant, as it was; `errorText` says why.
+fn grewTrunk(species: *flora.Species, step: f64) bool {
+    species.setNumber(.form_trunk_len, species.getNumber(.form_trunk_len) + step) catch return false;
+    return true;
+}
+
 /// The plant turned `yaw` degrees around +Y, with its wires and a grid on the ground.
 fn drawPlant(camera: rl.Camera3D, model: rl.Model, yaw: f32) void {
     rl.beginMode3D(camera);
     defer rl.endMode3D();
     const origin: rl.Vector3 = .{ .x = 0, .y = 0, .z = 0 };
-    const up: rl.Vector3 = .{ .x = 0, .y = 1, .z = 0 };
     const one: rl.Vector3 = .{ .x = 1, .y = 1, .z = 1 };
-    rl.drawModelEx(model, origin, up, yaw, one, .white);
-    rl.drawModelWiresEx(model, origin, up, yaw, one, rl.getColor(wire_rgba));
+    rl.drawModelEx(model, origin, up_axis, yaw, one, .white);
+    rl.drawModelWiresEx(model, origin, up_axis, yaw, one, rl.getColor(wire_rgba));
     rl.drawGrid(grid_slices, grid_spacing);
 }
 
@@ -102,7 +109,7 @@ fn cameraFor(mesh: flora.Mesh) rl.Camera3D {
     return .{
         .position = .{ .x = top * camera_back, .y = top * camera_up, .z = top * camera_back },
         .target = .{ .x = 0, .y = top / 2, .z = 0 },
-        .up = .{ .x = 0, .y = 1, .z = 0 },
+        .up = up_axis,
         .fovy = camera_fovy,
         .projection = .perspective,
     };

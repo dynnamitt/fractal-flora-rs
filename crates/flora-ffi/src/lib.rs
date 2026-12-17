@@ -38,17 +38,12 @@ impl FloraClass {
     /// A reference fixture.
     pub const REFERENCE: FloraClass = FloraClass(5);
 
-    /// The core's class, or `None` for an id no class has.
+    /// The core's class, or `None` for an id no class has. The ids follow `Class::ALL`.
     fn class(self) -> Option<Class> {
-        match self {
-            FloraClass::CONIFER => Some(Class::Conifer),
-            FloraClass::BROADLEAF => Some(Class::Broadleaf),
-            FloraClass::SHRUB => Some(Class::Shrub),
-            FloraClass::HERB => Some(Class::Herb),
-            FloraClass::EXPERIMENTAL => Some(Class::Experimental),
-            FloraClass::REFERENCE => Some(Class::Reference),
-            _ => None,
-        }
+        usize::try_from(self.0)
+            .ok()
+            .and_then(|index| Class::ALL.get(index))
+            .copied()
     }
 }
 
@@ -119,40 +114,45 @@ impl FloraField {
 
     /// The field's path, or `None` for an id no field has.
     fn path(self) -> Option<&'static str> {
-        match self {
-            FloraField::FORM_DEPTH => Some("form.depth"),
-            FloraField::FORM_KIDS => Some("form.kids"),
-            FloraField::FORM_PHYLLO => Some("form.phyllo"),
-            FloraField::FORM_ANGLE => Some("form.angle"),
-            FloraField::FORM_DEFLECT => Some("form.deflect"),
-            FloraField::FORM_LEN_SIDE => Some("form.lenSide"),
-            FloraField::FORM_LEN_LEAD => Some("form.lenLead"),
-            FloraField::FORM_RAD_SIDE => Some("form.radSide"),
-            FloraField::FORM_TRUNK_LEN => Some("form.trunkLen"),
-            FloraField::FORM_BASE_R => Some("form.baseR"),
-            FloraField::FORM_CURL => Some("form.curl"),
-            FloraField::FORM_MIN_R => Some("form.minR"),
-            FloraField::WORLD_GRAVITY => Some("world.gravity"),
-            FloraField::WORLD_LIGHT => Some("world.light"),
-            FloraField::WORLD_PRUNE => Some("world.prune"),
-            FloraField::NOISE_JITTER => Some("noise.jitter"),
-            FloraField::NOISE_DEATH => Some("noise.death"),
-            FloraField::NOISE_LEN_NOISE => Some("noise.lenNoise"),
-            FloraField::NOISE_WOBBLE => Some("noise.wobble"),
-            FloraField::WOOD_DOMES => Some("wood.domes"),
-            FloraField::WOOD_TAPER => Some("wood.taper"),
-            FloraField::FOLIAGE_YEARS => Some("foliage.years"),
-            FloraField::FOLIAGE_FASCICLE => Some("foliage.fascicle"),
-            FloraField::FOLIAGE_LEN => Some("foliage.len"),
-            FloraField::FOLIAGE_DENSITY => Some("foliage.density"),
-            FloraField::FOLIAGE_SPREAD => Some("foliage.spread"),
-            FloraField::FOLIAGE_BUDS => Some("foliage.buds"),
-            FloraField::FOLIAGE_PER_TIP => Some("foliage.perTip"),
-            FloraField::FOLIAGE_SIZE => Some("foliage.size"),
-            _ => None,
-        }
+        usize::try_from(self.0)
+            .ok()
+            .and_then(|index| FIELD_PATHS.get(index))
+            .copied()
     }
 }
+
+/// Each field's path, by its `FloraField` id: `FIELD_PATHS[8]` is `form.trunkLen`, `FORM_TRUNK_LEN`.
+const FIELD_PATHS: [&str; 29] = [
+    "form.depth",
+    "form.kids",
+    "form.phyllo",
+    "form.angle",
+    "form.deflect",
+    "form.lenSide",
+    "form.lenLead",
+    "form.radSide",
+    "form.trunkLen",
+    "form.baseR",
+    "form.curl",
+    "form.minR",
+    "world.gravity",
+    "world.light",
+    "world.prune",
+    "noise.jitter",
+    "noise.death",
+    "noise.lenNoise",
+    "noise.wobble",
+    "wood.domes",
+    "wood.taper",
+    "foliage.years",
+    "foliage.fascicle",
+    "foliage.len",
+    "foliage.density",
+    "foliage.spread",
+    "foliage.buds",
+    "foliage.perTip",
+    "foliage.size",
+];
 
 /// What a set did.
 #[repr(transparent)]
@@ -230,23 +230,21 @@ impl FloraMesh {
 
     /// Hands `mesh` to C: the arrays point into it, and `owner` carries it back to Rust.
     fn owning(mesh: Mesh) -> FloraMesh {
-        let count = |n: usize| u32::try_from(n).expect("a mesh has fewer than 2³² vertices");
+        let length =
+            |items: usize| u32::try_from(items).expect("a mesh has fewer than 2³² vertices");
         let mesh = Box::new(mesh);
-        let arrays = FloraMesh {
+        FloraMesh {
             // `[f32; 3]` has no padding, so a slice of them reads as three floats each.
             positions: mesh.positions.as_ptr().cast(),
             normals: mesh.normals.as_ptr().cast(),
             // `Part` is `repr(u8)` and `FloraPart` a transparent `u8`: the same bytes.
             parts: mesh.parts.as_ptr().cast(),
-            vertex_count: count(mesh.positions.len()),
+            vertex_count: length(mesh.positions.len()),
             indices: mesh.indices.as_ptr(),
-            index_count: count(mesh.indices.len()),
-            ..FloraMesh::EMPTY
-        };
-        // Moving the box moves no array: the pointers above stay good until `flora_mesh_unload`.
-        FloraMesh {
+            index_count: length(mesh.indices.len()),
+            // Last, after the arrays are read: moving the box moves no array, so the pointers
+            // above stay good until `flora_mesh_unload`.
             owner: Box::into_raw(mesh).cast(),
-            ..arrays
         }
     }
 }
@@ -272,7 +270,7 @@ pub extern "C" fn flora_species_init(class: FloraClass) -> *mut FloraSpecies {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flora_species_fini(species: *mut FloraSpecies) {
     // SAFETY: the caller gives back a pointer `Box::into_raw` made, once.
-    drop(NonNull::new(species).map(|species| unsafe { Box::from_raw(species.as_ptr()) }));
+    unsafe { reclaim(species) }
 }
 
 /// Sets a number field. A refused value leaves the species as it was and keeps the message for
@@ -372,10 +370,17 @@ pub unsafe extern "C" fn flora_gen(species: *const FloraSpecies) -> FloraMesh {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flora_mesh_unload(mesh: FloraMesh) {
     // SAFETY: `owner` is NULL or the `Box<Mesh>` that `FloraMesh::owning` let go of, given back once.
-    drop(
-        NonNull::new(mesh.owner.cast::<Mesh>())
-            .map(|owner| unsafe { Box::from_raw(owner.as_ptr()) }),
-    );
+    unsafe { reclaim(mesh.owner.cast::<Mesh>()) }
+}
+
+/// Drops what `Box::into_raw` let go of; NULL is fine.
+///
+/// # Safety
+///
+/// `pointer` is NULL or came from `Box::into_raw` for a `T`, and is not used after.
+unsafe fn reclaim<T>(pointer: *mut T) {
+    // SAFETY: as the caller promises.
+    drop(NonNull::new(pointer).map(|owned| unsafe { Box::from_raw(owned.as_ptr()) }));
 }
 
 #[cfg(test)]
@@ -495,13 +500,12 @@ mod tests {
         assert_eq!(read(mesh.positions, vertices * 3), want.positions.concat());
         assert_eq!(read(mesh.normals, vertices * 3), want.normals.concat());
         assert_eq!(read(mesh.indices, mesh.index_count as usize), want.indices);
-        let parts = read(mesh.parts, vertices);
-        assert!(
-            parts
-                .iter()
-                .all(|&part| part == FloraPart::STEM || part == FloraPart::HEAD)
-        );
-        assert_eq!(parts.len(), want.parts.len());
+        let parts: Vec<u8> = read(mesh.parts, vertices)
+            .iter()
+            .map(|part| part.0)
+            .collect();
+        let want_parts: Vec<u8> = want.parts.iter().map(|&part| part as u8).collect();
+        assert_eq!(parts, want_parts);
         unsafe { flora_mesh_unload(mesh) };
     }
 
@@ -540,6 +544,14 @@ mod tests {
     fn class_ids_follow_the_core_classes() {
         let classes: Vec<Class> = (0..).map(FloraClass).map_while(FloraClass::class).collect();
         assert_eq!(classes, Class::ALL);
+    }
+
+    #[test]
+    fn named_ids_mean_what_they_say() {
+        assert_eq!(FloraClass::HERB.class(), Some(Class::Herb));
+        assert_eq!(FloraField::FORM_TRUNK_LEN.path(), Some("form.trunkLen"));
+        assert_eq!(FloraField::WOOD_DOMES.path(), Some("wood.domes"));
+        assert_eq!(FloraField::FOLIAGE_SIZE.path(), Some("foliage.size"));
     }
 
     #[test]

@@ -113,7 +113,7 @@ fn Ids(comptime Int: type, comptime prefix: []const u8, comptime mode: std.lang.
             if (!std.mem.startsWith(u8, decl, prefix)) continue;
             const upper = decl[prefix.len..];
             var lower: [upper.len:0]u8 = undefined;
-            for (upper, 0..) |char, i| lower[i] = std.ascii.toLower(char);
+            _ = std.ascii.lowerString(&lower, upper);
             const name = lower;
             names = names ++ .{&name};
             values = values ++ .{@as(Int, @field(c, decl))};

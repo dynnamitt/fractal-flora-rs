@@ -88,6 +88,9 @@ pub enum Foliage {
 }
 
 impl Foliage {
+    /// The module's name in paths and messages, shared by the needle and leaf fields.
+    pub const MODULE: &'static str = "foliage";
+
     /// The defaults of one kind.
     ///
     /// - `kind`: the foliage kind.
@@ -186,10 +189,11 @@ fn misplaced(kind: FoliageKind, key: &str) -> String {
         .into_iter()
         .filter(|&home| owns(home, key))
         .collect();
+    let module = Foliage::MODULE;
     match homes.is_empty() {
-        true => format!("foliage.{key} is not a field."),
+        true => format!("{module}.{key} is not a field."),
         false => format!(
-            "foliage.{key} only exists for foliage kind {}, and this one is {}.",
+            "{module}.{key} only exists for foliage kind {}, and this one is {}.",
             names_of(&homes),
             name_of(kind)
         ),
@@ -217,11 +221,28 @@ fn typed<S: DeserializeOwned, T>(
         .partition(|&(key, value, _)| read(&[(key, value)]).is_ok());
     let wrong: Vec<String> = wrong
         .iter()
-        .map(|(key, value, kind)| format!("foliage.{key} = {value} is not a {kind}."))
+        .map(|(key, value, kind)| {
+            wrong_type(
+                &format!("{}.{key}", Foliage::MODULE),
+                &value.to_string(),
+                kind,
+            )
+        })
         .collect();
     let right: Vec<(&String, &Value)> = right.iter().map(|&(key, value, _)| (key, value)).collect();
     let layer = read(&right).expect("fields that each read alone read together");
     both(none(wrong), with(&layer)).map(|((), applied)| applied)
+}
+
+/// The message for a value of the wrong type: `wood.domes = 1 is not a bool.`
+///
+/// - `path`: `module.field`.
+/// - `value`: the value as the message prints it.
+/// - `type_name`: the field's type, as messages name it.
+///
+/// Returns the message.
+fn wrong_type(path: &str, value: &str, type_name: &str) -> String {
+    format!("{path} = {value} is not a {type_name}.")
 }
 
 /// `Ok` when there are no messages.
@@ -322,8 +343,15 @@ impl Resolved {
             (Form::MODULE, field) => self.form.number(field),
             (World::MODULE, field) => self.world.number(field),
             (Noise::MODULE, field) => self.noise.number(field),
-            (Needles::MODULE, field) => (self.foliage.needles().and_then(|n| n.number(field)))
-                .or_else(|| self.foliage.leaves().and_then(|l| l.number(field))),
+            (Foliage::MODULE, field) => self
+                .foliage
+                .needles()
+                .and_then(|needles| needles.number(field))
+                .or_else(|| {
+                    self.foliage
+                        .leaves()
+                        .and_then(|leaves| leaves.number(field))
+                }),
             _ => None,
         }
     }

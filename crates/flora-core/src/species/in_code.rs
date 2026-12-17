@@ -1,11 +1,11 @@
 //! A species built in code, one field at a time: the same layer a species file holds, checked as it grows.
 
 use super::fields::{
-    Form, Leaves, NUMBER_TYPE, Needles, Noise, SparseForm, SparseLeaves, SparseNeedles,
+    FieldType, Form, Leaves, NUMBER_TYPE, Needles, Noise, SparseForm, SparseLeaves, SparseNeedles,
     SparseNoise, SparseWood, SparseWorld, Wood, World,
 };
 use super::kinds::{Class, FoliageKind, name_of};
-use super::{LINE_SEP, Resolved, SparseSpec, owns, resolve};
+use super::{Foliage, LINE_SEP, Resolved, SparseSpec, misplaced, owns, resolve, wrong_type};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Number, Value};
 use std::fmt;
@@ -14,8 +14,21 @@ use std::fmt;
 const CLASS_KEY: &str = "class";
 /// The foliage key that picks the kind.
 const KIND_KEY: &str = "kind";
-/// How messages name the type of `foliage.kind`.
-const FOLIAGE_KIND_TYPE: &str = "foliage kind name";
+
+/// Every module a path can name, with the type of each of its fields as messages name it, and
+/// whether a value reads as that field on its own.
+const MODULES: [(&str, TypeOf, ReadsAs); 5] = [
+    (Form::MODULE, Form::type_of, reads_alone::<SparseForm>),
+    (World::MODULE, World::type_of, reads_alone::<SparseWorld>),
+    (Noise::MODULE, Noise::type_of, reads_alone::<SparseNoise>),
+    (Wood::MODULE, Wood::type_of, reads_alone::<SparseWood>),
+    (Foliage::MODULE, foliage_type_of, foliage_reads_as),
+];
+
+/// A field's type as messages name it, by its JSON name; `None` for no such field.
+type TypeOf = fn(&str) -> Option<&'static str>;
+/// Whether a value reads as a field, by its JSON name.
+type ReadsAs = fn(&str, &Value) -> bool;
 
 /// Why one field can't be set. Each variant carries its message, a full sentence.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -62,7 +75,7 @@ impl Species {
     pub fn new(class: Class) -> Species {
         let layer = Map::from_iter([(CLASS_KEY.to_owned(), Value::String(name_of(class)))]);
         let resolved = resolve(&read(&layer))
-            .unwrap_or_else(|e| panic!("the {class:?} class doesn't resolve: {e:?}"));
+            .unwrap_or_else(|messages| panic!("the {class:?} class doesn't resolve: {messages:?}"));
         Species { layer, resolved }
     }
 
@@ -78,25 +91,26 @@ impl Species {
     ///
     /// Returns the new species, or why the field can't be set; `self` is unchanged either way.
     pub fn with_field(&self, path: &str, value: Value) -> Result<Species, FieldError> {
-        let (module, key, type_name) = field(path).ok_or_else(|| unknown(path))?;
-        match value.is_null() || reads_as(module, key, &value) {
-            true => Ok(()),
-            false => Err(FieldError::WrongType(format!(
-                "{path} = {} is not a {type_name}.",
-                shown(&value)
-            ))),
-        }?;
-        let layer = with_entry(&self.layer, module, key, value);
+        let field = field(path).ok_or_else(|| unknown(path))?;
+        if !value.is_null() && !(field.reads_as)(field.key, &value) {
+            return Err(FieldError::WrongType(wrong_type(
+                path,
+                &shown(&value),
+                field.type_name,
+            )));
+        }
+        let layer = with_entry(&self.layer, field.module, field.key, value);
+        let kind = foliage_kind(&layer, self.resolved.class);
+        let misplaced: Vec<String> = foliage_keys(&layer)
+            .filter(|key| !owns(kind, key))
+            .map(|key| misplaced(kind, key))
+            .collect();
+        if !misplaced.is_empty() {
+            return Err(FieldError::NotInKind(misplaced.join(LINE_SEP)));
+        }
         resolve(&read(&layer))
             .map(|resolved| Species { layer, resolved })
-            .map_err(|messages| {
-                let message = messages.join(LINE_SEP);
-                let foliage = self.resolved.foliage.kind();
-                match module == Needles::MODULE && (key == KIND_KEY || !owns(foliage, key)) {
-                    true => FieldError::NotInKind(message),
-                    false => FieldError::OutOfRange(message),
-                }
-            })
+            .map_err(|messages| FieldError::OutOfRange(messages.join(LINE_SEP)))
     }
 
     /// This species with one number set.
@@ -109,35 +123,73 @@ impl Species {
         match (Number::from_f64(value), field(path)) {
             (Some(number), _) => self.with_field(path, Value::Number(number)),
             (None, None) => Err(unknown(path)),
-            (None, Some((_, _, NUMBER_TYPE))) => Err(FieldError::OutOfRange(format!(
+            (
+                None,
+                Some(Field {
+                    type_name: NUMBER_TYPE,
+                    ..
+                }),
+            ) => Err(FieldError::OutOfRange(format!(
                 "{path} = {value} is not a finite number."
             ))),
-            (None, Some((_, _, type_name))) => Err(FieldError::WrongType(format!(
-                "{path} = {value} is not a {type_name}."
+            (None, Some(Field { type_name, .. })) => Err(FieldError::WrongType(wrong_type(
+                path,
+                &value.to_string(),
+                type_name,
             ))),
         }
     }
 }
 
-/// Splits a path into its module and field, with the field's type as messages name it.
+/// A field a path names.
+struct Field<'path> {
+    /// Its module, e.g. `form`.
+    module: &'path str,
+    /// Its JSON name, e.g. `trunkLen`.
+    key: &'path str,
+    /// Its type, as messages name it.
+    type_name: &'static str,
+    /// Whether a value reads as it.
+    reads_as: ReadsAs,
+}
+
+/// The field a path names.
 ///
 /// - `path`: e.g. `form.depth`.
 ///
-/// Returns `(module, field, type)`, or `None` when the path names no field.
-fn field(path: &str) -> Option<(&str, &str, &'static str)> {
+/// Returns the field, or `None` when the path names no field.
+fn field(path: &str) -> Option<Field<'_>> {
     let (module, key) = path.split_once('.')?;
-    let type_name = match module {
-        Form::MODULE => Form::type_of(key),
-        World::MODULE => World::type_of(key),
-        Noise::MODULE => Noise::type_of(key),
-        Wood::MODULE => Wood::type_of(key),
-        Needles::MODULE => match key {
-            KIND_KEY => Some(FOLIAGE_KIND_TYPE),
-            _ => Needles::type_of(key).or_else(|| Leaves::type_of(key)),
-        },
-        _ => None,
-    }?;
-    Some((module, key, type_name))
+    let &(_, type_of, reads_as) = MODULES.iter().find(|&&(name, _, _)| name == module)?;
+    type_of(key).map(|type_name| Field {
+        module,
+        key,
+        type_name,
+        reads_as,
+    })
+}
+
+/// The type of a foliage field: the kind, or a needle or leaf field.
+fn foliage_type_of(key: &str) -> Option<&'static str> {
+    match key {
+        KIND_KEY => Some(FoliageKind::NAME),
+        _ => Needles::type_of(key).or_else(|| Leaves::type_of(key)),
+    }
+}
+
+/// Whether a value reads as a foliage field.
+fn foliage_reads_as(key: &str, value: &Value) -> bool {
+    match (key, Needles::type_of(key)) {
+        (KIND_KEY, _) => serde_json::from_value::<FoliageKind>(value.clone()).is_ok(),
+        (_, Some(_)) => reads_alone::<SparseNeedles>(key, value),
+        (_, None) => reads_alone::<SparseLeaves>(key, value),
+    }
+}
+
+/// Whether `value` reads as field `key` of the sparse struct `S`, on its own.
+fn reads_alone<S: DeserializeOwned>(key: &str, value: &Value) -> bool {
+    let alone = Map::from_iter([(key.to_owned(), value.clone())]);
+    serde_json::from_value::<S>(Value::Object(alone)).is_ok()
 }
 
 /// The message for a path that names no field.
@@ -152,23 +204,25 @@ fn shown(value: &Value) -> String {
         .map_or_else(|| value.to_string(), |number| number.to_string())
 }
 
-/// Whether `value` reads as the type of `module.key`, on its own.
-fn reads_as(module: &str, key: &str, value: &Value) -> bool {
-    let alone = || Value::Object(Map::from_iter([(key.to_owned(), value.clone())]));
-    match (module, key) {
-        (Form::MODULE, _) => reads::<SparseForm>(alone()),
-        (World::MODULE, _) => reads::<SparseWorld>(alone()),
-        (Noise::MODULE, _) => reads::<SparseNoise>(alone()),
-        (Wood::MODULE, _) => reads::<SparseWood>(alone()),
-        (_, KIND_KEY) => reads::<FoliageKind>(value.clone()),
-        _ if Needles::type_of(key).is_some() => reads::<SparseNeedles>(alone()),
-        _ => reads::<SparseLeaves>(alone()),
-    }
+/// The foliage kind a layer resolves to: its own, or else its class's.
+fn foliage_kind(layer: &Map<String, Value>, class: Class) -> FoliageKind {
+    layer
+        .get(Foliage::MODULE)
+        .and_then(|foliage| foliage.get(KIND_KEY))
+        .and_then(|kind| serde_json::from_value(kind.clone()).ok())
+        .or_else(|| class.layer().foliage.and_then(|foliage| foliage.kind))
+        .unwrap_or(FoliageKind::None)
 }
 
-/// Whether serde reads `value` as a `T`.
-fn reads<T: DeserializeOwned>(value: Value) -> bool {
-    serde_json::from_value::<T>(value).is_ok()
+/// The foliage fields a layer sets, without the kind.
+fn foliage_keys(layer: &Map<String, Value>) -> impl Iterator<Item = &str> {
+    layer
+        .get(Foliage::MODULE)
+        .and_then(Value::as_object)
+        .into_iter()
+        .flat_map(Map::keys)
+        .map(String::as_str)
+        .filter(|&key| key != KIND_KEY)
 }
 
 /// A layer with `module.key` set to `value`, or taken out when `value` is `null`; a module left
@@ -179,27 +233,39 @@ fn with_entry(
     key: &str,
     value: Value,
 ) -> Map<String, Value> {
-    let fields: Map<String, Value> = layer
-        .get(module)
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .filter(|&(name, _)| name != key)
-        .map(|(name, old)| (name.clone(), old.clone()))
-        .chain((!value.is_null()).then(|| (key.to_owned(), value)))
-        .collect();
-    layer
-        .iter()
-        .filter(|&(name, _)| name != module)
-        .map(|(name, old)| (name.clone(), old.clone()))
-        .chain((!fields.is_empty()).then(|| (module.to_owned(), Value::Object(fields))))
+    let no_fields = Map::new();
+    let fields = replaced(
+        layer
+            .get(module)
+            .and_then(Value::as_object)
+            .unwrap_or(&no_fields),
+        key,
+        (!value.is_null()).then(|| (key.to_owned(), value)),
+    );
+    replaced(
+        layer,
+        module,
+        (!fields.is_empty()).then(|| (module.to_owned(), Value::Object(fields))),
+    )
+}
+
+/// `map` without `name`, plus `entry` when there is one.
+fn replaced(
+    map: &Map<String, Value>,
+    name: &str,
+    entry: Option<(String, Value)>,
+) -> Map<String, Value> {
+    map.iter()
+        .filter(|&(old, _)| old != name)
+        .map(|(old, value)| (old.clone(), value.clone()))
+        .chain(entry)
         .collect()
 }
 
 /// Reads a layer whose fields have each been read alone.
 fn read(layer: &Map<String, Value>) -> SparseSpec {
     serde_json::from_value(Value::Object(layer.clone()))
-        .unwrap_or_else(|e| panic!("a layer of fields that each read alone reads: {e}"))
+        .unwrap_or_else(|error| panic!("a layer of fields that each read alone reads: {error}"))
 }
 
 #[cfg(test)]
