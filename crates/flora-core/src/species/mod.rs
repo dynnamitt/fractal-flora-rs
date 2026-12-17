@@ -2,7 +2,10 @@
 
 pub mod classes;
 pub mod fields;
+pub mod in_code;
 pub mod kinds;
+
+pub use in_code::{FieldError, Species};
 
 use fields::{
     Form, Leaves, Needles, Noise, SparseForm, SparseLeaves, SparseNeedles, SparseNoise, SparseWood,
@@ -109,6 +112,14 @@ impl Foliage {
             Foliage::Leaves(_) => FoliageKind::Leaves,
             Foliage::Mixed { .. } => FoliageKind::Mixed,
             Foliage::None => FoliageKind::None,
+        }
+    }
+
+    /// The needle fields, for the kinds that have needles.
+    pub fn needles(&self) -> Option<&Needles> {
+        match self {
+            Foliage::Needles(needles) | Foliage::Mixed { needles, .. } => Some(needles),
+            _ => None,
         }
     }
 
@@ -304,12 +315,15 @@ impl Resolved {
     ///
     /// - `path`: `module.field`, e.g. `form.kids`.
     ///
-    /// Returns the value as `f64`, or `None` when the path names no number.
+    /// Returns the value as `f64`, or `None` when the path names no number, or a foliage field
+    /// the species' foliage kind doesn't have.
     pub fn number(&self, path: &str) -> Option<f64> {
         match path.split_once('.')? {
             (Form::MODULE, field) => self.form.number(field),
             (World::MODULE, field) => self.world.number(field),
             (Noise::MODULE, field) => self.noise.number(field),
+            (Needles::MODULE, field) => (self.foliage.needles().and_then(|n| n.number(field)))
+                .or_else(|| self.foliage.leaves().and_then(|l| l.number(field))),
             _ => None,
         }
     }
@@ -370,14 +384,21 @@ pub fn parse(json: &str) -> Result<SparseSpec, SpecError> {
 ///
 /// Returns the resolved species, or what is wrong with it.
 pub fn load(json: &str) -> Result<Resolved, SpecError> {
-    let spec = parse(json)?;
+    resolve(&parse(json)?).map_err(SpecError::Invalid)
+}
+
+/// Resolves a species' own layer over its class: core, then class, then the species.
+///
+/// - `spec`: the species' own layer.
+///
+/// Returns the resolved species, or every message from every layer.
+pub fn resolve(spec: &SparseSpec) -> Result<Resolved, Vec<String>> {
     let class_layer = spec.class.layer();
-    [&class_layer, &spec]
+    [&class_layer, spec]
         .into_iter()
         .try_fold(Resolved::core(spec.class), |resolved, layer| {
             resolved.with(layer)
         })
-        .map_err(SpecError::Invalid)
 }
 
 #[cfg(test)]
@@ -519,5 +540,17 @@ mod tests {
         assert_eq!(r.number("form.kids"), Some(2.0));
         assert_eq!(r.number("world.light"), Some(0.7));
         assert_eq!(r.number("wood.domes"), None);
+    }
+
+    #[test]
+    fn number_reads_the_foliage_of_the_kind() {
+        let mixed =
+            load(r#"{"class":"experimental","foliage":{"kind":"mixed","years":2,"perTip":3}}"#)
+                .unwrap();
+        assert_eq!(mixed.number("foliage.years"), Some(2.0));
+        assert_eq!(mixed.number("foliage.perTip"), Some(3.0));
+        assert_eq!(mixed.number("foliage.buds"), None);
+        let leafy = load(r#"{"class":"herb"}"#).unwrap();
+        assert_eq!(leafy.number("foliage.years"), None);
     }
 }
