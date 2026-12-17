@@ -458,7 +458,7 @@ Fixtures: write each entry of `../fract-tree-gen/src/core/species.js` as `tests/
 **Files:** `client/` from [zig-rayflecs](https://github.com/dynnamitt/zig-rayflecs) (`build.zig`, `build.zig.zon`, `src/`); root `.gitignore` (`client/.zig-cache/`, `client/zig-out/`, `client/zig-pkg/`); `client/src/flora.zig`.
 
 - `build.zig.zon`: `.name = .flora_client`, a fresh `.fingerprint` (the `perl -MCompress::Zlib` line from the template's `runme1st.sh`), the `raylib_zig` and `zflecs` pins unchanged, `emsdk` removed.
-- `build.zig`: keeps raylib, zflecs, `flecs_checks` and the `sim` test module; drops the web build, `newcomers` and `threads`; `wasm32-emscripten` fails with `error.WebNeedsFloraWasm`. A system-command step runs `cargo build -p flora-ffi --release --manifest-path <repo>/Cargo.toml`; `b.addTranslateC` on `<repo>/crates/flora-ffi/include/flora.h` gives the `flora_c` module; exe and tests link `<repo>/target/release/libflora_ffi.a`, libc, and `unwind` (Rust's std calls `_Unwind_*` even with `panic=abort`). Executable `flora-client`.
+- `build.zig`: keeps raylib, zflecs, `flecs_checks` and the `sim` test module; drops the web build (the template's demo, with its `newcomers` and `threads` options, runs until Task 12); `wasm32-emscripten` fails with `error.WebNeedsFloraWasm`. A system-command step runs `cargo build -p flora-ffi --release --manifest-path <repo>/Cargo.toml`; `b.addTranslateC` on `<repo>/crates/flora-ffi/include/flora.h` gives the `flora_c` module; exe and tests link `<repo>/target/release/libflora_ffi.a`, libc, and `unwind` (Rust's std calls `_Unwind_*` even with `panic=abort`). Executable `flora-client`.
 - `src/flora.zig` (no raylib): `Class`, `Field` (a Zig enum over the ids), `Error = error{ OutOfRange, NotInKind, WrongType, BadId }`, `Species = opaque { init, deinit, setNumber, getNumber, errorText, generate }`, `Mesh` (slices over a `FloraMesh`, `deinit`).
 
 - [ ] Copy, rename, `zig build` the template demo. Tests first (`flora.zig`): a herb reads back the `form.trunkLen` it was given; depth 14 is `error.OutOfRange` with the Part I message. `zig build test` fails, then passes. Commit `client(ch18): a zig-rayflecs app builds a species through flora.h`.
@@ -467,6 +467,7 @@ Fixtures: write each entry of `../fract-tree-gen/src/core/species.js` as `tests/
 
 **Files:** `client/src/sim.zig`, `client/src/main.zig`.
 
+- `build.zig` drops `newcomers` and `threads`.
 - `sim.zig` (no raylib): the template's `ecs_set_id` workaround and `addSystem` stay; `Plant = struct { yaw: f32 }`, `spin_rate = 30` (degrees per second), `register`, `spawnPlant`.
 - `main.zig`: 800×450 window `flora-client`; a herb species built in code (the sunflower's values); `flora.generate` copied into an `rl.Mesh` (colours from a `part_rgba` table by `FloraPart`, an unknown part gets a fallback; `u16` indices after an assert), uploaded, the `FloraMesh` unloaded. Up and down arrows change `form.trunkLen` by a step and grow the mesh again; a refused step keeps the plant. Fixed `Camera3D`; per frame `ecs.progress`, `drawModelEx` turned by `Plant.yaw`, wires, grid.
 

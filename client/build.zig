@@ -1,9 +1,6 @@
 const std = @import("std");
 const zflecs = @import("zflecs");
 
-// Newcomer balls when -Dnewcomers isn't given.
-const default_newcomers = 42;
-
 pub fn build(b: *std.Build) !void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
@@ -73,11 +70,6 @@ pub fn build(b: *std.Build) !void {
     exe_mod.addImport("zflecs", zflecs_dep.module("root"));
     exe_mod.addImport("sim", sim_mod);
     exe_mod.addImport("flora", flora_mod);
-    // Load test: zig build run -Dnewcomers=100000 -Dthreads=8
-    const config = b.addOptions();
-    config.addOption(u32, "newcomers", b.option(u32, "newcomers", "Newcomer balls to spawn") orelse default_newcomers);
-    config.addOption(u8, "threads", b.option(u8, "threads", "Flecs worker threads") orelse 0);
-    exe_mod.addOptions("config", config);
 
     const exe = b.addExecutable(.{ .name = "flora-client", .root_module = exe_mod });
     b.installArtifact(exe);

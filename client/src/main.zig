@@ -1,160 +1,154 @@
 const std = @import("std");
-const builtin = @import("builtin");
 const rl = @import("raylib");
 const ecs = @import("zflecs");
 const sim = @import("sim");
-const config = @import("config");
+const flora = @import("flora");
 
 const width = 800;
 const height = 450;
-// Render-only colours (tech-trio.svg palette; ball colours are in sim.zig).
+// Render-only colours (0xRRGGBBAA): the mesh carries part ids, the client picks the colours.
 const background = 0x0E1414FF; // near-black teal
-const orbit_guide = 0x1E5252FF; // deep teal
+const stem_rgba = 0x5E8C31FF; // green
+const head_rgba = 0xE8B21CFF; // sunflower yellow
+const unknown_part_rgba = 0xC8A878FF; // sand, for a part a newer library adds
+const wire_rgba = 0x0E141466;
+const text_rgba = 0xC8A878FF;
+const refused_rgba = 0xE4572EFF;
 
-const orbit_radius = 150;
-const orbit_period = 4; // seconds
-// Newcomers: `config.newcomers` balls (zig build -Dnewcomers=N) enter from
-// random angles, between `newcomer_max_dist - newcomer_jitter` and
-// `newcomer_max_dist` from the attractor, all beyond the corners of the canvas.
-const newcomer_max_dist = 600;
-const newcomer_jitter = 100;
-comptime {
-    std.debug.assert(newcomer_max_dist - newcomer_jitter > std.math.hypot(@as(f32, width), height) / 2 + sim.newcomer_radius);
-    // Captured newcomers stay on the canvas.
-    std.debug.assert(orbit_radius * sim.newcomer_orbit_max + sim.newcomer_radius < height / 2);
-}
-// Perf readout: top-right, right-aligned, raylib's default font size.
-// The buffer fits any i32 FPS and any sane ms pair.
-const stats_margin = 16;
-const stats_font_size = 20;
-const stats_line_gap = 4;
-const stats_buf_len = 64;
-// emscripten_set_main_loop args: fps 0 = requestAnimationFrame; nonzero
-// simulate_infinite_loop = never return from main.
-const web_loop_fps = 0;
-const web_simulate_infinite_loop = 1;
-
-// zflecs allocates through std.heap.page_allocator, which on wasm calls
-// memory.grow behind emscripten's back. That fails on emscripten's fixed-size
-// heap (panic: OOM in ecs.init), so take pages from emscripten's malloc.
-pub const os = if (builtin.os.tag == .emscripten) struct {
-    pub const heap = struct {
-        pub const page_allocator: std.mem.Allocator = .{ .ptr = undefined, .vtable = &EmscriptenPages.vtable };
-    };
-} else struct {};
-
-/// Aligned (no over-allocation) and zero-filled: zflecs' DebugAllocator
-/// assumes its backing allocator returns zeroed memory, as real pages are.
-const EmscriptenPages = struct {
-    // std.c only exposes posix_memalign on some OSes; emscripten's libc has it.
-    extern "c" fn posix_memalign(memptr: *?*anyopaque, alignment: usize, size: usize) c_int;
-
-    const vtable: std.mem.Allocator.VTable = .{
-        .alloc = alloc,
-        .resize = std.mem.Allocator.noResize,
-        .remap = std.mem.Allocator.noRemap,
-        .free = free,
-    };
-
-    fn alloc(_: *anyopaque, len: usize, alignment: std.mem.Alignment, _: usize) ?[*]u8 {
-        var p: ?*anyopaque = null;
-        if (posix_memalign(&p, @max(alignment.toByteUnits(), @sizeOf(usize)), len) != 0) return null;
-        const bytes: [*]u8 = @ptrCast(p orelse return null);
-        @memset(bytes[0..len], 0);
-        return bytes;
-    }
-
-    fn free(_: *anyopaque, memory: []u8, _: std.mem.Alignment, _: usize) void {
-        std.c.free(memory.ptr);
-    }
+/// The sunflower, set field by field on a herb.
+const sunflower = [_]struct { flora.Field, f64 }{
+    .{ .form_trunk_len, 40 },
+    .{ .form_base_r, 1.2 },
+    .{ .form_angle, 50 },
+    .{ .foliage_per_tip, 8 },
+    .{ .foliage_size, 5 },
 };
+/// How far one press of up or down changes `form.trunkLen`, in centimetres.
+const trunk_step = 4;
 
-/// Globals, not locals in main: on web, emscripten_set_main_loop unwinds
-/// main's stack and calls frame() later.
-var world: *ecs.world_t = undefined;
-var demo: sim.Demo = undefined;
-var balls: *ecs.query_t = undefined;
-var clock: sim.FixedClock = .{};
-var stats: sim.FrameStats = .{};
+// The camera looks at half the first mesh's height, from `camera_back` of its height
+// out on x and z and `camera_up` of it up.
+const camera_back = 1.0;
+const camera_up = 0.6;
+const camera_fovy = 45;
+const grid_slices = 10;
+const grid_spacing = 10; // centimetres
+const font_size = 20;
+const margin = 16;
+const text_buf_len = 128;
 
 pub fn main() !void {
+    rl.setConfigFlags(.{ .msaa_4x_hint = true });
     rl.initWindow(width, height, "flora-client");
     defer rl.closeWindow();
+    rl.setTargetFPS(60);
 
-    world = ecs.init();
+    const species = flora.Species.init(.herb);
+    defer species.deinit();
+    for (sunflower) |field| try species.setNumber(field[0], field[1]);
+
+    const first = species.generate();
+    const camera = cameraFor(first);
+    var model = try modelOf(first);
+    defer rl.unloadModel(model);
+
+    const world = ecs.init();
     defer _ = ecs.fini(world);
     sim.register(world);
-    if (config.threads > 0) ecs.set_threads(world, config.threads); // -Dthreads, native only
-    demo = sim.spawnDemo(world, width / 2, height / 2, orbit_radius, orbit_period);
-    // raylib seeds its RNG from the clock in initWindow.
-    // max - 1: raylib computes max - min + 1, which overflows (a UBSan trap) at maxInt.
-    var prng = std.Random.DefaultPrng.init(@intCast(rl.getRandomValue(0, std.math.maxInt(i32) - 1)));
-    sim.spawnNewcomers(world, demo, prng.random(), config.newcomers, newcomer_max_dist, newcomer_jitter);
+    const plant = sim.spawnPlant(world);
 
-    balls = try sim.ballQuery(world);
-    defer ecs.query_fini(balls);
+    while (!rl.windowShouldClose()) {
+        const step: f64 = if (rl.isKeyPressed(.up)) trunk_step else if (rl.isKeyPressed(.down)) -trunk_step else 0;
+        // A refused step leaves the species, and so the plant, as it was; errorText says why.
+        if (step != 0) if (species.setNumber(.form_trunk_len, species.getNumber(.form_trunk_len) + step)) {
+            rl.unloadModel(model);
+            model = try modelOf(species.generate());
+        } else |_| {};
+        _ = ecs.progress(world, rl.getFrameTime());
 
-    if (builtin.os.tag == .emscripten) {
-        // raylib's web pacing (WindowShouldClose's emscripten_sleep, SetTargetFPS's
-        // WaitTime) isn't vsync-aligned and needs Asyncify. Never returns, so
-        // the defers above don't run.
-        std.os.emscripten.emscripten_set_main_loop(frame, web_loop_fps, web_simulate_infinite_loop);
-    } else {
-        rl.setTargetFPS(60);
-        while (!rl.windowShouldClose()) frame();
+        rl.beginDrawing();
+        defer rl.endDrawing();
+        rl.clearBackground(rl.getColor(background));
+        drawPlant(camera, model, ecs.get(world, plant, sim.Plant).?.yaw);
+        drawText(species);
     }
 }
 
-fn frame() callconv(.c) void {
-    const work_start = rl.getTime();
-    // Fixed steps, never raylib's raw dt: a long frame would otherwise
-    // throw the orbit off for good, and dt=0 (first frame) would make
-    // flecs measure its own clock.
-    for (0..clock.advance(rl.getFrameTime())) |_| _ = ecs.progress(world, sim.step_dt);
-    const alpha = clock.alpha();
-
-    rl.beginDrawing();
-    defer rl.endDrawing();
-    rl.clearBackground(rl.getColor(background));
-
-    // Orbit guide, then every Position + Ball entity.
-    const c = ecs.get(world, demo.center, sim.Position).?;
-    rl.drawCircleLinesV(.{ .x = c.x, .y = c.y }, demo.radius, rl.getColor(orbit_guide));
-
-    var it = ecs.query_iter(world, balls);
-    while (ecs.query_next(&it)) {
-        const ps = ecs.field(&it, sim.Position, 0).?;
-        const bs = ecs.field(&it, sim.Ball, 1).?;
-        const prevs = ecs.field(&it, sim.PrevPosition, 2);
-        for (ps, bs, 0..) |p, b, i| {
-            // Draw between the last two steps, so motion stays smooth when
-            // frames don't line up with steps (rAF jitter, 120/144 Hz screens).
-            const at: rl.Vector2 = if (prevs) |pp|
-                .{ .x = std.math.lerp(pp[i].x, p.x, alpha), .y = std.math.lerp(pp[i].y, p.y, alpha) }
-            else
-                .{ .x = p.x, .y = p.y };
-            rl.drawCircleV(at, b.radius, rl.getColor(b.rgba));
-        }
-    }
-
-    // CPU work = sim steps + issuing draw calls, up to here. Flush raylib's
-    // last draw batch first so it counts. GPU time isn't measured (GL runs
-    // asynchronously, so it shows up at present); the present (buffer swap, vsync and
-    // setTargetFPS waits) is idle time and stays out. On web performance.now()
-    // is coarsened (~0.1 ms), so read the mean, not one frame.
-    rlDrawRenderBatchActive();
-    stats.add(rl.getFrameTime(), @floatCast(rl.getTime() - work_start));
-    // Not rl.drawFPS: its lime/orange/red colours ignore the theme.
-    var buf: [stats_buf_len]u8 = undefined;
-    drawStat(std.fmt.bufPrintSentinel(&buf, "{d} FPS", .{rl.getFPS()}, 0) catch unreachable, 0);
-    drawStat(std.fmt.bufPrintSentinel(&buf, "cpu {d:.2}/{d:.2} ms", .{ stats.mean_ms, stats.max_ms }, 0) catch "cpu ?", 1);
+/// The plant turned `yaw` degrees around +Y, with its wires and a grid on the ground.
+fn drawPlant(camera: rl.Camera3D, model: rl.Model, yaw: f32) void {
+    rl.beginMode3D(camera);
+    defer rl.endMode3D();
+    const origin: rl.Vector3 = .{ .x = 0, .y = 0, .z = 0 };
+    const up: rl.Vector3 = .{ .x = 0, .y = 1, .z = 0 };
+    const one: rl.Vector3 = .{ .x = 1, .y = 1, .z = 1 };
+    rl.drawModelEx(model, origin, up, yaw, one, .white);
+    rl.drawModelWiresEx(model, origin, up, yaw, one, rl.getColor(wire_rgba));
+    rl.drawGrid(grid_slices, grid_spacing);
 }
 
-// rlgl, part of the raylib library; raylib-zig doesn't export it as a module.
-extern fn rlDrawRenderBatchActive() void;
+/// The stem length and the keys that change it, and the last refusal's message.
+fn drawText(species: *const flora.Species) void {
+    var buf: [text_buf_len]u8 = undefined;
+    const line = std.fmt.bufPrintSentinel(&buf, "form.trunkLen = {d} cm  (up / down)", .{species.getNumber(.form_trunk_len)}, 0) catch "form.trunkLen";
+    rl.drawText(line, margin, margin, font_size, rl.getColor(text_rgba));
+    if (species.errorText()) |refused| rl.drawText(refused, margin, height - margin - font_size, font_size, rl.getColor(refused_rgba));
+}
 
-/// One right-aligned readout line; `line` 0 is the top.
-fn drawStat(text: [:0]const u8, line: i32) void {
-    const x = width - stats_margin - rl.measureText(text, stats_font_size);
-    rl.drawText(text, x, stats_margin + line * (stats_font_size + stats_line_gap), stats_font_size, rl.getColor(sim.sand));
+/// A camera that frames `mesh`: it looks at half its height from out on the diagonal.
+fn cameraFor(mesh: flora.Mesh) rl.Camera3D {
+    const positions = mesh.positions();
+    var top: f32 = 0;
+    for (0..positions.len / 3) |vertex| top = @max(top, positions[vertex * 3 + 1]);
+    return .{
+        .position = .{ .x = top * camera_back, .y = top * camera_up, .z = top * camera_back },
+        .target = .{ .x = 0, .y = top / 2, .z = 0 },
+        .up = .{ .x = 0, .y = 1, .z = 0 },
+        .fovy = camera_fovy,
+        .projection = .perspective,
+    };
+}
+
+/// Copies `mesh` into raylib's own memory, uploads it, and gives `mesh` back to the library.
+fn modelOf(mesh: flora.Mesh) !rl.Model {
+    defer mesh.deinit();
+    const positions = mesh.positions();
+    const parts = mesh.parts();
+    const indices = mesh.indices();
+    // raylib's indices are u16.
+    std.debug.assert(parts.len <= std.math.maxInt(u16) + 1);
+
+    const vertices = raylibArray(f32, positions.len);
+    @memcpy(vertices, positions);
+    const normals = raylibArray(f32, positions.len);
+    @memcpy(normals, mesh.normals());
+    const colors = raylibArray(u8, parts.len * 4);
+    for (parts, 0..) |part, vertex| std.mem.writeInt(u32, colors[vertex * 4 ..][0..4], partRgba(part), .big);
+    const narrow = raylibArray(c_ushort, indices.len);
+    for (narrow, indices) |*to, from| to.* = @intCast(from);
+
+    var raylib_mesh = std.mem.zeroInit(rl.Mesh, .{
+        .vertexCount = @as(c_int, @intCast(parts.len)),
+        .triangleCount = @as(c_int, @intCast(indices.len / 3)),
+        .vertices = vertices.ptr,
+        .normals = normals.ptr,
+        .colors = colors.ptr,
+        .indices = narrow.ptr,
+    });
+    rl.uploadMesh(&raylib_mesh, false);
+    return rl.loadModelFromMesh(raylib_mesh);
+}
+
+/// The colour of a part; a part this build doesn't know gets `unknown_part_rgba`.
+fn partRgba(part: flora.Part) u32 {
+    return switch (part) {
+        .stem => stem_rgba,
+        .head => head_rgba,
+        _ => unknown_part_rgba,
+    };
+}
+
+/// `count` items in memory raylib owns, so `unloadModel` frees them.
+fn raylibArray(comptime T: type, count: usize) []T {
+    const items: [*]T = @ptrCast(@alignCast(rl.memAlloc(@intCast(count * @sizeOf(T)))));
+    return items[0..count];
 }
