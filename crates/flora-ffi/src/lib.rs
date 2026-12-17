@@ -388,6 +388,7 @@ mod tests {
     use super::*;
     use flora_core::mesh::Part;
     use flora_core::species::fields::{Form, Leaves, Needles, Noise, Wood, World};
+    use std::collections::BTreeSet;
     use std::ffi::CStr;
 
     /// A herb's species, given back when the test ends.
@@ -555,9 +556,11 @@ mod tests {
     }
 
     #[test]
-    fn field_ids_follow_the_core_fields() {
-        let ids: Vec<&str> = (0..).map(FloraField).map_while(FloraField::path).collect();
-        let core: Vec<String> = [
+    fn every_core_field_has_one_id() {
+        // A set, not a list: the core may add a field anywhere, an id is only ever appended.
+        let ids: BTreeSet<&str> = FIELD_PATHS.into_iter().collect();
+        assert_eq!(ids.len(), FIELD_PATHS.len(), "a path has two ids");
+        let core: BTreeSet<String> = [
             (Form::MODULE, Form::FIELD_NAMES),
             (World::MODULE, World::FIELD_NAMES),
             (Noise::MODULE, Noise::FIELD_NAMES),
@@ -568,6 +571,6 @@ mod tests {
         .into_iter()
         .flat_map(|(module, names)| names.iter().map(move |name| format!("{module}.{name}")))
         .collect();
-        assert_eq!(ids, core);
+        assert_eq!(ids, core.iter().map(String::as_str).collect());
     }
 }

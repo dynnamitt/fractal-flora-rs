@@ -222,16 +222,19 @@ fn typed<S: DeserializeOwned, T>(
     let wrong: Vec<String> = wrong
         .iter()
         .map(|(key, value, kind)| {
-            wrong_type(
-                &format!("{}.{key}", Foliage::MODULE),
-                &value.to_string(),
-                kind,
-            )
+            wrong_type(&format!("{}.{key}", Foliage::MODULE), &shown(value), kind)
         })
         .collect();
     let right: Vec<(&String, &Value)> = right.iter().map(|&(key, value, _)| (key, value)).collect();
     let layer = read(&right).expect("fields that each read alone read together");
     both(none(wrong), with(&layer)).map(|((), applied)| applied)
+}
+
+/// A value as messages print it: numbers as Rust prints them (`1`, not `1.0`), the rest as JSON.
+fn shown(value: &Value) -> String {
+    value
+        .as_f64()
+        .map_or_else(|| value.to_string(), |number| number.to_string())
 }
 
 /// The message for a value of the wrong type: `wood.domes = 1 is not a bool.`
@@ -568,6 +571,14 @@ mod tests {
         assert_eq!(r.number("form.kids"), Some(2.0));
         assert_eq!(r.number("world.light"), Some(0.7));
         assert_eq!(r.number("wood.domes"), None);
+    }
+
+    #[test]
+    fn a_wrong_type_prints_its_number_as_the_range_messages_do() {
+        let e = load(r#"{"class":"conifer","foliage":{"kind":"needles","buds":1.0}}"#).unwrap_err();
+        assert_eq!(e.to_string(), "foliage.buds = 1 is not a bool.");
+        let built = Species::new(Class::Conifer).with_field("foliage.buds", serde_json::json!(1.0));
+        assert_eq!(built.unwrap_err().to_string(), e.to_string());
     }
 
     #[test]

@@ -16,14 +16,13 @@ fn the_committed_header_is_what_cbindgen_writes() {
         .generate()
         .expect("cbindgen reads the crate");
     let path = crate_dir.join("include/flora.h");
+    // cbindgen writes into any `io::Write`; a `Vec<u8>` is the simplest.
+    let mut written = Vec::new();
+    header.write(&mut written);
     match std::env::var_os(BLESS) {
-        Some(_) => {
-            header.write_to_file(&path);
-        }
+        Some(_) => std::fs::write(&path, &written)
+            .unwrap_or_else(|error| panic!("{} can't be written: {error}", path.display())),
         None => {
-            // cbindgen writes into any `io::Write`; a `Vec<u8>` is the simplest.
-            let mut written = Vec::new();
-            header.write(&mut written);
             let committed = std::fs::read(&path).unwrap_or_default();
             assert!(
                 committed == written,

@@ -23,8 +23,9 @@ const sunflower = [_]struct { flora.Field, f64 }{
     .{ .foliage_per_tip, 8 },
     .{ .foliage_size, 5 },
 };
-/// How far one press of up or down changes `form.trunkLen`, in centimetres.
-const trunk_step = 4;
+/// How far one press of up or down changes `form.trunkLen`, in centimetres: steps of 2 from the
+/// sunflower's 40 reach every even length down to the hard range's 2.
+const trunk_step = 2;
 
 /// Up: meshes are Y up, and the plant turns around this axis.
 const up_axis: rl.Vector3 = .{ .x = 0, .y = 1, .z = 0 };
@@ -37,7 +38,7 @@ const grid_slices = 10;
 const grid_spacing = 10; // centimetres
 const font_size = 20;
 const margin = 16;
-const text_buf_len = 128;
+const line_buffer_length = 128;
 
 pub fn main() !void {
     rl.setConfigFlags(.{ .msaa_4x_hint = true });
@@ -60,7 +61,7 @@ pub fn main() !void {
     const plant = sim.spawnPlant(world);
 
     while (!rl.windowShouldClose()) {
-        const step: f64 = if (rl.isKeyPressed(.up)) trunk_step else if (rl.isKeyPressed(.down)) -trunk_step else 0;
+        const step: f64 = if (pressed(.up)) trunk_step else if (pressed(.down)) -trunk_step else 0;
         if (step != 0 and grewTrunk(species, step)) {
             rl.unloadModel(model);
             model = try modelOf(species.generate());
@@ -73,6 +74,11 @@ pub fn main() !void {
         drawPlant(camera, model, ecs.get(world, plant, sim.Plant).?.yaw);
         drawText(species);
     }
+}
+
+/// Whether `key` went down this frame, or repeats while held.
+fn pressed(key: rl.KeyboardKey) bool {
+    return rl.isKeyPressed(key) or rl.isKeyPressedRepeat(key);
 }
 
 /// Whether the species took `step` more centimetres of stem. A refused step leaves the species,
@@ -95,8 +101,8 @@ fn drawPlant(camera: rl.Camera3D, model: rl.Model, yaw: f32) void {
 
 /// The stem length and the keys that change it, and the last refusal's message.
 fn drawText(species: *const flora.Species) void {
-    var buf: [text_buf_len]u8 = undefined;
-    const line = std.fmt.bufPrintSentinel(&buf, "form.trunkLen = {d} cm  (up / down)", .{species.getNumber(.form_trunk_len)}, 0) catch "form.trunkLen";
+    var line_buffer: [line_buffer_length]u8 = undefined;
+    const line = std.fmt.bufPrintSentinel(&line_buffer, "form.trunkLen = {d} cm  (up / down)", .{species.getNumber(.form_trunk_len)}, 0) catch "form.trunkLen";
     rl.drawText(line, margin, margin, font_size, rl.getColor(text_rgba));
     if (species.errorText()) |refused| rl.drawText(refused, margin, height - margin - font_size, font_size, rl.getColor(refused_rgba));
 }
@@ -121,8 +127,8 @@ fn modelOf(mesh: flora.Mesh) !rl.Model {
     const positions = mesh.positions();
     const parts = mesh.parts();
     const indices = mesh.indices();
-    // raylib's indices are u16.
-    std.debug.assert(parts.len <= std.math.maxInt(u16) + 1);
+    // raylib's indices are u16: a bigger mesh is an error in every build mode, never a truncation.
+    if (parts.len > std.math.maxInt(u16) + 1) return error.TooManyVerticesForU16Indices;
 
     const vertices = raylibArray(f32, positions.len);
     @memcpy(vertices, positions);

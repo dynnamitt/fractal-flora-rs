@@ -5,7 +5,7 @@ use super::fields::{
     SparseNoise, SparseWood, SparseWorld, Wood, World,
 };
 use super::kinds::{Class, FoliageKind, name_of};
-use super::{Foliage, LINE_SEP, Resolved, SparseSpec, misplaced, owns, resolve, wrong_type};
+use super::{Foliage, LINE_SEP, Resolved, SparseSpec, misplaced, owns, resolve, shown, wrong_type};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Number, Value};
 use std::fmt;
@@ -195,13 +195,6 @@ fn reads_alone<S: DeserializeOwned>(key: &str, value: &Value) -> bool {
 /// The message for a path that names no field.
 fn unknown(path: &str) -> FieldError {
     FieldError::Unknown(format!("{path} is not a field."))
-}
-
-/// A value as messages print it: numbers as Rust prints them (`1`, not `1.0`), the rest as JSON.
-fn shown(value: &Value) -> String {
-    value
-        .as_f64()
-        .map_or_else(|| value.to_string(), |number| number.to_string())
 }
 
 /// The foliage kind a layer resolves to: its own, or else its class's.
