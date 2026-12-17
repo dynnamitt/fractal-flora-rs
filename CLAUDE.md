@@ -10,8 +10,8 @@ a tutorial book. Hosted at `github.com/dynnamitt/fractal-flora-rs`; `main` is th
 
 - `crates/flora-core`: the library (`species/`, `mesh/`) and the one binary, `sampler`.
 - `crates/flora-ffi`: a thin `staticlib` that hands a mesh across the C ABI.
-- `client/`: a Zig app (raylib + flecs) copied from `../zig-rayflecs`; it draws the mesh straight from `flora-ffi`.
-- `../fract-tree-gen` (JS, `github.com/dynnamitt/fractal_flora-js`) is the **reference only**: read it, never edit it from here. `src/core/schema.js` is the source for every field, range, default, class and message; its design log `start-fractal-growth-lab.md` holds decisions that carry over.
+- `client/`: a Zig app (raylib + flecs) copied from the template [zig-rayflecs](https://github.com/dynnamitt/zig-rayflecs); it draws the mesh straight from `flora-ffi`.
+- [fractal_flora-js](https://github.com/dynnamitt/fractal_flora-js) is the **reference only**: read it, never edit it from here. `src/core/schema.js` is the source for every field, range, default, class and message; its design log `start-fractal-growth-lab.md` holds decisions that carry over.
 - `docs/superpowers/plans/2026-12-15-next-v2-sampler-sunflower-client.md` is the current code plan. Older plans in that folder (ch01–ch12, part-1-index) belong to v1 and are superseded.
 - `book/TOC.md` is the book plan: Parts I–III follow the code plan; Parts IV–VI get adapted once Part III is written.
 - Patterns: bonsai-gen-rs's [rust-patterns.md](https://github.com/Webstep/bonsai-gen-rs/blob/main/docs/rust-patterns.md), cited as `[P5]` etc.
