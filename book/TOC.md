@@ -88,31 +88,45 @@ defaults and natural ranges. Leaving a natural range is advice, never an error.
 
 - *Learn more (placeholder):* winding order and backface culling · glTF vs OBJ · meshoptimizer
 
-## Part III: A client (the mesh in a window)
+## Part III: A client (the plant built in a window)
 
-**Part goal:** a Zig app made from the zig-rayflecs template (raylib to draw, flecs for state)
-asks the library for the sunflower and draws it, with no `.obj` in between.
+**Part goal:** a Zig app made from the zig-rayflecs template (raylib to draw, flecs for state) builds a
+species in code through a C API shaped like raylib's and flecs', asks the library for its mesh and
+draws it, with no JSON and no `.obj` in between.
 
-14. **A thin crate for the C ABI.** *Goal:* `flora-ffi` hands one mesh across with one struct and one free; no geometry in the wrapper.
-    *First test:* `{}` comes back as an error string, not a crash; freeing null is fine.
-    *Shows:* `staticlib`, `#[repr(C)]`, `#[unsafe(no_mangle)] extern "C"`, `Box::into_raw` / `from_raw`, why a panic can't cross (edition 2024 aborts).
+14. **One field at a time.** *Goal:* a species can be built in code, field by field, and every check from Part I still applies.
+    *First test:* `Species::new(Class::Herb).with_number("form.depth", 14.0)` is refused with `form.depth = 14 is outside the hard range 1–12.`; `form.dept` is not a field; `foliage.years` on a herb's leaves gets ch06's kind message.
+    *Shows:* `Species` keeping its layer as the same JSON tree a file gives, with the resolved species beside it; `fn with_field(&self, path, Value) -> Result<Species, FieldError>`; an error enum whose variants say why, so a caller can act on it.
+    *JS:* `{ ...layer, form: { ...layer.form, depth: 14 } }` next to a method that returns a new `Species`.
+    [RPL 5.3](https://doc.rust-lang.org/book/ch05-03-method-syntax.html), [RPL 9.2](https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html)
+15. **A handle across the C ABI.** *Goal:* `flora-ffi` gives C an opaque `FloraSpecies` with init and fini, a number setter that answers with a status and keeps the old value when it refuses, a getter, and the last error's text.
+    *First test:* a herb set to depth 14 answers `FloraStatus::OUT_OF_RANGE`, its error text is the Part I message, and the depth reads back unchanged; an id past the last field answers `BAD_ID`; `wood.domes` answers `WRONG_TYPE`; finishing a null species is fine.
+    *Shows:* `staticlib`, `#[unsafe(no_mangle)] extern "C"`, `Box::into_raw` / `from_raw`, ids as `#[repr(transparent)]` newtypes (any `u32` from C is safe to receive, and a `match` decides what it means), `CString` and how long its pointer lives, `&mut` only at the boundary, why a panic can't cross (edition 2024 aborts). A test keeps `FloraField` in step with the core's fields.
     [RPL 15.1](https://doc.rust-lang.org/book/ch15-01-box.html), [RPL 20.1](https://doc.rust-lang.org/book/ch20-01-unsafe-rust.html)
-15. **A Zig app from a template.** *Goal:* copy zig-rayflecs, rename it, and let `build.zig` run cargo and link the Rust library.
-    *First test (Zig):* the sunflower crosses the ABI with no error and whole triangles.
-    *Shows:* `extern struct` mirroring `#[repr(C)]`, `addSystemCommand`, the native libraries a Rust staticlib needs.
-16. **The mesh in raylib, the plant in flecs.** *Goal:* copy the mesh into raylib, spin it with one flecs system.
+16. **One generator.** *Goal:* `flora_gen` is the only way a mesh leaves the library. For now it makes the sunflower; later parts change what grows, not the header.
+    *First test:* `flora_gen` on a herb gives the same arrays as `mesh::generate(&resolved)`; every part id is a `FloraPart`; unloading a zeroed mesh is fine.
+    *Shows:* a `#[repr(C)]` struct returned by value, as raylib's `GenMeshCube` does; an `owner` pointer that carries the `Box<Mesh>` back to Rust; `[f32; 3]` arrays read as flat floats; `sampler` calling `generate` too.
+    [RPL 15.3](https://doc.rust-lang.org/book/ch15-03-drop.html)
+17. **Beginning cbindgen.** *Goal:* `include/flora.h` is generated from `flora-ffi`'s own declarations and committed, and it only grows.
+    *First test:* the committed header equals what cbindgen writes now; a changed declaration fails until `FLORA_BLESS=1 cargo test` writes it again.
+    *Shows:* `cbindgen.toml`, the `Builder` in a test, opaque types from structs without `repr(C)`, newtypes with associated consts as `typedef` and `#define`, what cbindgen can't see (macro output), and the rules that keep a header forward compatible: signatures never change, ids and struct fields are only appended, names say exactly what they cover.
+    [RPL 11.3](https://doc.rust-lang.org/book/ch11-03-test-organization.html)
+18. **A Zig app from a template.** *Goal:* copy zig-rayflecs, rename it, and let `build.zig` run cargo, translate `flora.h` and link the Rust library; a Zig wrapper turns statuses into errors.
+    *First test (Zig):* a herb built in Zig reads back the stem length it was given; a refused set comes back as `error.OutOfRange` with its message.
+    *Shows:* `addTranslateC`, an `opaque {}` wrapper with `init` / `deinit` and `defer`, error unions over status codes, the native libraries a Rust staticlib needs.
+19. **The plant in raylib and flecs.** *Goal:* copy the mesh into raylib, spin it with one flecs system, and let the up and down arrows change `form.trunkLen` and grow the mesh again.
     *First test (Zig):* the spin system turns the plant 30° in a second and wraps at 360°.
 
-- *Learn more (placeholder):* [Rustonomicon FFI](https://doc.rust-lang.org/nomicon/ffi.html) · cbindgen · `repr(C)` structs vs byte buffers · Zig's C interop
+- *Learn more (placeholder):* [Rustonomicon FFI](https://doc.rust-lang.org/nomicon/ffi.html) · [cbindgen docs](https://github.com/mozilla/cbindgen/blob/master/docs.md) · `repr(C)` structs vs byte buffers · safer_ffi and diplomat · Zig's C interop
 
 ## Part IV: Numbers you can trust
 
-17. **`Vec3` without allocation.** A `Copy` type with operator traits replaces Part II's `[f32; 3]` helpers; `f64` for growth, `f32` only in the mesh.
+20. **`Vec3` without allocation.** A `Copy` type with operator traits replaces Part II's `[f32; 3]` helpers; `f64` for growth, `f32` only in the mesh.
     [RPL 20.2](https://doc.rust-lang.org/book/ch20-02-advanced-traits.html)
-18. **mulberry32 and `hk`.** Wrapping integer maths; mulberry as an `Iterator`; known-answer tests.
+21. **mulberry32 and `hk`.** Wrapping integer maths; mulberry as an `Iterator`; known-answer tests.
     [RPL 3.2](https://doc.rust-lang.org/book/ch03-02-data-types.html) (integer overflow), [RPL 13.2](https://doc.rust-lang.org/book/ch13-02-iterators.html)
-19. **One stream per branch.** Keys are paths; new randomness gets its own salted stream [P7]; `random` phyllotaxis gets its own stream.
-20. **Platform maths.** `libm` vs std `sin`/`pow`; fixtures written once, read by `cargo test` [P11]
+22. **One stream per branch.** Keys are paths; new randomness gets its own salted stream [P7]; `random` phyllotaxis gets its own stream.
+23. **Platform maths.** `libm` vs std `sin`/`pow`; fixtures written once, read by `cargo test` [P11]
 
 - *Learn more (placeholder):* IEEE 754 and FMA contraction · counter-based RNGs (Salmon 2011) · SIMD
 
@@ -120,25 +134,25 @@ asks the library for the sunflower and draws it, with no `.obj` in between.
 
 **Part goal:** the sunflower's one stem becomes a grown tree; `sampler` and the client draw it through the same `Mesh`.
 
-21. **An index arena.** `Vec<Node>` with `NodeId`; a queue that is walked while it grows becomes an index loop under the borrow checker [P3].
+24. **An index arena.** `Vec<Node>` with `NodeId`; a queue that is walked while it grows becomes an index loop under the borrow checker [P3].
     [RPL 4.1](https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html), [RPL 8.1](https://doc.rust-lang.org/book/ch08-01-vectors.html)
-22. **The `KIDS` table and Leonardo's rule.** `side_max`, and the leader kept at `LEAD_MIN` (the rule Part I's advice already warns about)
-23. **World rules.** Gravity and light at each sub-step; the `T`/`N` frame with `reorth`
-24. **Relative rules.** Phyllotaxis as a `match`, jitter, bud death; `fn azimuths(Phyllo) -> impl Iterator<Item = f32>`, `impl Trait` in return position.
+25. **The `KIDS` table and Leonardo's rule.** `side_max`, and the leader kept at `LEAD_MIN` (the rule Part I's advice already warns about)
+26. **World rules.** Gravity and light at each sub-step; the `T`/`N` frame with `reorth`
+27. **Relative rules.** Phyllotaxis as a `match`, jitter, bud death; `fn azimuths(Phyllo) -> impl Iterator<Item = f32>`, `impl Trait` in return position.
     [RPL 6.2](https://doc.rust-lang.org/book/ch06-02-match.html), [RPL 10.2](https://doc.rust-lang.org/book/ch10-02-traits.html)
-25. **Self-pruning stubs.** The salted stub stream
-26. **Strahler order and shoot age.** One reverse pass over the arena; BFS order doesn't give contiguous subtrees, so no [P13]
-27. **Caps and bounds.** `MAXN`: a `capped` flag or a `Result`?
-28. **Golden trees.** `insta` snapshots of pine, white, maple, noisy and fractal [P6]; seed sweeps [P8]
+28. **Self-pruning stubs.** The salted stub stream
+29. **Strahler order and shoot age.** One reverse pass over the arena; BFS order doesn't give contiguous subtrees, so no [P13]
+30. **Caps and bounds.** `MAXN`: a `capped` flag or a `Result`?
+31. **Golden trees.** `insta` snapshots of pine, white, maple, noisy and fractal [P6]; seed sweeps [P8]
 
 - *Learn more (placeholder):* generational arenas (slotmap) · Horton–Strahler · Leonardo's rule (Eloy 2011) · L-systems and space colonisation
 
 ## Part VI: Foliage
 
-29. **Needle fascicles.** Golden-angle spirals and needle years; a labelled block break where a loop would need a flag.
+32. **Needle fascicles.** Golden-angle spirals and needle years; a labelled block break where a loop would need a flag.
     [RPL 3.5](https://doc.rust-lang.org/book/ch03-05-control-flow.html)
-30. **Leaves, buds and colour modes.** Leaves at the tips as cards that the client's shader turns toward the camera (which part this chapter belongs to is still open).
-31. **`MAXF` and iterators that stop.** `take`, and `scan` with `?` [P14]
+33. **Leaves, buds and colour modes.** Leaves at the tips as cards that the client's shader turns toward the camera (which part this chapter belongs to is still open).
+34. **`MAXF` and iterators that stop.** `take`, and `scan` with `?` [P14]
 
 - *Learn more (placeholder):* phyllotaxis (Vogel 1979) · alpha-to-coverage · impostors
 

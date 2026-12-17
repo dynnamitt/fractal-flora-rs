@@ -1,8 +1,8 @@
 //! `sampler`: reads one species file, prints it resolved, says what is wrong with it, and
-//! writes its sunflower as `.obj` beside it.
+//! writes its mesh as `.obj` beside it.
 
+use flora_core::mesh::generate;
 use flora_core::mesh::obj::to_obj;
-use flora_core::mesh::sunflower::sunflower;
 use flora_core::species::classes::advise;
 use flora_core::species::load;
 use std::ffi::OsString;
@@ -68,7 +68,7 @@ fn run(args: &[OsString]) -> Result<Sampled, (u8, String)> {
         .map_err(|e| (EXIT_INVALID, format!("cannot read {shown}: {e}.")))?;
     let resolved = load(&json).map_err(|e| (EXIT_INVALID, e.to_string()))?;
     let advice = advise(&resolved);
-    let mesh = sunflower(&resolved);
+    let mesh = generate(&resolved);
     let (code, wrote) = match write_in_place(&mesh_path, &to_obj(&mesh)) {
         Ok(()) => (
             EXIT_OK,

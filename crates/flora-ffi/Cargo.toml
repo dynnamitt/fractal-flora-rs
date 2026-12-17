@@ -1,0 +1,16 @@
+[package]
+name = "flora-ffi"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lib]
+# staticlib for the client to link; rlib so `cargo test` can run the tests.
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+flora-core = { path = "../flora-core" }
+
+[dev-dependencies]
+# Writes include/flora.h from this crate's declarations; only the header test uses it.
+cbindgen = { version = "0.29", default-features = false }

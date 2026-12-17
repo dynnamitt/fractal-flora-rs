@@ -2,7 +2,10 @@
 
 pub mod classes;
 pub mod fields;
+pub mod in_code;
 pub mod kinds;
+
+pub use in_code::{FieldError, Species};
 
 use fields::{
     Form, Leaves, Needles, Noise, SparseForm, SparseLeaves, SparseNeedles, SparseNoise, SparseWood,
@@ -85,6 +88,9 @@ pub enum Foliage {
 }
 
 impl Foliage {
+    /// The module's name in paths and messages, shared by the needle and leaf fields.
+    pub const MODULE: &'static str = "foliage";
+
     /// The defaults of one kind.
     ///
     /// - `kind`: the foliage kind.
@@ -109,6 +115,14 @@ impl Foliage {
             Foliage::Leaves(_) => FoliageKind::Leaves,
             Foliage::Mixed { .. } => FoliageKind::Mixed,
             Foliage::None => FoliageKind::None,
+        }
+    }
+
+    /// The needle fields, for the kinds that have needles.
+    pub fn needles(&self) -> Option<&Needles> {
+        match self {
+            Foliage::Needles(needles) | Foliage::Mixed { needles, .. } => Some(needles),
+            _ => None,
         }
     }
 
@@ -175,10 +189,11 @@ fn misplaced(kind: FoliageKind, key: &str) -> String {
         .into_iter()
         .filter(|&home| owns(home, key))
         .collect();
+    let module = Foliage::MODULE;
     match homes.is_empty() {
-        true => format!("foliage.{key} is not a field."),
+        true => format!("{module}.{key} is not a field."),
         false => format!(
-            "foliage.{key} only exists for foliage kind {}, and this one is {}.",
+            "{module}.{key} only exists for foliage kind {}, and this one is {}.",
             names_of(&homes),
             name_of(kind)
         ),
@@ -206,11 +221,31 @@ fn typed<S: DeserializeOwned, T>(
         .partition(|&(key, value, _)| read(&[(key, value)]).is_ok());
     let wrong: Vec<String> = wrong
         .iter()
-        .map(|(key, value, kind)| format!("foliage.{key} = {value} is not a {kind}."))
+        .map(|(key, value, kind)| {
+            wrong_type(&format!("{}.{key}", Foliage::MODULE), &shown(value), kind)
+        })
         .collect();
     let right: Vec<(&String, &Value)> = right.iter().map(|&(key, value, _)| (key, value)).collect();
     let layer = read(&right).expect("fields that each read alone read together");
     both(none(wrong), with(&layer)).map(|((), applied)| applied)
+}
+
+/// A value as messages print it: numbers as Rust prints them (`1`, not `1.0`), the rest as JSON.
+fn shown(value: &Value) -> String {
+    value
+        .as_f64()
+        .map_or_else(|| value.to_string(), |number| number.to_string())
+}
+
+/// The message for a value of the wrong type: `wood.domes = 1 is not a bool.`
+///
+/// - `path`: `module.field`.
+/// - `value`: the value as the message prints it.
+/// - `type_name`: the field's type, as messages name it.
+///
+/// Returns the message.
+fn wrong_type(path: &str, value: &str, type_name: &str) -> String {
+    format!("{path} = {value} is not a {type_name}.")
 }
 
 /// `Ok` when there are no messages.
@@ -304,12 +339,22 @@ impl Resolved {
     ///
     /// - `path`: `module.field`, e.g. `form.kids`.
     ///
-    /// Returns the value as `f64`, or `None` when the path names no number.
+    /// Returns the value as `f64`, or `None` when the path names no number, or a foliage field
+    /// the species' foliage kind doesn't have.
     pub fn number(&self, path: &str) -> Option<f64> {
         match path.split_once('.')? {
             (Form::MODULE, field) => self.form.number(field),
             (World::MODULE, field) => self.world.number(field),
             (Noise::MODULE, field) => self.noise.number(field),
+            (Foliage::MODULE, field) => self
+                .foliage
+                .needles()
+                .and_then(|needles| needles.number(field))
+                .or_else(|| {
+                    self.foliage
+                        .leaves()
+                        .and_then(|leaves| leaves.number(field))
+                }),
             _ => None,
         }
     }
@@ -370,14 +415,21 @@ pub fn parse(json: &str) -> Result<SparseSpec, SpecError> {
 ///
 /// Returns the resolved species, or what is wrong with it.
 pub fn load(json: &str) -> Result<Resolved, SpecError> {
-    let spec = parse(json)?;
+    resolve(&parse(json)?).map_err(SpecError::Invalid)
+}
+
+/// Resolves a species' own layer over its class: core, then class, then the species.
+///
+/// - `spec`: the species' own layer.
+///
+/// Returns the resolved species, or every message from every layer.
+pub fn resolve(spec: &SparseSpec) -> Result<Resolved, Vec<String>> {
     let class_layer = spec.class.layer();
-    [&class_layer, &spec]
+    [&class_layer, spec]
         .into_iter()
         .try_fold(Resolved::core(spec.class), |resolved, layer| {
             resolved.with(layer)
         })
-        .map_err(SpecError::Invalid)
 }
 
 #[cfg(test)]
@@ -519,5 +571,25 @@ mod tests {
         assert_eq!(r.number("form.kids"), Some(2.0));
         assert_eq!(r.number("world.light"), Some(0.7));
         assert_eq!(r.number("wood.domes"), None);
+    }
+
+    #[test]
+    fn a_wrong_type_prints_its_number_as_the_range_messages_do() {
+        let e = load(r#"{"class":"conifer","foliage":{"kind":"needles","buds":1.0}}"#).unwrap_err();
+        assert_eq!(e.to_string(), "foliage.buds = 1 is not a bool.");
+        let built = Species::new(Class::Conifer).with_field("foliage.buds", serde_json::json!(1.0));
+        assert_eq!(built.unwrap_err().to_string(), e.to_string());
+    }
+
+    #[test]
+    fn number_reads_the_foliage_of_the_kind() {
+        let mixed =
+            load(r#"{"class":"experimental","foliage":{"kind":"mixed","years":2,"perTip":3}}"#)
+                .unwrap();
+        assert_eq!(mixed.number("foliage.years"), Some(2.0));
+        assert_eq!(mixed.number("foliage.perTip"), Some(3.0));
+        assert_eq!(mixed.number("foliage.buds"), None);
+        let leafy = load(r#"{"class":"herb"}"#).unwrap();
+        assert_eq!(leafy.number("foliage.years"), None);
     }
 }

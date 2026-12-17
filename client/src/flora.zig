@@ -1,0 +1,157 @@
+//! The flora library as Zig sees it: a species built in code, and its mesh.
+//!
+//! A thin layer over `flora.h`, which translate-c reads at build time: statuses become errors,
+//! init and fini become methods, and the header's ids become Zig enums at compile time, so no
+//! list of ids is written here. No raylib, so it tests headless.
+const std = @import("std");
+const c = @import("flora_c");
+
+/// A class of plant: `.herb` for `FloraClass_HERB`.
+pub const Class = Ids(c.FloraClass, "FloraClass_", .exhaustive);
+/// A field, named after its path: `.form_trunk_len` for `form.trunkLen`.
+pub const Field = Ids(c.FloraField, "FloraField_", .exhaustive);
+/// What a set did. Non-exhaustive: a newer library may answer with a status this build doesn't know.
+pub const Status = Ids(c.FloraStatus, "FloraStatus_", .nonexhaustive);
+/// What a vertex belongs to. Non-exhaustive: later parts of the library add parts.
+pub const Part = Ids(c.FloraPart, "FloraPart_", .nonexhaustive);
+
+/// Why a set was refused; `Species.errorText` says it in a full sentence.
+pub const Error = error{ OutOfRange, NotInKind, WrongType, BadId, UnknownStatus };
+
+/// A species being built. Its pointer is the library's `FloraSpecies`.
+pub const Species = opaque {
+    /// A species of `class` that sets nothing of its own. Give it back with `deinit`.
+    pub fn init(class: Class) *Species {
+        // NULL only for an id that names no class, and a `Class` always names one.
+        return @ptrCast(c.flora_species_init(@backingInt(class)).?);
+    }
+
+    /// Gives the species back to the library.
+    pub fn deinit(species: *Species) void {
+        c.flora_species_fini(@ptrCast(species));
+    }
+
+    /// Sets a number field; a refused value leaves the species as it was.
+    pub fn setNumber(species: *Species, field: Field, value: f64) Error!void {
+        return check(c.flora_species_set_number(@ptrCast(species), @backingInt(field), value));
+    }
+
+    /// A number field, with the class's values under the species' own; NaN for a field that isn't a number.
+    pub fn getNumber(species: *const Species, field: Field) f64 {
+        return c.flora_species_get_number(@ptrCast(species), @backingInt(field));
+    }
+
+    /// The last refused set's message, valid until the next call on this species; null after a set that was accepted.
+    pub fn errorText(species: *const Species) ?[:0]const u8 {
+        const message: ?[*:0]const u8 = c.flora_species_error(@ptrCast(species));
+        return if (message) |text| std.mem.span(text) else null;
+    }
+
+    /// The species' mesh. Give it back with `Mesh.deinit`.
+    pub fn generate(species: *const Species) Mesh {
+        return .{ .raw = c.flora_gen(@ptrCast(species)) };
+    }
+};
+
+/// A mesh from the library: `f32`, Y up, centimetres, counter-clockwise front faces.
+/// Its arrays belong to the library until `deinit`.
+pub const Mesh = struct {
+    raw: c.FloraMesh,
+
+    /// Three floats per vertex: x, y, z.
+    pub fn positions(mesh: Mesh) []const f32 {
+        return items(f32, mesh.raw.positions, mesh.raw.vertex_count * 3);
+    }
+
+    /// Three floats per vertex: the unit normal.
+    pub fn normals(mesh: Mesh) []const f32 {
+        return items(f32, mesh.raw.normals, mesh.raw.vertex_count * 3);
+    }
+
+    /// One part per vertex.
+    pub fn parts(mesh: Mesh) []const Part {
+        // `Part` is an enum over the header's `uint8_t`: the same bytes.
+        return items(Part, @ptrCast(mesh.raw.parts), mesh.raw.vertex_count);
+    }
+
+    /// Three vertex indices per triangle.
+    pub fn indices(mesh: Mesh) []const u32 {
+        return items(u32, mesh.raw.indices, mesh.raw.index_count);
+    }
+
+    /// Gives the mesh back to the library; its slices are not read after.
+    pub fn deinit(mesh: Mesh) void {
+        c.flora_mesh_unload(mesh.raw);
+    }
+};
+
+/// `count` items from a C pointer; with none, the pointer may be NULL and is never read.
+fn items(comptime T: type, pointer: [*c]const T, count: u32) []const T {
+    return if (count == 0) &.{} else pointer[0..count];
+}
+
+/// The error for a status, or nothing for `ok`.
+fn check(status: c.FloraStatus) Error!void {
+    return switch (@as(Status, @fromBackingInt(status))) {
+        .ok => {},
+        .out_of_range => error.OutOfRange,
+        .not_in_kind => error.NotInKind,
+        .wrong_type => error.WrongType,
+        .bad_id => error.BadId,
+        _ => error.UnknownStatus,
+    };
+}
+
+/// An enum over the header's `<prefix>NAME` constants, named in lower case: `.form_depth` for
+/// `FloraField_FORM_DEPTH`. The header is the one list; this reads it at compile time.
+fn Ids(comptime Int: type, comptime prefix: []const u8, comptime mode: std.lang.Type.Enum.Mode) type {
+    comptime {
+        @setEvalBranchQuota(100_000);
+        var names: []const [:0]const u8 = &.{};
+        var values: []const Int = &.{};
+        for (@typeInfo(c).@"struct".decl_names) |decl| {
+            if (!std.mem.startsWith(u8, decl, prefix)) continue;
+            const upper = decl[prefix.len..];
+            var lower: [upper.len:0]u8 = undefined;
+            _ = std.ascii.lowerString(&lower, upper);
+            const name = lower;
+            names = names ++ .{&name};
+            values = values ++ .{@as(Int, @field(c, decl))};
+        }
+        return @Enum(Int, mode, names, values);
+    }
+}
+
+test "a herb reads back the stem length it was given" {
+    const herb = Species.init(.herb);
+    defer herb.deinit();
+    try herb.setNumber(.form_trunk_len, 30);
+    try std.testing.expectEqual(30, herb.getNumber(.form_trunk_len));
+}
+
+test "a refused set is an error with its message, and the old value stays" {
+    const herb = Species.init(.herb);
+    defer herb.deinit();
+    const depth = herb.getNumber(.form_depth);
+    try std.testing.expectError(error.OutOfRange, herb.setNumber(.form_depth, 14));
+    try std.testing.expectEqualStrings("form.depth = 14 is outside the hard range 1–12.", herb.errorText().?);
+    try std.testing.expectEqual(depth, herb.getNumber(.form_depth));
+    try std.testing.expectError(error.WrongType, herb.setNumber(.wood_domes, 1));
+    try std.testing.expectError(error.NotInKind, herb.setNumber(.foliage_years, 2));
+}
+
+test "the mesh crosses whole" {
+    const herb = Species.init(.herb);
+    defer herb.deinit();
+    const mesh = herb.generate();
+    defer mesh.deinit();
+    const vertex_count = mesh.positions().len / 3;
+    try std.testing.expect(vertex_count > 0 and mesh.indices().len % 3 == 0);
+    try std.testing.expectEqual(vertex_count, mesh.parts().len);
+    for (mesh.indices()) |index| try std.testing.expect(index < vertex_count);
+    for (mesh.parts()) |part| try std.testing.expect(part == .stem or part == .head);
+}
+
+test "a status this build doesn't know is an error, not a crash" {
+    try std.testing.expectError(error.UnknownStatus, check(99));
+}

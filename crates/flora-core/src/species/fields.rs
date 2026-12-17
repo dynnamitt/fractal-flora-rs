@@ -1,6 +1,9 @@
 //! The field modules, each declared once: resolved struct, sparse twin, hard ranges.
 
-use crate::species::kinds::{Phyllo, Taper};
+use crate::species::kinds::{FoliageKind, Phyllo, Taper};
+
+/// How messages name the type of a number field.
+pub const NUMBER_TYPE: &str = "number";
 
 /// A field type other than a number, named as messages name it: `foliage.buds = 3 is not a bool.`
 pub trait FieldType {
@@ -18,6 +21,10 @@ impl FieldType for Phyllo {
 
 impl FieldType for Taper {
     const NAME: &'static str = "taper name";
+}
+
+impl FieldType for FoliageKind {
+    const NAME: &'static str = "foliage kind name";
 }
 
 /// Declares one field module from one line per field: `rust_name "jsonName": Type = default, lo..=hi;`.
@@ -41,7 +48,7 @@ macro_rules! fields {
     (@sparse $type:ty) => { $type };
     (@from $value:expr, $type:ty, $lo:literal) => { $value as $type };
     (@from $value:expr, $type:ty) => { $value };
-    (@type $type:ty, $lo:literal) => { "number" };
+    (@type $type:ty, $lo:literal) => { $crate::species::fields::NUMBER_TYPE };
     (@type $type:ty) => { <$type as FieldType>::NAME };
     (@number $value:expr, $lo:literal) => {
         Some($value as f64)
