@@ -10,3 +10,7 @@ crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 flora-core = { path = "../flora-core" }
+
+[dev-dependencies]
+# Writes include/flora.h from this crate's declarations; only the header test uses it.
+cbindgen = { version = "0.29", default-features = false }
