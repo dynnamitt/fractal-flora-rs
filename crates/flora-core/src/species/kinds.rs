@@ -123,6 +123,24 @@ mod tests {
         );
     }
 
+    /// Every name `choices` gives, as serde's unknown-variant message lists them.
+    fn listed<T: Choice>(choices: &[T]) -> String {
+        let names: Vec<String> = choices
+            .iter()
+            .map(|&choice| format!("`{}`", name_of(choice)))
+            .collect();
+        format!("expected one of {} at", names.join(", "))
+    }
+
+    #[test]
+    fn all_lists_every_variant() {
+        let unknown = |e: serde_json::Error| e.to_string();
+        let classes = unknown(serde_json::from_str::<Class>(r#""?""#).unwrap_err());
+        let kinds = unknown(serde_json::from_str::<FoliageKind>(r#""?""#).unwrap_err());
+        assert!(classes.contains(&listed(&Class::ALL)), "{classes}");
+        assert!(kinds.contains(&listed(&FoliageKind::ALL)), "{kinds}");
+    }
+
     #[test]
     fn an_unknown_name_is_refused_with_the_known_ones() {
         let e = serde_json::from_str::<Phyllo>(r#""spiral""#)

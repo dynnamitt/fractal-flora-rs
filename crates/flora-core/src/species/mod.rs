@@ -11,11 +11,16 @@ use fields::{
 use kinds::{Class, FoliageKind, name_of, names_of};
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
+use std::collections::BTreeMap;
 use std::fmt;
 
 /// Joins the messages of an invalid species.
 const LINE_SEP: &str = "\n";
+/// Joins a range's bounds.
+const RANGE_DASH: &str = "–";
+/// Joins a range's bounds when one is negative, so `-1 – 1.5` doesn't read as `-1–1.5`.
+const RANGE_DASH_SPACED: &str = " – ";
 
 /// One layer of a species as written: only what it sets.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -52,9 +57,10 @@ pub struct SparseSpec {
 pub struct SparseFoliage {
     /// The kind, if this layer picks one.
     pub kind: Option<FoliageKind>,
-    /// Every other key, checked against the resolved kind.
+    /// Every other key, checked against the resolved kind. A `BTreeMap`, so messages come in
+    /// key order whatever serde_json's features are.
     #[serde(flatten)]
-    pub fields: Map<String, Value>,
+    pub fields: BTreeMap<String, Value>,
 }
 
 /// What grows at the tips, carrying only the fields of its kind.
@@ -182,30 +188,29 @@ fn misplaced(kind: FoliageKind, key: &str) -> String {
 /// Reads the foliage fields `type_of` knows into their sparse struct one key at a time, then
 /// applies them with `with`: every wrong type is named, and the right ones still reach the range checks.
 fn typed<S: DeserializeOwned, T>(
-    fields: &Map<String, Value>,
+    fields: &BTreeMap<String, Value>,
     type_of: fn(&str) -> Option<&'static str>,
     with: impl Fn(&S) -> Result<T, Vec<String>>,
 ) -> Result<T, Vec<String>> {
-    let (right, wrong): (Map<String, Value>, Map<String, Value>) = fields
+    let read = |pairs: &[(&String, &Value)]| -> serde_json::Result<S> {
+        serde_json::from_value(Value::Object(
+            pairs
+                .iter()
+                .map(|&(key, value)| (key.clone(), value.clone()))
+                .collect(),
+        ))
+    };
+    let (right, wrong): (Vec<_>, Vec<_>) = fields
         .iter()
-        .filter(|(key, _)| type_of(key).is_some())
-        .map(|(key, value)| (key.clone(), value.clone()))
-        .partition(|(key, value)| {
-            serde_json::from_value::<S>(Value::Object(Map::from_iter([(
-                key.clone(),
-                value.clone(),
-            )])))
-            .is_ok()
-        });
+        .filter_map(|(key, value)| type_of(key).map(|kind| (key, value, kind)))
+        .partition(|&(key, value, _)| read(&[(key, value)]).is_ok());
     let wrong: Vec<String> = wrong
         .iter()
-        .filter_map(|(key, value)| {
-            type_of(key).map(|kind| format!("foliage.{key} = {value} is not a {kind}."))
-        })
+        .map(|(key, value, kind)| format!("foliage.{key} = {value} is not a {kind}."))
         .collect();
-    let layer =
-        serde_json::from_value(Value::Object(right)).map_err(|e| vec![format!("foliage: {e}.")]);
-    both(none(wrong), layer.and_then(|layer| with(&layer))).map(|((), applied)| applied)
+    let right: Vec<(&String, &Value)> = right.iter().map(|&(key, value, _)| (key, value)).collect();
+    let layer = read(&right).expect("fields that each read alone read together");
+    both(none(wrong), with(&layer)).map(|((), applied)| applied)
 }
 
 /// `Ok` when there are no messages.
@@ -328,7 +333,27 @@ impl fmt::Display for SpecError {
     }
 }
 
-impl std::error::Error for SpecError {}
+impl std::error::Error for SpecError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            SpecError::Json(e) => Some(e),
+            SpecError::Invalid(_) => None,
+        }
+    }
+}
+
+/// A range as messages print it: `1–12`, or `-1 – 1.5` when a bound is negative.
+///
+/// - `low`, `high`: the bounds.
+///
+/// Returns the bounds joined with an en dash.
+pub fn range_text(low: f64, high: f64) -> String {
+    let dash = match low < 0.0 || high < 0.0 {
+        true => RANGE_DASH_SPACED,
+        false => RANGE_DASH,
+    };
+    format!("{low}{dash}{high}")
+}
 
 /// Reads one layer of a species from JSON, without checking its values.
 ///
@@ -346,7 +371,7 @@ pub fn parse(json: &str) -> Result<SparseSpec, SpecError> {
 /// Returns the resolved species, or what is wrong with it.
 pub fn load(json: &str) -> Result<Resolved, SpecError> {
     let spec = parse(json)?;
-    let class_layer = parse(spec.class.rules().defaults)?;
+    let class_layer = spec.class.layer();
     [&class_layer, &spec]
         .into_iter()
         .try_fold(Resolved::core(spec.class), |resolved, layer| {
@@ -362,6 +387,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_shape_error_is_the_source() {
+        use std::error::Error;
+        assert!(load("{").unwrap_err().source().is_some());
+        let invalid = load(r#"{"class":"experimental","form":{"depth":0}}"#).unwrap_err();
+        assert!(invalid.source().is_none());
+    }
+
+    #[test]
     fn an_empty_species_is_the_core() {
         assert_eq!(
             load(r#"{"class":"experimental"}"#).unwrap(),
@@ -375,7 +408,7 @@ mod tests {
             load(r#"{"class":"experimental","form":{"depth":0},"world":{"light":9}}"#).unwrap_err();
         assert_eq!(
             e.to_string(),
-            "form.depth = 0 is outside the hard range 1–12.\nworld.light = 9 is outside the hard range -1–1.5."
+            "form.depth = 0 is outside the hard range 1–12.\nworld.light = 9 is outside the hard range -1 – 1.5."
         );
     }
 

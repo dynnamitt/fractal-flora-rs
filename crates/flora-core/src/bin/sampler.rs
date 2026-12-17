@@ -5,7 +5,8 @@ use flora_core::mesh::obj::to_obj;
 use flora_core::mesh::sunflower::sunflower;
 use flora_core::species::classes::advise;
 use flora_core::species::load;
-use std::io::Write;
+use std::ffi::OsString;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -33,12 +34,16 @@ struct Sampled {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     match run(&args) {
         Ok(Sampled { out, err, code }) => {
-            print!("{out}");
-            eprint!("{err}");
-            ExitCode::from(code)
+            let printed = std::io::stdout().write_all(out.as_bytes());
+            std::io::stderr().write_all(err.as_bytes()).ok();
+            // A reader that stops early (`| head`) is not a failure; any other lost output is.
+            match printed {
+                Err(e) if e.kind() != ErrorKind::BrokenPipe => ExitCode::from(EXIT_INVALID),
+                _ => ExitCode::from(code),
+            }
         }
         Err((code, message)) => {
             eprintln!("{message}");
@@ -47,18 +52,20 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(args: &[String]) -> Result<Sampled, (u8, String)> {
+fn run(args: &[OsString]) -> Result<Sampled, (u8, String)> {
     let [path] = args else {
         return Err((EXIT_USAGE, USAGE.to_owned()));
     };
-    let mesh_path = mesh_path_for(Path::new(path)).ok_or_else(|| {
+    let path = Path::new(path);
+    let shown = path.display();
+    let mesh_path = mesh_path_for(path).ok_or_else(|| {
         (
             EXIT_INVALID,
-            format!("{path} would be overwritten by its own mesh; rename it."),
+            format!("{shown} would be overwritten by its own mesh; rename it."),
         )
     })?;
     let json = std::fs::read_to_string(path)
-        .map_err(|e| (EXIT_INVALID, format!("cannot read {path}: {e}.")))?;
+        .map_err(|e| (EXIT_INVALID, format!("cannot read {shown}: {e}.")))?;
     let resolved = load(&json).map_err(|e| (EXIT_INVALID, e.to_string()))?;
     let advice = advise(&resolved);
     let mesh = sunflower(&resolved);

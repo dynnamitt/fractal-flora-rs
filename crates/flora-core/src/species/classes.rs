@@ -1,7 +1,7 @@
 //! Classes: the defaults and natural ranges of a kind of plant, and the advice they give.
 
-use crate::species::Resolved;
-use crate::species::kinds::{Choice, Class, FoliageKind, name_of, names_of};
+use crate::species::kinds::{Class, FoliageKind, name_of, names_of};
+use crate::species::{Resolved, SparseSpec, parse, range_text};
 
 /// The leader never drops below this share of its parent's radius (Leonardo's rule).
 const LEAD_MIN: f64 = 0.4;
@@ -112,6 +112,20 @@ impl Class {
             Class::Reference => &REFERENCE,
         }
     }
+
+    /// The class's own layer, read from its defaults.
+    ///
+    /// Returns the layer. Panics if the defaults don't parse or name another class: they are
+    /// this crate's text, so a fault there is a bug here, never one in the user's file.
+    pub fn layer(self) -> SparseSpec {
+        let layer = parse(self.rules().defaults)
+            .unwrap_or_else(|e| panic!("the {self:?} class defaults don't parse: {e}"));
+        assert_eq!(
+            layer.class, self,
+            "the {self:?} class defaults name another class"
+        );
+        layer
+    }
 }
 
 /// What a species does that its class wouldn't, or no natural class would. Never an error.
@@ -128,16 +142,11 @@ fn side_max(kids: u32) -> f64 {
     ((1.0 - LEAD_MIN * LEAD_MIN) / f64::from(kids - 1)).sqrt()
 }
 
-/// A warning when `kind` is not one of the kinds a class expects.
-fn unusual<T: Choice + PartialEq>(
-    module: &str,
-    kind: T,
-    expected: &[T],
-    label: &str,
-) -> Option<String> {
+/// A warning when the foliage `kind` is not one of the kinds a class expects.
+fn unusual(kind: FoliageKind, expected: &[FoliageKind], label: &str) -> Option<String> {
     (!expected.is_empty() && !expected.contains(&kind)).then(|| {
         format!(
-            "{module} “{}” is unusual for a {label} (expects {}).",
+            "foliage “{}” is unusual for a {label} (expects {}).",
             name_of(kind),
             names_of(expected)
         )
@@ -157,15 +166,13 @@ pub fn advise(resolved: &Resolved) -> Advice {
             .number(path)
             .filter(|value| !(low..=high).contains(value))
             .map(|value| {
-                format!("{path} = {value} is outside the natural {label} range {low}–{high}.")
+                format!(
+                    "{path} = {value} is outside the natural {label} range {}.",
+                    range_text(low, high)
+                )
             })
     });
-    let unusual_kinds = [unusual(
-        "foliage",
-        resolved.foliage.kind(),
-        rules.foliage_kinds,
-        label,
-    )];
+    let unusual_kind = unusual(resolved.foliage.kind(), rules.foliage_kinds, label);
     let cap = side_max(resolved.form.kids);
     let capped = (resolved.form.rad_side > cap + SIDE_EPSILON).then(|| {
         format!(
@@ -175,24 +182,20 @@ pub fn advise(resolved: &Resolved) -> Advice {
         )
     });
     Advice {
-        warnings: out_of_range
-            .chain(unusual_kinds.into_iter().flatten())
-            .chain(capped)
-            .collect(),
+        warnings: out_of_range.chain(unusual_kind).chain(capped).collect(),
         alien: alien(resolved),
     }
 }
 
-/// A kind none of the natural classes has, as an alien trait.
-fn no_natural_class_has<T: Choice + PartialEq + 'static>(
-    module: &str,
-    kind: T,
-    kinds_per_class: impl IntoIterator<Item = &'static [T]>,
+/// A foliage kind none of the natural classes has, as an alien trait.
+fn no_natural_class_has(
+    kind: FoliageKind,
+    kinds_per_class: impl IntoIterator<Item = &'static [FoliageKind]>,
 ) -> Option<String> {
     kinds_per_class
         .into_iter()
         .all(|kinds| !kinds.contains(&kind))
-        .then(|| format!("{module} {} (no natural class has it)", name_of(kind)))
+        .then(|| format!("foliage {} (no natural class has it)", name_of(kind)))
 }
 
 /// Traits outside every natural class: a range that every natural class has and all of them
@@ -221,7 +224,6 @@ fn alien(resolved: &Resolved) -> Vec<String> {
             .map(|value| format!("{path} = {value} (no natural class goes there)"))
     });
     let foliage = no_natural_class_has(
-        "foliage",
         resolved.foliage.kind(),
         natural.iter().map(|r| r.foliage_kinds),
     );
@@ -233,13 +235,12 @@ mod tests {
     use super::*;
     use crate::species::fields::{Leaves, Needles};
     use crate::species::kinds::Class;
-    use crate::species::{Foliage, Resolved, load, parse};
+    use crate::species::{Foliage, Resolved, load};
 
     #[test]
     fn every_class_layer_parses_and_resolves() {
         Class::ALL.iter().for_each(|&class| {
-            let layer = parse(class.rules().defaults).unwrap();
-            assert_eq!(layer.class, class);
+            let layer = class.layer();
             assert!(Resolved::core(class).with(&layer).is_ok(), "{class:?}");
         });
     }
@@ -280,6 +281,15 @@ mod tests {
                 .warnings
                 .contains(&"form.kids = 5 is outside the natural conifer range 2–3.".to_owned()),
             "{advice:?}"
+        );
+    }
+
+    #[test]
+    fn a_negative_natural_range_reads_apart() {
+        let advice = advise(&load(r#"{"class":"conifer","form":{"curl":20}}"#).unwrap());
+        assert_eq!(
+            advice.warnings,
+            ["form.curl = 20 is outside the natural conifer range -5 – 5."]
         );
     }
 
