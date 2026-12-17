@@ -1,0 +1,12 @@
+[package]
+name = "flora-ffi"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lib]
+# staticlib for the client to link; rlib so `cargo test` can run the tests.
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+flora-core = { path = "../flora-core" }

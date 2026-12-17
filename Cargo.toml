@@ -1,7 +1,11 @@
 [workspace]
-members = ["crates/flora-core"]
+members = ["crates/flora-core", "crates/flora-ffi"]
 resolver = "3"
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+
+# A panic can't unwind into C: abort instead (edition 2024 aborts at an `extern "C"` boundary anyway).
+[profile.release]
+panic = "abort"

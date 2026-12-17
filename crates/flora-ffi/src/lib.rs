@@ -1,0 +1,401 @@
+//! The C ABI of flora: C builds a species through an opaque handle and gets its mesh back.
+//!
+//! No geometry and no validation here: every check is the core's. Ids cross as
+//! `#[repr(transparent)]` newtypes, so any number C passes is safe to receive, and a `match` decides
+//! what it means. `include/flora.h` is generated from this file and only grows.
+#![deny(missing_docs)]
+
+use flora_core::species::kinds::Class;
+use flora_core::species::{FieldError, Species};
+use std::ffi::{CString, c_char};
+use std::ptr::{self, NonNull};
+
+/// A species being built from C. Opaque: C holds only the pointer `flora_species_init` gives.
+pub struct FloraSpecies {
+    /// The species as it stands: every set so far that was accepted.
+    species: Species,
+    /// The last refused set's message; `None` after a set that was accepted.
+    error: Option<CString>,
+}
+
+/// A class of plant, for `flora_species_init`.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FloraClass(pub u32);
+
+impl FloraClass {
+    /// Conifer.
+    pub const CONIFER: FloraClass = FloraClass(0);
+    /// Broadleaf tree.
+    pub const BROADLEAF: FloraClass = FloraClass(1);
+    /// Shrub.
+    pub const SHRUB: FloraClass = FloraClass(2);
+    /// Herb or flower.
+    pub const HERB: FloraClass = FloraClass(3);
+    /// Experimental: no natural ranges.
+    pub const EXPERIMENTAL: FloraClass = FloraClass(4);
+    /// A reference fixture.
+    pub const REFERENCE: FloraClass = FloraClass(5);
+
+    /// The core's class, or `None` for an id no class has.
+    fn class(self) -> Option<Class> {
+        match self {
+            FloraClass::CONIFER => Some(Class::Conifer),
+            FloraClass::BROADLEAF => Some(Class::Broadleaf),
+            FloraClass::SHRUB => Some(Class::Shrub),
+            FloraClass::HERB => Some(Class::Herb),
+            FloraClass::EXPERIMENTAL => Some(Class::Experimental),
+            FloraClass::REFERENCE => Some(Class::Reference),
+            _ => None,
+        }
+    }
+}
+
+/// A field of a species, named by its path in the species format.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FloraField(pub u32);
+
+impl FloraField {
+    /// `form.depth`
+    pub const FORM_DEPTH: FloraField = FloraField(0);
+    /// `form.kids`
+    pub const FORM_KIDS: FloraField = FloraField(1);
+    /// `form.phyllo`
+    pub const FORM_PHYLLO: FloraField = FloraField(2);
+    /// `form.angle`
+    pub const FORM_ANGLE: FloraField = FloraField(3);
+    /// `form.deflect`
+    pub const FORM_DEFLECT: FloraField = FloraField(4);
+    /// `form.lenSide`
+    pub const FORM_LEN_SIDE: FloraField = FloraField(5);
+    /// `form.lenLead`
+    pub const FORM_LEN_LEAD: FloraField = FloraField(6);
+    /// `form.radSide`
+    pub const FORM_RAD_SIDE: FloraField = FloraField(7);
+    /// `form.trunkLen`
+    pub const FORM_TRUNK_LEN: FloraField = FloraField(8);
+    /// `form.baseR`
+    pub const FORM_BASE_R: FloraField = FloraField(9);
+    /// `form.curl`
+    pub const FORM_CURL: FloraField = FloraField(10);
+    /// `form.minR`
+    pub const FORM_MIN_R: FloraField = FloraField(11);
+    /// `world.gravity`
+    pub const WORLD_GRAVITY: FloraField = FloraField(12);
+    /// `world.light`
+    pub const WORLD_LIGHT: FloraField = FloraField(13);
+    /// `world.prune`
+    pub const WORLD_PRUNE: FloraField = FloraField(14);
+    /// `noise.jitter`
+    pub const NOISE_JITTER: FloraField = FloraField(15);
+    /// `noise.death`
+    pub const NOISE_DEATH: FloraField = FloraField(16);
+    /// `noise.lenNoise`
+    pub const NOISE_LEN_NOISE: FloraField = FloraField(17);
+    /// `noise.wobble`
+    pub const NOISE_WOBBLE: FloraField = FloraField(18);
+    /// `wood.domes`
+    pub const WOOD_DOMES: FloraField = FloraField(19);
+    /// `wood.taper`
+    pub const WOOD_TAPER: FloraField = FloraField(20);
+    /// `foliage.years`
+    pub const FOLIAGE_YEARS: FloraField = FloraField(21);
+    /// `foliage.fascicle`
+    pub const FOLIAGE_FASCICLE: FloraField = FloraField(22);
+    /// `foliage.len`
+    pub const FOLIAGE_LEN: FloraField = FloraField(23);
+    /// `foliage.density`
+    pub const FOLIAGE_DENSITY: FloraField = FloraField(24);
+    /// `foliage.spread`
+    pub const FOLIAGE_SPREAD: FloraField = FloraField(25);
+    /// `foliage.buds`
+    pub const FOLIAGE_BUDS: FloraField = FloraField(26);
+    /// `foliage.perTip`
+    pub const FOLIAGE_PER_TIP: FloraField = FloraField(27);
+    /// `foliage.size`
+    pub const FOLIAGE_SIZE: FloraField = FloraField(28);
+
+    /// The field's path, or `None` for an id no field has.
+    fn path(self) -> Option<&'static str> {
+        match self {
+            FloraField::FORM_DEPTH => Some("form.depth"),
+            FloraField::FORM_KIDS => Some("form.kids"),
+            FloraField::FORM_PHYLLO => Some("form.phyllo"),
+            FloraField::FORM_ANGLE => Some("form.angle"),
+            FloraField::FORM_DEFLECT => Some("form.deflect"),
+            FloraField::FORM_LEN_SIDE => Some("form.lenSide"),
+            FloraField::FORM_LEN_LEAD => Some("form.lenLead"),
+            FloraField::FORM_RAD_SIDE => Some("form.radSide"),
+            FloraField::FORM_TRUNK_LEN => Some("form.trunkLen"),
+            FloraField::FORM_BASE_R => Some("form.baseR"),
+            FloraField::FORM_CURL => Some("form.curl"),
+            FloraField::FORM_MIN_R => Some("form.minR"),
+            FloraField::WORLD_GRAVITY => Some("world.gravity"),
+            FloraField::WORLD_LIGHT => Some("world.light"),
+            FloraField::WORLD_PRUNE => Some("world.prune"),
+            FloraField::NOISE_JITTER => Some("noise.jitter"),
+            FloraField::NOISE_DEATH => Some("noise.death"),
+            FloraField::NOISE_LEN_NOISE => Some("noise.lenNoise"),
+            FloraField::NOISE_WOBBLE => Some("noise.wobble"),
+            FloraField::WOOD_DOMES => Some("wood.domes"),
+            FloraField::WOOD_TAPER => Some("wood.taper"),
+            FloraField::FOLIAGE_YEARS => Some("foliage.years"),
+            FloraField::FOLIAGE_FASCICLE => Some("foliage.fascicle"),
+            FloraField::FOLIAGE_LEN => Some("foliage.len"),
+            FloraField::FOLIAGE_DENSITY => Some("foliage.density"),
+            FloraField::FOLIAGE_SPREAD => Some("foliage.spread"),
+            FloraField::FOLIAGE_BUDS => Some("foliage.buds"),
+            FloraField::FOLIAGE_PER_TIP => Some("foliage.perTip"),
+            FloraField::FOLIAGE_SIZE => Some("foliage.size"),
+            _ => None,
+        }
+    }
+}
+
+/// What a set did.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FloraStatus(pub u32);
+
+impl FloraStatus {
+    /// The set was accepted.
+    pub const OK: FloraStatus = FloraStatus(0);
+    /// The value is outside the field's hard range, or not whole where it must be.
+    pub const OUT_OF_RANGE: FloraStatus = FloraStatus(1);
+    /// A foliage field that the species' foliage kind doesn't have.
+    pub const NOT_IN_KIND: FloraStatus = FloraStatus(2);
+    /// The field isn't of the setter's type: a number set on a bool, say.
+    pub const WRONG_TYPE: FloraStatus = FloraStatus(3);
+    /// No such field, or no species (a NULL pointer).
+    pub const BAD_ID: FloraStatus = FloraStatus(4);
+
+    /// The status for why the core refused a field.
+    fn of(error: &FieldError) -> FloraStatus {
+        match error {
+            FieldError::Unknown(_) => FloraStatus::BAD_ID,
+            FieldError::WrongType(_) => FloraStatus::WRONG_TYPE,
+            FieldError::OutOfRange(_) => FloraStatus::OUT_OF_RANGE,
+            FieldError::NotInKind(_) => FloraStatus::NOT_IN_KIND,
+        }
+    }
+}
+
+/// A new species of `class` that sets nothing of its own; give it back with `flora_species_fini`.
+///
+/// Returns the species, or NULL when `class` is no class.
+#[unsafe(no_mangle)]
+pub extern "C" fn flora_species_init(class: FloraClass) -> *mut FloraSpecies {
+    class.class().map_or(ptr::null_mut(), |class| {
+        Box::into_raw(Box::new(FloraSpecies {
+            species: Species::new(class),
+            error: None,
+        }))
+    })
+}
+
+/// Gives a species back. NULL is fine.
+///
+/// # Safety
+///
+/// `species` is NULL or a pointer from `flora_species_init` not given back yet; it is not used after.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flora_species_fini(species: *mut FloraSpecies) {
+    // SAFETY: the caller gives back a pointer `Box::into_raw` made, once.
+    drop(NonNull::new(species).map(|species| unsafe { Box::from_raw(species.as_ptr()) }));
+}
+
+/// Sets a number field. A refused value leaves the species as it was and keeps the message for
+/// `flora_species_error`.
+///
+/// Returns `OK`, or why the value was refused.
+///
+/// # Safety
+///
+/// `species` is NULL or a live pointer from `flora_species_init`, used by no one else during the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flora_species_set_number(
+    species: *mut FloraSpecies,
+    field: FloraField,
+    value: f64,
+) -> FloraStatus {
+    // SAFETY: the caller passes NULL or a live species that nothing else uses during the call.
+    let Some(handle) = (unsafe { species.as_mut() }) else {
+        return FloraStatus::BAD_ID;
+    };
+    let set = field
+        .path()
+        .ok_or_else(|| FieldError::Unknown(format!("{} is not a field id.", field.0)))
+        .and_then(|path| handle.species.with_number(path, value));
+    // The one mutation: the handle is the state C holds, so it takes the new species or the message.
+    match set {
+        Ok(species) => {
+            *handle = FloraSpecies {
+                species,
+                error: None,
+            };
+            FloraStatus::OK
+        }
+        Err(refused) => {
+            handle.error = CString::new(refused.to_string()).ok();
+            FloraStatus::of(&refused)
+        }
+    }
+}
+
+/// A number field of the species, with every layer applied.
+///
+/// Returns the value, or NaN when the field isn't a number (or the species has no such foliage).
+///
+/// # Safety
+///
+/// `species` is NULL or a live pointer from `flora_species_init`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flora_species_get_number(
+    species: *const FloraSpecies,
+    field: FloraField,
+) -> f64 {
+    // SAFETY: the caller passes NULL or a live species.
+    (unsafe { species.as_ref() })
+        .zip(field.path())
+        .and_then(|(handle, path)| handle.species.resolved().number(path))
+        .unwrap_or(f64::NAN)
+}
+
+/// The message of the last refused set, a full sentence.
+///
+/// Returns the message, valid until the next call on this species, or NULL after a set that was
+/// accepted.
+///
+/// # Safety
+///
+/// `species` is NULL or a live pointer from `flora_species_init`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flora_species_error(species: *const FloraSpecies) -> *const c_char {
+    // SAFETY: the caller passes NULL or a live species.
+    (unsafe { species.as_ref() })
+        .and_then(|handle| handle.error.as_ref())
+        .map_or(ptr::null(), |message| message.as_ptr())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use flora_core::species::fields::{Form, Leaves, Needles, Noise, Wood, World};
+    use std::ffi::CStr;
+
+    /// A herb's species, given back when the test ends.
+    struct Herb(*mut FloraSpecies);
+
+    impl Herb {
+        fn new() -> Herb {
+            Herb(flora_species_init(FloraClass::HERB))
+        }
+        fn set(&self, field: FloraField, value: f64) -> FloraStatus {
+            unsafe { flora_species_set_number(self.0, field, value) }
+        }
+        fn get(&self, field: FloraField) -> f64 {
+            unsafe { flora_species_get_number(self.0, field) }
+        }
+        fn error(&self) -> Option<String> {
+            let message = unsafe { flora_species_error(self.0) };
+            (!message.is_null()).then(|| {
+                unsafe { CStr::from_ptr(message) }
+                    .to_string_lossy()
+                    .into_owned()
+            })
+        }
+    }
+
+    impl Drop for Herb {
+        fn drop(&mut self) {
+            unsafe { flora_species_fini(self.0) }
+        }
+    }
+
+    #[test]
+    fn a_refused_set_keeps_the_old_value_and_says_why() {
+        let herb = Herb::new();
+        let depth = herb.get(FloraField::FORM_DEPTH);
+        assert_eq!(
+            herb.set(FloraField::FORM_DEPTH, 14.0),
+            FloraStatus::OUT_OF_RANGE
+        );
+        assert_eq!(
+            herb.error().as_deref(),
+            Some("form.depth = 14 is outside the hard range 1–12.")
+        );
+        assert_eq!(herb.get(FloraField::FORM_DEPTH), depth);
+    }
+
+    #[test]
+    fn an_accepted_set_reads_back_and_clears_the_error() {
+        let herb = Herb::new();
+        assert_eq!(
+            herb.set(FloraField::FORM_DEPTH, 14.0),
+            FloraStatus::OUT_OF_RANGE
+        );
+        assert_eq!(herb.set(FloraField::FORM_TRUNK_LEN, 30.0), FloraStatus::OK);
+        assert_eq!(herb.get(FloraField::FORM_TRUNK_LEN), 30.0);
+        assert_eq!(herb.error(), None);
+    }
+
+    #[test]
+    fn each_refusal_has_its_status() {
+        let herb = Herb::new();
+        assert_eq!(herb.set(FloraField(9999), 1.0), FloraStatus::BAD_ID);
+        assert_eq!(herb.error().as_deref(), Some("9999 is not a field id."));
+        assert_eq!(
+            herb.set(FloraField::WOOD_DOMES, 1.0),
+            FloraStatus::WRONG_TYPE
+        );
+        assert_eq!(
+            herb.set(FloraField::FOLIAGE_YEARS, 2.0),
+            FloraStatus::NOT_IN_KIND
+        );
+        assert!(herb.get(FloraField::FOLIAGE_YEARS).is_nan());
+        assert!(herb.get(FloraField::WOOD_DOMES).is_nan());
+    }
+
+    #[test]
+    fn a_null_species_is_never_a_crash() {
+        let nothing = ptr::null_mut();
+        unsafe {
+            assert_eq!(
+                flora_species_set_number(nothing, FloraField::FORM_DEPTH, 3.0),
+                FloraStatus::BAD_ID
+            );
+            assert!(flora_species_get_number(nothing, FloraField::FORM_DEPTH).is_nan());
+            assert!(flora_species_error(nothing).is_null());
+            flora_species_fini(nothing);
+        }
+    }
+
+    #[test]
+    fn a_class_past_the_last_gives_null() {
+        assert!(flora_species_init(FloraClass(6)).is_null());
+    }
+
+    #[test]
+    fn class_ids_follow_the_core_classes() {
+        let classes: Vec<Class> = (0..).map(FloraClass).map_while(FloraClass::class).collect();
+        assert_eq!(classes, Class::ALL);
+    }
+
+    #[test]
+    fn field_ids_follow_the_core_fields() {
+        let ids: Vec<&str> = (0..).map(FloraField).map_while(FloraField::path).collect();
+        let core: Vec<String> = [
+            (Form::MODULE, Form::FIELD_NAMES),
+            (World::MODULE, World::FIELD_NAMES),
+            (Noise::MODULE, Noise::FIELD_NAMES),
+            (Wood::MODULE, Wood::FIELD_NAMES),
+            (Needles::MODULE, Needles::FIELD_NAMES),
+            (Leaves::MODULE, Leaves::FIELD_NAMES),
+        ]
+        .into_iter()
+        .flat_map(|(module, names)| names.iter().map(move |name| format!("{module}.{name}")))
+        .collect();
+        assert_eq!(ids, core);
+    }
+}
