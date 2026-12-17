@@ -1,2 +1,5 @@
 /target
 examples/*.obj
+client/.zig-cache/
+client/zig-out/
+client/zig-pkg/
