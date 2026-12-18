@@ -2,12 +2,13 @@
 
 use super::shapes::{ball, tube};
 use super::{Mesh, Part};
+use crate::maths::vector::Vec3;
 use crate::species::Resolved;
 
 /// The head's radius per unit of stem radius.
-const HEAD_RADIUS_PER_BASE_R: f32 = 4.0;
+const HEAD_RADIUS_PER_BASE_R: f64 = 4.0;
 /// The head's radius is at most this share of the stem's height, so the stem's lower half shows.
-const HEAD_RADIUS_MAX_PER_TRUNK_LEN: f32 = 0.5;
+const HEAD_RADIUS_MAX_PER_TRUNK_LEN: f64 = 0.5;
 
 /// The sunflower of a species: a stem `form.trunkLen` tall and `form.baseR` wide, with a head on
 /// top: a ball of radius `4 × baseR` that never reaches below half the stem.
@@ -17,11 +18,11 @@ const HEAD_RADIUS_MAX_PER_TRUNK_LEN: f32 = 0.5;
 /// Returns the stem (`Part::Stem`) and the head (`Part::Head`) as one mesh.
 pub fn sunflower(resolved: &Resolved) -> Mesh {
     let form = &resolved.form;
-    let (height, radius) = (form.trunk_len as f32, form.base_r as f32);
+    let (height, radius) = (form.trunk_len, form.base_r);
     Mesh::concat([
         tube(radius, height, Part::Stem),
         ball(
-            [0.0, height, 0.0],
+            Vec3::new(0.0, height, 0.0),
             (radius * HEAD_RADIUS_PER_BASE_R).min(height * HEAD_RADIUS_MAX_PER_TRUNK_LEN),
             Part::Head,
         ),
@@ -46,7 +47,7 @@ mod tests {
             .zip(&mesh.parts)
             .filter(|&(_, &part)| part == Part::Stem)
             .for_each(|(&[x, y, z], _)| {
-                assert_close((x * x + z * z).sqrt(), 1.2);
+                assert_close(Vec3::from([x, 0.0, z]).length(), 1.2);
                 assert!(y == 0.0 || y == 40.0, "{y}");
             });
         // the head's top: trunkLen 40 plus 4 × baseR 1.2; f32 at 45 is coarser than TOLERANCE

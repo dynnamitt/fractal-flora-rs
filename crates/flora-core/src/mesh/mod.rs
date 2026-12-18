@@ -87,22 +87,13 @@ fn extended<T>(mut items: Vec<T>, more: impl IntoIterator<Item = T>) -> Vec<T> {
     items
 }
 
-/// `a + b`.
-pub(crate) fn add(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
-/// `a · s`.
-pub(crate) fn scale(a: [f32; 3], s: f32) -> [f32; 3] {
-    a.map(|c| c * s)
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::maths::vector::Vec3;
 
     /// Lengths and coordinates agree within this.
-    pub(crate) const TOLERANCE: f32 = 1e-5;
+    pub(crate) const TOLERANCE: f64 = 1e-5;
     /// The sunflower example species.
     pub(crate) const SUNFLOWER: &str = include_str!("../../../../examples/sunflower.json");
 
@@ -113,27 +104,8 @@ pub(crate) mod tests {
     }
 
     /// Asserts `got` is `want` within [`TOLERANCE`].
-    pub(crate) fn assert_close(got: f32, want: f32) {
+    pub(crate) fn assert_close(got: f64, want: f64) {
         assert!((got - want).abs() < TOLERANCE, "{got} is not {want}");
-    }
-
-    /// `a − b`.
-    pub(crate) fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-        [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-    }
-
-    /// The dot product.
-    pub(crate) fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
-        a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-    }
-
-    /// The cross product, right-handed.
-    pub(crate) fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-        [
-            a[1] * b[2] - a[2] * b[1],
-            a[2] * b[0] - a[0] * b[2],
-            a[0] * b[1] - a[1] * b[0],
-        ]
     }
 
     /// Checks the mesh invariant: one position, normal and part per vertex, whole triangles,
@@ -149,19 +121,19 @@ pub(crate) mod tests {
         );
         mesh.normals
             .iter()
-            .for_each(|&n| assert_close(dot(n, n).sqrt(), 1.0));
+            .for_each(|&n| assert_close(Vec3::from(n).length(), 1.0));
     }
 
     /// Each triangle's corners, in winding order.
-    pub(crate) fn triangles(mesh: &Mesh) -> impl Iterator<Item = [[f32; 3]; 3]> + '_ {
+    pub(crate) fn triangles(mesh: &Mesh) -> impl Iterator<Item = [Vec3; 3]> + '_ {
         mesh.indices
             .chunks_exact(3)
-            .map(|t| [0, 1, 2].map(|c| mesh.positions[t[c] as usize]))
+            .map(|t| [0, 1, 2].map(|c| Vec3::from(mesh.positions[t[c] as usize])))
     }
 
     /// A triangle's geometric normal, unnormalized: it points out of the counter-clockwise side.
-    pub(crate) fn face_normal([a, b, c]: [[f32; 3]; 3]) -> [f32; 3] {
-        cross(sub(b, a), sub(c, a))
+    pub(crate) fn face_normal([a, b, c]: [Vec3; 3]) -> Vec3 {
+        (b - a).cross(c - a)
     }
 
     /// One triangle in the XY plane, facing +Z, every vertex in `part`.
@@ -200,7 +172,7 @@ pub(crate) mod tests {
             triangles(&triangle(Part::Stem))
                 .map(face_normal)
                 .collect::<Vec<_>>(),
-            [[0.0, 0.0, 1.0]]
+            [Vec3::new(0.0, 0.0, 1.0)]
         );
     }
 }

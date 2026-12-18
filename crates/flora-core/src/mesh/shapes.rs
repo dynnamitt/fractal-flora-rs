@@ -1,7 +1,8 @@
 //! The low-poly shapes a plant is made of. Every round shape has [`SIDES`] segments around.
 
-use super::{Mesh, Part, add, scale, vertex_index};
-use std::f32::consts::FRAC_1_SQRT_2;
+use super::{Mesh, Part, vertex_index};
+use crate::maths::vector::Vec3;
+use std::f64::consts::FRAC_1_SQRT_2;
 
 /// Segments around every tube and ball: the low-poly contract.
 pub const SIDES: usize = 6;
@@ -9,23 +10,23 @@ pub const SIDES: usize = 6;
 pub const BANDS: usize = 4;
 /// `(sin, cos)` of each ring's angle down from the north pole, a quarter turn per [`BANDS`]:
 /// 45°, 90° and 135°, written out so the equator lies exactly level.
-const RING_SIN_COS: [(f32, f32); BANDS - 1] = [
+const RING_SIN_COS: [(f64, f64); BANDS - 1] = [
     (FRAC_1_SQRT_2, FRAC_1_SQRT_2),
     (1.0, 0.0),
     (FRAC_1_SQRT_2, -FRAC_1_SQRT_2),
 ];
 
 /// √3 / 2: the sine of 60°.
-const SIN_60: f32 = 0.866_025_4;
+const SIN_60: f64 = 0.866_025_403_784_438_6;
 /// The unit direction of each of the [`SIDES`] corners around the Y axis, turning from +X toward
 /// +Z in sixths of a turn: `(cos a, 0, sin a)`, written out so no corner costs a sine.
-const AROUND: [[f32; 3]; SIDES] = [
-    [1.0, 0.0, 0.0],
-    [0.5, 0.0, SIN_60],
-    [-0.5, 0.0, SIN_60],
-    [-1.0, 0.0, 0.0],
-    [-0.5, 0.0, -SIN_60],
-    [0.5, 0.0, -SIN_60],
+const AROUND: [Vec3; SIDES] = [
+    Vec3::new(1.0, 0.0, 0.0),
+    Vec3::new(0.5, 0.0, SIN_60),
+    Vec3::new(-0.5, 0.0, SIN_60),
+    Vec3::new(-1.0, 0.0, 0.0),
+    Vec3::new(-0.5, 0.0, -SIN_60),
+    Vec3::new(0.5, 0.0, -SIN_60),
 ];
 
 /// Corner `side` of a ring and the one after it, as indices from the ring's corner 0; the last
@@ -61,13 +62,14 @@ fn quad(lower: u32, upper: u32, side: usize) -> [u32; 6] {
 ///
 /// Returns 12 vertices with normals pointing straight away from the axis, and 12 triangles
 /// facing out.
-pub fn tube(radius: f32, height: f32, part: Part) -> Mesh {
+pub fn tube(radius: f64, height: f64, part: Part) -> Mesh {
     let (positions, normals): (Vec<_>, Vec<_>) = [0.0, height]
         .iter()
         .flat_map(|&y| {
-            AROUND
-                .iter()
-                .map(move |&direction @ [x, _, z]| ([x * radius, y, z * radius], direction))
+            AROUND.iter().map(move |&direction| {
+                let position = Vec3::new(0.0, y, 0.0) + direction * radius;
+                (position.to_f32(), direction.to_f32())
+            })
         })
         .unzip();
     Mesh {
@@ -89,16 +91,19 @@ pub fn tube(radius: f32, height: f32, part: Part) -> Mesh {
 ///
 /// Returns 20 vertices with normals pointing away from the centre, and 36 triangles facing out,
 /// none of them without area.
-pub fn ball(center: [f32; 3], radius: f32, part: Part) -> Mesh {
-    let rings = RING_SIN_COS
-        .iter()
-        .flat_map(|&(sin, cos)| AROUND.iter().map(move |&[x, _, z]| [x * sin, cos, z * sin]));
-    let normals: Vec<[f32; 3]> = std::iter::once([0.0, 1.0, 0.0])
+pub fn ball(center: Vec3, radius: f64, part: Part) -> Mesh {
+    let rings = RING_SIN_COS.iter().flat_map(|&(sin, cos)| {
+        AROUND
+            .iter()
+            .map(move |&around| Vec3::new(0.0, cos, 0.0) + around * sin)
+    });
+    let (positions, normals): (Vec<_>, Vec<_>) = std::iter::once(Vec3::new(0.0, 1.0, 0.0))
         .chain(rings)
-        .chain(std::iter::once([0.0, -1.0, 0.0]))
-        .collect();
+        .chain(std::iter::once(Vec3::new(0.0, -1.0, 0.0)))
+        .map(|direction| ((center + direction * radius).to_f32(), direction.to_f32()))
+        .unzip();
     let ring = |band: usize| vertex_index(1 + (band - 1) * SIDES);
-    let (north_pole, south_pole) = (0, vertex_index(normals.len() - 1));
+    let (north_pole, south_pole) = (0, vertex_index(positions.len() - 1));
     let (top, bottom) = (ring(1), ring(BANDS - 1));
     let caps = (0..SIDES).flat_map(|side| {
         let [this, next] = corner_pair(side);
@@ -114,11 +119,8 @@ pub fn ball(center: [f32; 3], radius: f32, part: Part) -> Mesh {
     let bands = (1..BANDS - 1)
         .flat_map(|band| (0..SIDES).flat_map(move |side| quad(ring(band + 1), ring(band), side)));
     Mesh {
-        positions: normals
-            .iter()
-            .map(|&direction| add(center, scale(direction, radius)))
-            .collect(),
-        parts: vec![part; normals.len()],
+        parts: vec![part; positions.len()],
+        positions,
         normals,
         indices: caps.chain(bands).collect(),
     }
@@ -127,32 +129,27 @@ pub fn ball(center: [f32; 3], radius: f32, part: Part) -> Mesh {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mesh::tests::{
-        TOLERANCE, assert_close, assert_well_formed, dot, face_normal, sub, triangles,
-    };
+    use crate::maths::portable;
+    use crate::mesh::tests::{TOLERANCE, assert_close, assert_well_formed, face_normal, triangles};
 
     /// The centre of a triangle.
-    fn centroid(t: [[f32; 3]; 3]) -> [f32; 3] {
-        scale(add(add(t[0], t[1]), t[2]), 1.0 / 3.0)
+    fn centroid(t: [Vec3; 3]) -> Vec3 {
+        t.into_iter().sum::<Vec3>() * (1.0 / 3.0)
     }
 
     #[test]
     fn ball_sits_on_its_sphere_and_faces_out() {
-        let center = [0.0, 5.0, 0.0];
+        let center = Vec3::new(0.0, 5.0, 0.0);
         let mesh = ball(center, 3.0, Part::Head);
         assert_well_formed(&mesh);
         assert_eq!((mesh.positions.len(), mesh.triangle_count()), (20, 36));
-        mesh.positions.iter().for_each(|&p| {
-            let offset = sub(p, center);
-            assert_close(dot(offset, offset).sqrt(), 3.0);
-        });
+        mesh.positions
+            .iter()
+            .for_each(|&p| assert_close((Vec3::from(p) - center).length(), 3.0));
         triangles(&mesh).for_each(|t| {
             let normal = face_normal(t);
-            assert!(dot(normal, normal).sqrt() > TOLERANCE, "{t:?} has no area");
-            assert!(
-                dot(normal, sub(centroid(t), center)) > 0.0,
-                "{t:?} faces in"
-            );
+            assert!(normal.length() > TOLERANCE, "{t:?} has no area");
+            assert!(normal.dot(centroid(t) - center) > 0.0, "{t:?} faces in");
         });
     }
 
@@ -162,8 +159,9 @@ mod tests {
         assert_well_formed(&mesh);
         assert_eq!((mesh.positions.len(), mesh.triangle_count()), (12, 12));
         triangles(&mesh).for_each(|t| {
-            let [x, _, z] = centroid(t);
-            assert!(dot(face_normal(t), [x, 0.0, z]) > 0.0, "{t:?} faces in");
+            let middle = centroid(t);
+            let outward = Vec3::new(middle.x, 0.0, middle.z);
+            assert!(face_normal(t).dot(outward) > 0.0, "{t:?} faces in");
         });
     }
 
@@ -174,9 +172,9 @@ mod tests {
             .iter()
             .zip(&mesh.normals)
             .for_each(|(&[x, y, z], &normal)| {
-                assert_close((x * x + z * z).sqrt(), 2.0);
+                assert_close(Vec3::from([x, 0.0, z]).length(), 2.0);
                 assert!(y == 0.0 || y == 10.0);
-                assert_eq!(normal, scale([x, 0.0, z], 0.5));
+                assert_eq!(normal, [x * 0.5, 0.0, z * 0.5]);
             });
     }
 
@@ -189,7 +187,7 @@ mod tests {
                 .all(|&p| p == Part::Head)
         );
         assert!(
-            ball([0.0; 3], 1.0, Part::Stem)
+            ball(Vec3::default(), 1.0, Part::Stem)
                 .parts
                 .iter()
                 .all(|&p| p == Part::Stem)
@@ -198,17 +196,17 @@ mod tests {
 
     #[test]
     fn the_corner_table_turns_in_sixths() {
-        AROUND.iter().enumerate().for_each(|(side, &[x, y, z])| {
-            let angle = std::f32::consts::TAU * side as f32 / SIDES as f32;
-            assert_close(x, angle.cos());
-            assert_close(z, angle.sin());
-            assert_eq!(y, 0.0);
+        AROUND.iter().enumerate().for_each(|(side, corner)| {
+            let angle = std::f64::consts::TAU * side as f64 / SIDES as f64;
+            assert_close(corner.x, portable::cos(angle));
+            assert_close(corner.z, portable::sin(angle));
+            assert_eq!(corner.y, 0.0);
         });
     }
 
     #[test]
     fn the_ball_s_equator_is_level() {
-        let mesh = ball([0.0, 5.0, 0.0], 3.0, Part::Head);
+        let mesh = ball(Vec3::new(0.0, 5.0, 0.0), 3.0, Part::Head);
         let equator = 1 + SIDES * (BANDS / 2 - 1);
         mesh.normals[equator..equator + SIDES]
             .iter()
@@ -221,9 +219,9 @@ mod tests {
             .iter()
             .enumerate()
             .for_each(|(ring, &(sin, cos))| {
-                let angle = std::f32::consts::PI * (ring + 1) as f32 / BANDS as f32;
-                assert_close(sin, angle.sin());
-                assert_close(cos, angle.cos());
+                let angle = std::f64::consts::PI * (ring + 1) as f64 / BANDS as f64;
+                assert_close(sin, portable::sin(angle));
+                assert_close(cos, portable::cos(angle));
             });
     }
 }
