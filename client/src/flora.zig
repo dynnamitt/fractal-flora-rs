@@ -129,6 +129,17 @@ test "a herb reads back the stem length it was given" {
     try std.testing.expectEqual(30, herb.getNumber(.form_trunk_len));
 }
 
+test "each seed grows another plant" {
+    const herb = Species.init(.herb);
+    defer herb.deinit();
+    const first = herb.generate();
+    defer first.deinit();
+    try herb.setNumber(.seed, herb.getNumber(.seed) + 1);
+    const second = herb.generate();
+    defer second.deinit();
+    try std.testing.expect(!std.mem.eql(f32, first.positions(), second.positions()));
+}
+
 test "a refused set is an error with its message, and the old value stays" {
     const herb = Species.init(.herb);
     defer herb.deinit();

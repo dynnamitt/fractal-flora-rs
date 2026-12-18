@@ -96,6 +96,8 @@ typedef uint32_t FloraField;
 #define FloraField_FOLIAGE_PER_TIP 27
 // `foliage.size`
 #define FloraField_FOLIAGE_SIZE 28
+// `seed`: which plant of the species to grow, a whole number.
+#define FloraField_SEED 29
 
 // What a vertex belongs to, so the client can colour by it. New parts are only appended.
 typedef uint8_t FloraPart;

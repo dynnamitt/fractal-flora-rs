@@ -111,6 +111,8 @@ impl FloraField {
     pub const FOLIAGE_PER_TIP: FloraField = FloraField(27);
     /// `foliage.size`
     pub const FOLIAGE_SIZE: FloraField = FloraField(28);
+    /// `seed`: which plant of the species to grow, a whole number.
+    pub const SEED: FloraField = FloraField(29);
 
     /// The field's path, or `None` for an id no field has.
     fn path(self) -> Option<&'static str> {
@@ -122,7 +124,7 @@ impl FloraField {
 }
 
 /// Each field's path, by its `FloraField` id: `FIELD_PATHS[8]` is `form.trunkLen`, `FORM_TRUNK_LEN`.
-const FIELD_PATHS: [&str; 29] = [
+const FIELD_PATHS: [&str; 30] = [
     "form.depth",
     "form.kids",
     "form.phyllo",
@@ -152,6 +154,7 @@ const FIELD_PATHS: [&str; 29] = [
     "foliage.buds",
     "foliage.perTip",
     "foliage.size",
+    "seed",
 ];
 
 /// What a set did.
@@ -448,6 +451,15 @@ mod tests {
     }
 
     #[test]
+    fn the_seed_is_a_number_field() {
+        let herb = Herb::new();
+        assert_eq!(herb.get(FloraField::SEED), 7.0);
+        assert_eq!(herb.set(FloraField::SEED, 9.0), FloraStatus::OK);
+        assert_eq!(herb.get(FloraField::SEED), 9.0);
+        assert_eq!(herb.set(FloraField::SEED, -1.0), FloraStatus::OUT_OF_RANGE);
+    }
+
+    #[test]
     fn each_refusal_has_its_status() {
         let herb = Herb::new();
         assert_eq!(herb.set(FloraField(9999), 1.0), FloraStatus::BAD_ID);
@@ -553,6 +565,7 @@ mod tests {
         assert_eq!(FloraField::FORM_TRUNK_LEN.path(), Some("form.trunkLen"));
         assert_eq!(FloraField::WOOD_DOMES.path(), Some("wood.domes"));
         assert_eq!(FloraField::FOLIAGE_SIZE.path(), Some("foliage.size"));
+        assert_eq!(FloraField::SEED.path(), Some("seed"));
     }
 
     #[test]
@@ -570,6 +583,8 @@ mod tests {
         ]
         .into_iter()
         .flat_map(|(module, names)| names.iter().map(move |name| format!("{module}.{name}")))
+        // The one number no module holds.
+        .chain(["seed".to_owned()])
         .collect();
         assert_eq!(ids, core.iter().map(String::as_str).collect());
     }

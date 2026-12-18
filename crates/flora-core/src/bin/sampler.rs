@@ -1,8 +1,9 @@
 //! `sampler`: reads one species file, prints it resolved, says what is wrong with it, and
 //! writes its mesh as `.obj` beside it.
 
-use flora_core::mesh::generate;
+use flora_core::growth::{MAX_NODES, grow};
 use flora_core::mesh::obj::to_obj;
+use flora_core::mesh::tree::of_tree;
 use flora_core::species::classes::advise;
 use flora_core::species::load;
 use std::ffi::OsString;
@@ -68,7 +69,8 @@ fn run(args: &[OsString]) -> Result<Sampled, (u8, String)> {
         .map_err(|e| (EXIT_INVALID, format!("cannot read {shown}: {e}.")))?;
     let resolved = load(&json).map_err(|e| (EXIT_INVALID, e.to_string()))?;
     let advice = advise(&resolved);
-    let mesh = generate(&resolved);
+    let tree = grow(&resolved);
+    let mesh = of_tree(&tree, &resolved);
     let (code, wrote) = match write_in_place(&mesh_path, &to_obj(&mesh)) {
         Ok(()) => (
             EXIT_OK,
@@ -86,9 +88,15 @@ fn run(args: &[OsString]) -> Result<Sampled, (u8, String)> {
     };
     let out =
         serde_json::to_string_pretty(&resolved).expect("a resolved species serializes") + "\n";
+    let cut_off = tree.capped.then(|| {
+        format!(
+            "The tree was cut off at {MAX_NODES} branches; a lower form.depth or form.kids lets it finish."
+        )
+    });
     let err = advice
         .warnings
         .iter()
+        .chain(&cut_off)
         .map(|warning| format!("warning: {warning}\n"))
         .chain(
             advice

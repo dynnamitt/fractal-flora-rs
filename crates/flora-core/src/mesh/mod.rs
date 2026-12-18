@@ -3,22 +3,23 @@
 //! `f32`, Y up, centimetres, counter-clockwise front faces. No colours: every vertex carries the
 //! [`Part`] it belongs to, and the viewer picks a colour per part.
 
+use crate::growth::grow;
 use crate::species::Resolved;
 use crate::species::kinds::Choice;
 use serde::Serialize;
 
 pub mod obj;
 pub mod shapes;
-pub mod sunflower;
+pub mod tree;
 
 /// What a vertex belongs to; the viewer colours by it.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Part {
-    /// The stem.
+    /// Stems, trunks and branches.
     Stem,
-    /// The flower head.
+    /// A flower head. No species grows one yet; the id stays, as C knows it.
     Head,
 }
 
@@ -62,14 +63,14 @@ impl Mesh {
     }
 }
 
-/// The mesh of a species: the one way a mesh is made from a species. For now it is the sunflower,
-/// a stem and its head; what grows changes, this signature doesn't.
+/// The mesh of a species: grown, then drawn. What grows changes from part to part of the book,
+/// this signature doesn't.
 ///
 /// - `resolved`: the species.
 ///
 /// Returns its mesh.
 pub fn generate(resolved: &Resolved) -> Mesh {
-    sunflower::sunflower(resolved)
+    tree::of_tree(&grow(resolved), resolved)
 }
 
 /// A vertex count or position as a mesh index.
@@ -95,12 +96,16 @@ pub(crate) mod tests {
     /// Lengths and coordinates agree within this.
     pub(crate) const TOLERANCE: f64 = 1e-5;
     /// The sunflower example species.
-    pub(crate) const SUNFLOWER: &str = include_str!("../../../../examples/sunflower.json");
+    const SUNFLOWER: &str = include_str!("../../../../examples/sunflower.json");
 
     #[test]
-    fn generate_grows_the_sunflower_for_now() {
+    fn generate_draws_the_species_grown_tree() {
         let resolved = crate::species::load(SUNFLOWER).unwrap();
-        assert_eq!(generate(&resolved), sunflower::sunflower(&resolved));
+        let mesh = generate(&resolved);
+        assert_well_formed(&mesh);
+        let top = mesh.positions.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
+        // The stem alone is trunkLen, 40 cm; the branches reach past it.
+        assert!(top > 60.0, "{top}");
     }
 
     /// Asserts `got` is `want` within [`TOLERANCE`].

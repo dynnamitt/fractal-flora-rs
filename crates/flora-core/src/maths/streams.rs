@@ -48,6 +48,15 @@ impl BranchKey {
     pub fn stream(self, stream: Stream) -> Mulberry32 {
         Mulberry32::new(self.0 ^ stream as u32)
     }
+
+    /// The first draw of one of this branch's streams, for a decision that needs no more.
+    ///
+    /// - `stream`: which decision the draw is for.
+    ///
+    /// Returns a number in `[0, 1)`, the same every time.
+    pub fn draw(self, stream: Stream) -> f64 {
+        self.stream(stream).next().expect("a stream never ends")
+    }
 }
 
 /// The kinds of decision a branch draws for, each with its own stream. A variant's value is the

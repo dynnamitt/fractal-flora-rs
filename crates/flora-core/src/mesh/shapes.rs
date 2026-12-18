@@ -1,6 +1,7 @@
 //! The low-poly shapes a plant is made of. Every round shape has [`SIDES`] segments around.
 
 use super::{Mesh, Part, vertex_index};
+use crate::maths::frame::{Frame, Joint};
 use crate::maths::vector::Vec3;
 use std::f64::consts::FRAC_1_SQRT_2;
 
@@ -19,7 +20,8 @@ const RING_SIN_COS: [(f64, f64); BANDS - 1] = [
 /// √3 / 2: the sine of 60°.
 const SIN_60: f64 = 0.866_025_403_784_438_6;
 /// The unit direction of each of the [`SIDES`] corners around the Y axis, turning from +X toward
-/// +Z in sixths of a turn: `(cos a, 0, sin a)`, written out so no corner costs a sine.
+/// +Z in sixths of a turn: `(cos a, 0, sin a)`, written out so no corner costs a sine. A swept
+/// tube reads x as its frame's binormal and z as its normal.
 const AROUND: [Vec3; SIDES] = [
     Vec3::new(1.0, 0.0, 0.0),
     Vec3::new(0.5, 0.0, SIN_60),
@@ -36,7 +38,7 @@ fn corner_pair(side: usize) -> [u32; 2] {
 }
 
 /// The two triangles of the quad between ring `lower` and ring `upper` at corner `side`, wound
-/// so the quad faces out of a Y-axis shape whose corners turn from +X toward +Z.
+/// so the quad faces out of a shape whose corners turn from +X toward +Z as its axis runs along +Y.
 ///
 /// - `lower`, `upper`: the index of each ring's corner 0; a ring's corners are consecutive.
 /// - `side`: the quad's first corner, `0..SIDES`.
@@ -54,30 +56,55 @@ fn quad(lower: u32, upper: u32, side: usize) -> [u32; 6] {
     ]
 }
 
-/// A tube along +Y from `y = 0`: two rings of [`SIDES`] corners, open at both ends.
+/// The directions from a branch's axis to the corners of the ring around it.
+fn outward(frame: Frame) -> [Vec3; SIDES] {
+    AROUND.map(|corner| frame.binormal() * corner.x + frame.normal * corner.z)
+}
+
+/// A tube swept along an axis: one ring of [`SIDES`] corners per joint, open at both ends.
 ///
-/// - `radius`: the distance from the axis to each corner.
-/// - `height`: the length along +Y.
+/// - `rings`: each joint of the axis, with the tube's radius there; at least 2 make a surface.
 /// - `part`: what every vertex belongs to.
 ///
-/// Returns 12 vertices with normals pointing straight away from the axis, and 12 triangles
-/// facing out.
-pub fn tube(radius: f64, height: f64, part: Part) -> Mesh {
-    let (positions, normals): (Vec<_>, Vec<_>) = [0.0, height]
-        .iter()
-        .flat_map(|&y| {
-            AROUND.iter().map(move |&direction| {
-                let position = Vec3::new(0.0, y, 0.0) + direction * radius;
-                (position.to_f32(), direction.to_f32())
-            })
+/// Returns 6 vertices per ring, with normals pointing straight away from the axis, and 12
+/// triangles between each ring and the next, facing out.
+pub fn sweep(rings: impl IntoIterator<Item = (Joint, f64)>, part: Part) -> Mesh {
+    let (positions, normals): (Vec<_>, Vec<_>) = rings
+        .into_iter()
+        .flat_map(|(joint, radius)| {
+            outward(joint.frame).map(|out| ((joint.position + out * radius).to_f32(), out.to_f32()))
         })
         .unzip();
+    let ring = |index: usize| vertex_index(index * SIDES);
+    let gaps = (positions.len() / SIDES).saturating_sub(1);
     Mesh {
         parts: vec![part; positions.len()],
         positions,
         normals,
-        indices: (0..SIDES)
-            .flat_map(|side| quad(0, vertex_index(SIDES), side))
+        indices: (0..gaps * SIDES)
+            .flat_map(|face| quad(ring(face / SIDES), ring(face / SIDES + 1), face % SIDES))
+            .collect(),
+    }
+}
+
+/// A flat cap that closes the end of a tube.
+///
+/// - `joint`: the end of the tube's axis.
+/// - `radius`: the tube's radius there.
+/// - `part`: what every vertex belongs to.
+///
+/// Returns 6 vertices on the tube's last ring, with normals along the axis, and 4 triangles that
+/// face out of the tube.
+pub fn cap(joint: Joint, radius: f64, part: Part) -> Mesh {
+    Mesh {
+        positions: outward(joint.frame)
+            .map(|out| (joint.position + out * radius).to_f32())
+            .to_vec(),
+        normals: vec![joint.frame.tangent.to_f32(); SIDES],
+        parts: vec![part; SIDES],
+        // A fan from corner 0.
+        indices: (1..SIDES - 1)
+            .flat_map(|side| [vertex_index(side), 0, vertex_index(side + 1)])
             .collect(),
     }
 }
@@ -129,6 +156,7 @@ pub fn ball(center: Vec3, radius: f64, part: Part) -> Mesh {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::growth::tests::tree_of;
     use crate::maths::portable;
     use crate::mesh::tests::{TOLERANCE, assert_close, assert_well_formed, face_normal, triangles};
 
@@ -153,35 +181,71 @@ mod tests {
         });
     }
 
-    #[test]
-    fn tube_has_six_sides_and_faces_out() {
-        let mesh = tube(2.0, 10.0, Part::Stem);
-        assert_well_formed(&mesh);
-        assert_eq!((mesh.positions.len(), mesh.triangle_count()), (12, 12));
-        triangles(&mesh).for_each(|t| {
-            let middle = centroid(t);
-            let outward = Vec3::new(middle.x, 0.0, middle.z);
-            assert!(face_normal(t).dot(outward) > 0.0, "{t:?} faces in");
-        });
+    /// An upright tube of two rings, as joints: 10 tall, radius 2 below and 1 above.
+    fn upright() -> [(Joint, f64); 2] {
+        [(0.0, 2.0), (10.0, 1.0)].map(|(height, radius)| {
+            let joint = Joint {
+                position: Vec3::new(0.0, height, 0.0),
+                frame: Frame::UPRIGHT,
+            };
+            (joint, radius)
+        })
     }
 
     #[test]
-    fn tube_corners_sit_on_its_radius_and_normals_point_away() {
-        let mesh = tube(2.0, 10.0, Part::Stem);
+    fn sweep_puts_a_ring_of_six_at_every_joint() {
+        let mesh = sweep(upright(), Part::Stem);
+        assert_well_formed(&mesh);
+        assert_eq!((mesh.positions.len(), mesh.triangle_count()), (12, 12));
         mesh.positions
             .iter()
             .zip(&mesh.normals)
-            .for_each(|(&[x, y, z], &normal)| {
-                assert_close(Vec3::from([x, 0.0, z]).length(), 2.0);
-                assert!(y == 0.0 || y == 10.0);
-                assert_eq!(normal, [x * 0.5, 0.0, z * 0.5]);
+            .enumerate()
+            .for_each(|(corner, (&[x, y, z], &normal))| {
+                let (joint, radius) = upright()[corner / SIDES];
+                assert_close(y.into(), joint.position.y);
+                assert_close(Vec3::from([x, 0.0, z]).length(), radius);
+                assert_close(
+                    (Vec3::from(normal) * radius - Vec3::from([x, 0.0, z])).length(),
+                    0.0,
+                );
             });
+    }
+
+    #[test]
+    fn a_cap_covers_the_whole_ring_and_faces_out_of_the_tube() {
+        let end = tree_of(r#""form":{"depth":1}"#).nodes[1].end();
+        let mesh = cap(end, 2.0, Part::Stem);
+        assert_well_formed(&mesh);
+        assert_eq!((mesh.positions.len(), mesh.triangle_count()), (6, 4));
+        let area: f64 = triangles(&mesh)
+            .map(|t| face_normal(t).dot(end.frame.tangent) / 2.0)
+            .sum();
+        // A hexagon of radius 2: six triangles with sides of 2.
+        assert_close(area, 6.0 * SIN_60 * 2.0);
+    }
+
+    #[test]
+    fn a_bent_sweep_faces_out_all_the_way() {
+        let tree = tree_of(r#""form":{"depth":1},"noise":{"wobble":0.5}"#);
+        let joints = &tree.nodes[0].joints;
+        let mesh = sweep(joints.iter().map(|&joint| (joint, 0.5)), Part::Stem);
+        assert_well_formed(&mesh);
+        assert_eq!(mesh.triangle_count(), 12 * (joints.len() - 1));
+        triangles(&mesh).enumerate().for_each(|(face, t)| {
+            let step = face / (2 * SIDES);
+            let axis = (joints[step].position + joints[step + 1].position) * 0.5;
+            assert!(
+                face_normal(t).dot(centroid(t) - axis) > 0.0,
+                "face {face} looks in"
+            );
+        });
     }
 
     #[test]
     fn every_shape_carries_the_part_it_is_given() {
         assert!(
-            tube(1.0, 1.0, Part::Head)
+            sweep(upright(), Part::Head)
                 .parts
                 .iter()
                 .all(|&p| p == Part::Head)

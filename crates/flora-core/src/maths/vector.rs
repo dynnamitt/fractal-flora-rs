@@ -1,5 +1,6 @@
 //! `Vec3`: a point or a direction in space, three `f64`s that are copied, never allocated.
 
+use super::portable;
 use std::iter::Sum;
 use std::ops::{Add, Mul, Sub};
 
@@ -45,6 +46,25 @@ impl Vec3 {
     /// The length, by Pythagoras.
     pub fn length(self) -> f64 {
         self.dot(self).sqrt()
+    }
+
+    /// The unit vector that points the same way.
+    ///
+    /// Returns it, or `None` for a vector without length, which points nowhere.
+    pub fn normalized(self) -> Option<Vec3> {
+        let length = self.length();
+        (length > 0.0).then(|| Vec3::new(self.x / length, self.y / length, self.z / length))
+    }
+
+    /// This vector turned around an axis, counter-clockwise seen from the axis' tip.
+    ///
+    /// - `axis`: a unit vector.
+    /// - `angle`: how far, in radians.
+    ///
+    /// Returns it by Rodrigues' formula: the part along the axis stays, the rest goes round.
+    pub fn rotated(self, axis: Vec3, angle: f64) -> Vec3 {
+        let (sin, cos) = (portable::sin(angle), portable::cos(angle));
+        self * cos + axis.cross(self) * sin + axis * (axis.dot(self) * (1.0 - cos))
     }
 
     /// The vector as a mesh stores it: each coordinate rounded to `f32` once.
@@ -122,6 +142,24 @@ mod tests {
     #[test]
     fn length_is_pythagoras() {
         assert_eq!(Vec3::new(2.0, 3.0, 6.0).length(), 7.0);
+    }
+
+    #[test]
+    fn normalized_keeps_the_direction_and_a_point_has_none() {
+        assert_eq!(
+            Vec3::new(0.0, 3.0, 4.0).normalized(),
+            Some(Vec3::new(0.0, 0.6, 0.8))
+        );
+        assert_eq!(Vec3::default().normalized(), None);
+    }
+
+    #[test]
+    fn rotated_turns_by_the_right_hand() {
+        let quarter = std::f64::consts::FRAC_PI_2;
+        let near = |a: Vec3, b: Vec3| assert!((a - b).length() < 1e-12, "{a:?} is not {b:?}");
+        near(X.rotated(Z, quarter), Y);
+        near(Y.rotated(X, quarter), Z);
+        near((X + Z).rotated(Z, quarter), Y + Z);
     }
 
     #[test]

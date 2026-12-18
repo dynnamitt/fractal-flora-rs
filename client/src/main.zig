@@ -26,12 +26,14 @@ const sunflower = [_]struct { flora.Field, f64 }{
 /// How far one press of up or down changes `form.trunkLen`, in centimetres: steps of 2 from the
 /// sunflower's 40 reach every even length down to the hard range's 2.
 const trunk_step = 2;
+/// How far one press of S moves `seed`: the next plant of the same species.
+const seed_step = 1;
 
 /// Up: meshes are Y up, and the plant turns around this axis.
 const up_axis: rl.Vector3 = .{ .x = 0, .y = 1, .z = 0 };
 // The camera looks at half the first mesh's height, from `camera_back` of its height
 // out on x and z and `camera_up` of it up.
-const camera_back = 1.0;
+const camera_back = 1.25;
 const camera_up = 0.6;
 const camera_fovy = 45;
 const grid_slices = 10;
@@ -61,8 +63,16 @@ pub fn main() !void {
     const plant = sim.spawnPlant(world);
 
     while (!rl.windowShouldClose()) {
-        const step: f64 = if (pressed(.up)) trunk_step else if (pressed(.down)) -trunk_step else 0;
-        if (step != 0 and grewTrunk(species, step)) {
+        // One key per frame: up, down or S.
+        const grew = if (pressed(.up))
+            stepped(species, .form_trunk_len, trunk_step)
+        else if (pressed(.down))
+            stepped(species, .form_trunk_len, -trunk_step)
+        else if (pressed(.s))
+            stepped(species, .seed, seed_step)
+        else
+            false;
+        if (grew) {
             rl.unloadModel(model);
             model = try modelOf(species.generate());
         }
@@ -81,10 +91,10 @@ fn pressed(key: rl.KeyboardKey) bool {
     return rl.isKeyPressed(key) or rl.isKeyPressedRepeat(key);
 }
 
-/// Whether the species took `step` more centimetres of stem. A refused step leaves the species,
-/// and so the plant, as it was; `errorText` says why.
-fn grewTrunk(species: *flora.Species, step: f64) bool {
-    species.setNumber(.form_trunk_len, species.getNumber(.form_trunk_len) + step) catch return false;
+/// Whether `field` moved by `step`, so the plant has to grow again. A refused step leaves the
+/// species, and so the plant, as it was; `errorText` says why.
+fn stepped(species: *flora.Species, field: flora.Field, step: f64) bool {
+    species.setNumber(field, species.getNumber(field) + step) catch return false;
     return true;
 }
 
@@ -99,10 +109,13 @@ fn drawPlant(camera: rl.Camera3D, model: rl.Model, yaw: f32) void {
     rl.drawGrid(grid_slices, grid_spacing);
 }
 
-/// The stem length and the keys that change it, and the last refusal's message.
+/// The stem length, the seed and the keys that change them, and the last refusal's message.
 fn drawText(species: *const flora.Species) void {
     var line_buffer: [line_buffer_length]u8 = undefined;
-    const line = std.fmt.bufPrintSentinel(&line_buffer, "form.trunkLen = {d} cm  (up / down)", .{species.getNumber(.form_trunk_len)}, 0) catch "form.trunkLen";
+    const line = std.fmt.bufPrintSentinel(&line_buffer, "form.trunkLen = {d} cm  (up / down)   seed = {d}  (S)", .{
+        species.getNumber(.form_trunk_len),
+        species.getNumber(.seed),
+    }, 0) catch "form.trunkLen";
     rl.drawText(line, margin, margin, font_size, rl.getColor(text_rgba));
     if (species.errorText()) |refused| rl.drawText(refused, margin, height - margin - font_size, font_size, rl.getColor(refused_rgba));
 }

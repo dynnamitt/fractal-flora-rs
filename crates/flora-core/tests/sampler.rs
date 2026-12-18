@@ -52,9 +52,10 @@ fn sunflower_resolves_without_advice() {
     assert_eq!(
         (
             resolved["form"]["trunkLen"].as_f64(),
-            resolved["foliage"]["perTip"].as_u64()
+            resolved["foliage"]["perTip"].as_u64(),
+            resolved["seed"].as_u64()
         ),
-        (Some(40.0), Some(8))
+        (Some(40.0), Some(8), Some(7))
     );
 }
 
@@ -98,6 +99,17 @@ fn advice_goes_to_stderr() {
 }
 
 #[test]
+fn a_tree_cut_off_at_the_cap_is_a_warning() {
+    let species = copy_to_tmp("capped", &input("too-many-branches.json"), "capped.json");
+    let (code, _, err) = run(&[&species]);
+    assert_eq!(code, 0, "{err}");
+    assert!(
+        err.contains("warning: The tree was cut off at 24000 branches; a lower form.depth or form.kids lets it finish.\n"),
+        "{err}"
+    );
+}
+
+#[test]
 fn missing_file_names_it() {
     let (code, _, err) = run(&["nope.json"]);
     assert_eq!(code, 1);
@@ -124,9 +136,15 @@ fn sampler_writes_the_obj_beside_the_input() {
     let mesh_path = species.with_extension("obj");
     let obj = std::fs::read_to_string(&mesh_path).expect("the obj was written");
     assert!(obj.starts_with("# fractal-flora sampler\n"));
+    let lines = |kind: &str| obj.lines().filter(|line| line.starts_with(kind)).count();
+    let (vertices, triangles) = (lines("v "), lines("f "));
+    assert!(vertices > 1000, "a whole plant, not a stem: {vertices}");
     assert_eq!(
         err,
-        format!("wrote {}: 32 vertices, 48 triangles\n", mesh_path.display())
+        format!(
+            "wrote {}: {vertices} vertices, {triangles} triangles\n",
+            mesh_path.display()
+        )
     );
 }
 

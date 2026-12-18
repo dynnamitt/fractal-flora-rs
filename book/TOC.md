@@ -133,16 +133,17 @@ draws it, with no JSON and no `.obj` in between.
 ## Part V: Growing the tree (`build`)
 
 **Part goal:** the sunflower's one stem becomes a grown tree; `sampler` and the client draw it through the same `Mesh`.
+A species carries a `seed`, so one file is one plant.
 
-24. **An index arena.** `Vec<Node>` with `NodeId`; a queue that is walked while it grows becomes an index loop under the borrow checker [P3].
+24. **An index arena.** `Vec<Node>` with `NodeId`; a queue that is walked while it grows becomes an index loop under the borrow checker [P3]; siblings lie side by side, so a node's children are a slice.
     [RPL 4.1](https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html), [RPL 8.1](https://doc.rust-lang.org/book/ch08-01-vectors.html)
 25. **The `KIDS` table and Leonardo's rule.** `side_max`, and the leader kept at `LEAD_MIN` (the rule Part I's advice already warns about)
-26. **World rules.** Gravity and light at each sub-step; the `T`/`N` frame with `reorth`
-27. **Relative rules.** Phyllotaxis as a `match`, jitter, bud death; `fn azimuths(Phyllo) -> impl Iterator<Item = f32>`, `impl Trait` in return position.
+26. **World rules.** The species' `seed` (and `FloraField_SEED` in C); gravity and light at each sub-step; the tangent and normal `Frame`, kept square
+27. **Relative rules.** Phyllotaxis as a `match`, jitter, bud death; `fn azimuths(…) -> impl Iterator<Item = f64>`, `impl Trait` in return position. The grown tree becomes the mesh: one swept tube per branch.
     [RPL 6.2](https://doc.rust-lang.org/book/ch06-02-match.html), [RPL 10.2](https://doc.rust-lang.org/book/ch10-02-traits.html)
 28. **Self-pruning stubs.** The salted stub stream
 29. **Strahler order and shoot age.** One reverse pass over the arena; BFS order doesn't give contiguous subtrees, so no [P13]
-30. **Caps and bounds.** `MAXN`: a `capped` flag or a `Result`?
+30. **Caps and bounds.** `MAX_NODES` sets a `capped` flag, not an `Err`: a tree cut off is still a plant
 31. **Golden trees.** `insta` snapshots of pine, white, maple, noisy and fractal [P6]; seed sweeps [P8]
 
 - *Learn more (placeholder):* generational arenas (slotmap) · Horton–Strahler · Leonardo's rule (Eloy 2011) · L-systems and space colonisation
