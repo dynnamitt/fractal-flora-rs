@@ -5,6 +5,7 @@ resolver = "3"
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
 
 # std's transcendental maths differs between platforms: `clippy.toml` lists it, and this makes
 # Clippy refuse it rather than warn. Take it from `flora_core::maths::portable` instead.
