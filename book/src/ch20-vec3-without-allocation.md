@@ -223,8 +223,28 @@ const AROUND: [Vec3; SIDES] = [
 ```
 
 `const fn new` is what makes this compile: the table is still worked out by the compiler, only now
-its rows are `Vec3`s and `SIN_60` carries all the digits an `f64` can hold. The ball's ring angles
-sit in a table of their own, `RING_SIN_COS`, which moved to `f64` the same way.
+its rows are `Vec3`s and `SIN_60` carries all the digits an `f64` can hold.
+
+The ball's ring angles get a table of their own, for the same reason.
+[Chapter 12](ch12-a-low-poly-ball.md#the-unit-sphere-comes-first) worked them out with `sin_cos`,
+and it showed: every equator normal pointed a hair below level, `vn 1 -0.00000004371139 0`. There
+are only three rings, at 45°, 90° and 135°, and all six numbers can be written down exactly:
+
+**`crates/flora-core/src/mesh/shapes.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch20/crates/flora-core/src/mesh/shapes.rs))
+
+```rust
+/// `(sin, cos)` of each ring's angle down from the north pole, a quarter turn per [`BANDS`]:
+/// 45°, 90° and 135°, written out so the equator lies exactly level.
+const RING_SIN_COS: [(f64, f64); BANDS - 1] = [
+    (FRAC_1_SQRT_2, FRAC_1_SQRT_2),
+    (1.0, 0.0),
+    (FRAC_1_SQRT_2, -FRAC_1_SQRT_2),
+];
+```
+
+`FRAC_1_SQRT_2` is std's 1/√2 (from `std::f64::consts`): the sine and the cosine of 45°. The
+equator's row is `(1.0, 0.0)` as written, not the result of a `cos`, so its normals now read
+`vn 1 0 0`, and drawing a ball costs no sine at all.
 
 The tube shows the new shape of a vertex:
 
