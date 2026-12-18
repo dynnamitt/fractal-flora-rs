@@ -2,6 +2,7 @@
 //! [`Node`] in one `Vec`, and branches name each other by [`NodeId`], never by reference.
 
 pub mod fork;
+pub mod prune;
 pub mod world;
 
 use crate::maths::portable;
@@ -10,6 +11,7 @@ use crate::maths::vector::Vec3;
 use crate::species::Resolved;
 use crate::species::kinds::{Phyllo, Taper};
 use fork::{Kid, KidDraws, azimuths, kid_draws, kids_of, roll};
+use prune::{STUB_END, STUB_LENGTH_PER_RADIUS, is_shaded, shade_height};
 use std::ops::{Index, Range};
 use world::{Frame, Joint, path};
 
@@ -39,6 +41,8 @@ pub struct Node {
     pub start_radius: f64,
     /// Its radius where it ends, at the fork or the tip.
     pub end_radius: f64,
+    /// Whether shade killed it back to a stub: short, bare and without children.
+    pub stub: bool,
     /// The points of its axis, from its start to its end.
     pub joints: Vec<Joint>,
     /// Where its children lie in the arena: side by side, as they were pushed together.
@@ -89,12 +93,16 @@ struct Shoot {
     radius: f64,
     /// Its azimuth around its parent, which its own fork turns on from.
     azimuth: f64,
+    /// Whether shade has killed it already.
+    stub: bool,
 }
 
 /// What stays the same for every branch of one plant: its species, and the children of its forks.
 struct Habit<'species> {
     species: &'species Resolved,
     kids: Vec<Kid>,
+    /// How high the shade reaches, if the species is pruned.
+    shade: Option<f64>,
 }
 
 impl Habit<'_> {
@@ -111,16 +119,19 @@ impl Habit<'_> {
             length: self.species.form.trunk_len,
             radius: self.species.form.base_r,
             azimuth: 0.0,
+            stub: false,
         }
     }
 
     /// A shoot's radius at its end. Continuous taper narrows it to where its leader starts, so an
     /// axis has no step.
     fn end_radius(&self, shoot: Shoot) -> f64 {
-        match self.species.wood.taper {
-            Taper::Continuous => shoot.radius * self.kids[0].radius,
-            Taper::Stepped => shoot.radius * STEPPED_END,
-        }
+        let kept = match (shoot.stub, self.species.wood.taper) {
+            (true, _) => STUB_END,
+            (false, Taper::Continuous) => self.kids[0].radius,
+            (false, Taper::Stepped) => STEPPED_END,
+        };
+        shoot.radius * kept
     }
 
     /// The radius the children of a shoot share out: where the fork takes its wood from.
@@ -131,10 +142,10 @@ impl Habit<'_> {
         }
     }
 
-    /// Whether a shoot forks at its end, or is a tip: the last generation, or too thin.
+    /// Whether a shoot forks at its end, or is a tip: dead, of the last generation, or too thin.
     fn forks(&self, shoot: Shoot) -> bool {
         let form = &self.species.form;
-        shoot.generation < form.depth && self.end_radius(shoot) >= form.min_r
+        !shoot.stub && shoot.generation < form.depth && self.end_radius(shoot) >= form.min_r
     }
 
     /// The shoots a shoot puts out at its end, the leader first: none at a tip, and one fewer for
@@ -156,17 +167,28 @@ impl Habit<'_> {
             .filter(move |&(((kid, _), draws), _)| !self.dies(kid, generation, draws))
             .map(move |(((kid, around), draws), index)| {
                 let azimuth = around + self.azimuth_jitter(draws);
+                let key = shoot.key.child(index);
+                let length = shoot.length * kid.length * self.stretch(draws);
+                let radius = self.fork_radius(shoot) * kid.radius;
+                let stub = !kid.leads
+                    && self
+                        .shade
+                        .is_some_and(|shade| is_shaded(end.position.y, shade, key));
                 Shoot {
                     parent: Some(id),
-                    key: shoot.key.child(index),
+                    key,
                     generation,
                     start: Joint {
                         position: end.position,
                         frame: self.aimed(end.frame, kid, azimuth, draws),
                     },
-                    length: shoot.length * kid.length * self.stretch(draws),
-                    radius: self.fork_radius(shoot) * kid.radius,
+                    length: match stub {
+                        true => length.min(radius * STUB_LENGTH_PER_RADIUS),
+                        false => length,
+                    },
+                    radius,
                     azimuth,
+                    stub,
                 }
             })
     }
@@ -227,6 +249,7 @@ pub fn grow(resolved: &Resolved) -> Tree {
     let habit = Habit {
         species: resolved,
         kids: kids_of(&resolved.form),
+        shade: shade_height(resolved),
     };
     // Imperative on purpose [P3]: the queue grows while it is walked, so an iterator over it
     // would still borrow it at the `extend`. `nodes.len()` is the index: the next shoot to grow.
@@ -250,6 +273,7 @@ pub fn grow(resolved: &Resolved) -> Tree {
             length: shoot.length,
             start_radius: shoot.radius,
             end_radius: habit.end_radius(shoot),
+            stub: shoot.stub,
             joints,
             kids: first_kid..shoots.len(),
         });
@@ -453,6 +477,56 @@ pub(crate) mod tests {
         assert!(lengths(0.0).iter().all(|&length| length == 16.0 * 0.618));
         assert!(lengths(0.5).windows(2).all(|pair| pair[0] != pair[1]));
         assert!(lengths(0.5).iter().all(|&length| length > 0.0));
+    }
+
+    /// The wild pine of the test species, grown from `seed`.
+    fn wild_pine(seed: u32) -> Tree {
+        let species = load(include_str!("../../tests/species/wildpine.json")).unwrap();
+        grow(&Resolved { seed, ..species })
+    }
+
+    /// How many branches of a tree are stubs.
+    fn stubs(tree: &Tree) -> usize {
+        tree.nodes.iter().filter(|node| node.stub).count()
+    }
+
+    #[test]
+    fn shade_kills_the_wild_pines_low_branches() {
+        assert_eq!([7, 11, 23].map(|seed| stubs(&wild_pine(seed))), [31, 7, 6]);
+    }
+
+    #[test]
+    fn without_pruning_there_are_no_stubs() {
+        assert_eq!(stubs(&tree_of(r#""world":{"prune":0}"#)), 0);
+    }
+
+    #[test]
+    fn a_stub_is_a_short_side_branch_without_children() {
+        let tree = wild_pine(7);
+        let stubs: Vec<NodeId> = ids(&tree).filter(|&id| tree[id].stub).collect();
+        assert!(!stubs.is_empty());
+        stubs.iter().for_each(|&id| {
+            let node = &tree[id];
+            assert!(tree.kids(id).is_empty(), "{id:?}");
+            assert!(node.length <= node.start_radius * 2.5, "{id:?}");
+            assert_eq!(node.end_radius, node.start_radius * 0.55, "{id:?}");
+        });
+    }
+
+    #[test]
+    fn pruning_leaves_the_branches_above_the_shade_alone() {
+        let pruned = |prune| {
+            still_tree_of(&format!(
+                r#""form":{{"depth":5,"deflect":0}},"world":{{"prune":{prune}}}"#
+            ))
+        };
+        let (bare, full) = (pruned(0.5), pruned(0.0));
+        let top = |tree: &Tree| {
+            let last = tree.nodes.iter().filter(|node| node.generation == 5);
+            last.map(|node| node.end().position.y).fold(0.0, f64::max)
+        };
+        assert!(stubs(&bare) > 0 && bare.nodes.len() < full.nodes.len());
+        assert_eq!(top(&bare), top(&full));
     }
 
     #[test]
