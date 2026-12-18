@@ -99,6 +99,17 @@ fn advice_goes_to_stderr() {
 }
 
 #[test]
+fn a_tree_cut_off_at_the_cap_is_a_warning() {
+    let species = copy_to_tmp("capped", &input("too-many-branches.json"), "capped.json");
+    let (code, _, err) = run(&[&species]);
+    assert_eq!(code, 0, "{err}");
+    assert!(
+        err.contains("warning: The tree was cut off at 24000 branches; a lower form.depth or form.kids lets it finish.\n"),
+        "{err}"
+    );
+}
+
+#[test]
 fn missing_file_names_it() {
     let (code, _, err) = run(&["nope.json"]);
     assert_eq!(code, 1);

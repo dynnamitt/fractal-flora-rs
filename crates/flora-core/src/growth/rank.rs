@@ -131,13 +131,13 @@ mod tests {
             let tree = still_tree_of(r#""form":{"depth":1}"#);
             let nodes = tree
                 .nodes
-                .into_iter()
+                .iter()
                 .map(|node| Node {
                     stub: stub && node.generation == 1,
-                    ..node
+                    ..node.clone()
                 })
                 .collect();
-            Tree { nodes }.ranks()[0].shoot_age
+            Tree { nodes, ..tree }.ranks()[0].shoot_age
         };
         assert_eq!((ranks(true), ranks(false)), (None, Some(1)));
     }

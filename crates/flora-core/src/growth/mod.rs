@@ -1,6 +1,7 @@
 //! Growth: a species becomes a tree, branch by branch. The tree is an arena: every branch is a
 //! [`Node`] in one `Vec`, and branches name each other by [`NodeId`], never by reference.
 
+pub mod bounds;
 pub mod fork;
 pub mod prune;
 pub mod rank;
@@ -22,6 +23,8 @@ const DEATH_RISE: f64 = 1.5;
 const LEADER_DEATH: f64 = 0.35;
 /// How much of the angle jitter reaches a leader.
 const LEADER_JITTER: f64 = 0.5;
+/// The most branches a tree grows; the hard ranges of `form.depth` and `form.kids` allow far more.
+pub const MAX_NODES: usize = 24_000;
 /// How much of its start radius a branch keeps to its end when the taper is stepped.
 const STEPPED_END: f64 = 0.94;
 
@@ -62,6 +65,8 @@ impl Node {
 pub struct Tree {
     /// Every branch; the trunk is the first.
     pub nodes: Vec<Node>,
+    /// Whether growth stopped at [`MAX_NODES`] with shoots still waiting.
+    pub capped: bool,
 }
 
 impl Tree {
@@ -245,7 +250,7 @@ impl Habit<'_> {
 ///
 /// - `resolved`: the species.
 ///
-/// Returns its tree.
+/// Returns its tree, cut off and marked [`Tree::capped`] if it reaches [`MAX_NODES`].
 pub fn grow(resolved: &Resolved) -> Tree {
     let habit = Habit {
         species: resolved,
@@ -257,7 +262,9 @@ pub fn grow(resolved: &Resolved) -> Tree {
     // Copying the shoot out ends the borrow.
     let mut shoots = vec![habit.trunk()];
     let mut nodes = Vec::new();
-    while let Some(&shoot) = shoots.get(nodes.len()) {
+    while nodes.len() < MAX_NODES
+        && let Some(&shoot) = shoots.get(nodes.len())
+    {
         let joints = path(
             shoot.start,
             shoot.length,
@@ -276,10 +283,14 @@ pub fn grow(resolved: &Resolved) -> Tree {
             end_radius: habit.end_radius(shoot),
             stub: shoot.stub,
             joints,
-            kids: first_kid..shoots.len(),
+            // Shoots past the cap never grow, so no branch may name them.
+            kids: first_kid.min(MAX_NODES)..shoots.len().min(MAX_NODES),
         });
     }
-    Tree { nodes }
+    Tree {
+        capped: nodes.len() < shoots.len(),
+        nodes,
+    }
 }
 
 #[cfg(test)]
@@ -528,6 +539,23 @@ pub(crate) mod tests {
         };
         assert!(stubs(&bare) > 0 && bare.nodes.len() < full.nodes.len());
         assert_eq!(top(&bare), top(&full));
+    }
+
+    #[test]
+    fn a_tree_past_the_cap_is_cut_off_and_says_so() {
+        let tree = still_tree_of(r#""form":{"depth":12,"kids":8,"baseR":8,"minR":0.02}"#);
+        assert!(tree.capped);
+        assert_eq!(tree.nodes.len(), MAX_NODES);
+        // Every child there is has its parent, and no slice reaches past the arena.
+        let kids: usize = ids(&tree).map(|id| tree.kids(id).len()).sum();
+        assert_eq!(kids, MAX_NODES - 1);
+        assert_eq!(tree.ranks().len(), MAX_NODES);
+    }
+
+    #[test]
+    fn a_tree_under_the_cap_is_whole() {
+        let tree = still_tree_of(r#""form":{"depth":12,"baseR":8,"minR":0.02}"#);
+        assert_eq!((tree.nodes.len(), tree.capped), (8191, false));
     }
 
     #[test]

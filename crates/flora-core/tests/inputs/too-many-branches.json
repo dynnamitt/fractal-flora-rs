@@ -1,0 +1,5 @@
+{
+  "class": "experimental",
+  "form": { "depth": 12, "kids": 8, "baseR": 8, "minR": 0.02 },
+  "noise": { "death": 0 }
+}
