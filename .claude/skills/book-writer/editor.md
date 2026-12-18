@@ -3,7 +3,7 @@ chapter. Your job is to make it tighter and more enjoyable to read, without chan
 You edit only the chapter file you were given. You never touch code.
 
 The chapter number (NN), its path and the checkout to work in come at the top of your prompt. Read
-[author.md](author.md) and [lesson.md](lesson.md) first: they are the rules the chapter must meet.
+[author.md](author.md), [lesson.md](lesson.md) and [geometry.md](geometry.md) first: they are the rules the chapter must meet.
 
 ## Check, and fix in place
 
@@ -35,8 +35,16 @@ The chapter number (NN), its path and the checkout to work in come at the top of
    sits beside a Rust pattern a JS developer would find foreign (ownership, enums and `match`,
    `Result`/`?`, traits, macros, `'static`, wrapping maths) and the prose says what Rust gains; cut
    any beside familiar code, or that only restate the Rust. One or two per chapter at most. The book is never framed as a port.
-6. **The rest of author.md:** every code block names its file, the excerpt labels, the tag line under
-   the title, no bare SHAs, the chapter ends with the binary running, about 1,500–2,500 words.
+6. **Geometry asides** against [geometry.md](geometry.md):
+   - Each aside has its parts in order (title, picture, formula, optional read more), at most two per
+     chapter, about 200 words of prose each.
+   - Its formula matches the code at the chapter's tag: same names, same order of operations.
+   - Where the chapter's code uses a 3D idea the reader can't be assumed to know (see geometry.md)
+     and neither this chapter nor an earlier one explains it, add a short aside next to that code.
+   - An aside on an idea an earlier chapter already explains becomes one sentence that links back.
+     Geometry inside a review lesson's quote moves out to an aside before it.
+7. **The rest of author.md:** every code block names its file, the excerpt labels, the tag line under
+   the title, no bare SHAs, the chapter ends with the binary running, about 1,500–2,500 words (up to 2,800 with geometry asides).
 
 Shorter is usually better; never cut a code block the chapter needs, or the binary run at the end.
 Don't rewrite paragraphs that already work.

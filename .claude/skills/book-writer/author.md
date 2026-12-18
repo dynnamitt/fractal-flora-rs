@@ -31,10 +31,11 @@ Is a coder who enjoys reading: give them the problem first, then the shape of th
 - Link the RPL chapters and patterns from the TOC entry where they help, not as a list.
 - **Explain through what the book has built.** So far that's the crate's API and what `sampler` prints. Don't lean on a UI the book hasn't built yet (a panel, a slider); UIs get their turn in later parts.
 - **JavaScript side by side, where Rust gets alien.** The same generator exists in JavaScript ([fractal_flora-js](https://github.com/dynnamitt/fractal_flora-js), `src/core/`). Put a short JS snippet beside the Rust only where the Rust pattern is the kind a JS developer finds most foreign: ownership and borrowing, enums with data and exhaustive `match`, `Result` and `?` instead of exceptions, traits and generics, macros, `const` tables and `'static`, wrapping integer maths. The JS shows the familiar shape; the prose says what Rust gains by doing it differently. One or two per chapter at most, labelled with its file like any block. Never frame the book as a port.
+- **Geometry where the code goes past school maths.** When the chapter's code relies on a 3D idea a typical developer hasn't met (normals and winding, dot and cross products, a frame along a branch, re-orthogonalising, rotating around an axis, the golden angle), explain it in a geometry aside in the exact shape of [geometry.md](geometry.md), next to the code that uses it. Read geometry.md before you write one. At most two per chapter; link back to an earlier aside instead of repeating it.
 - **Tone:** a colleague showing you something neat. Use "you" and contractions, and allow the odd dry aside. Plain, short sentences, one idea per paragraph. No filler, no hype, no exclamation marks.
 - **No process talk.** The book teaches the code, not how the project made it. Don't narrate what a review or simplify pass "also" did, which tests were added, or what a commit touched beyond its lesson. Such a fact earns a footnote only when the code it is about is shown in the chapter.
 - **Don't explain twice.** If an earlier chapter in `book/src/` already explains a technique, link to it with one sentence instead of explaining it again.
-- About 1,500–2,500 words.
+- About 1,500–2,500 words; up to 2,800 when the chapter carries geometry asides.
 
 ## Output
 
