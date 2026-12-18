@@ -4,6 +4,7 @@ const ecs = @import("zflecs");
 const sim = @import("sim");
 const flora = @import("flora");
 
+/// The size the window opens with, and the smallest it can be made: the text fits from here up.
 const width = 800;
 const height = 450;
 // Render-only colours (0xRRGGBBAA): the mesh carries part ids, the client picks the colours.
@@ -38,14 +39,17 @@ const camera_up = 0.6;
 const camera_fovy = 45;
 const grid_slices = 10;
 const grid_spacing = 10; // centimetres
-const font_size = 20;
+const font_size_min = 20;
+/// The window's shorter side is this many times the text's height, so the text stays readable on a big screen.
+const lines_per_side = 45;
 const margin = 16;
 const line_buffer_length = 128;
 
 pub fn main() !void {
-    rl.setConfigFlags(.{ .msaa_4x_hint = true });
+    rl.setConfigFlags(.{ .msaa_4x_hint = true, .window_resizable = true });
     rl.initWindow(width, height, "flora-client");
     defer rl.closeWindow();
+    rl.setWindowMinSize(width, height);
     rl.setTargetFPS(60);
 
     const species = flora.Species.init(.herb);
@@ -63,7 +67,9 @@ pub fn main() !void {
     const plant = sim.spawnPlant(world);
 
     while (!rl.windowShouldClose()) {
-        // One key per frame: up, down or S.
+        // Not toggleBorderlessWindowed: under GNOME it never gives the window its old size back.
+        if (rl.isKeyPressed(.f)) rl.toggleFullscreen();
+        // One growing key per frame: up, down or S.
         const grew = if (pressed(.up))
             stepped(species, .form_trunk_len, trunk_step)
         else if (pressed(.down))
@@ -109,15 +115,23 @@ fn drawPlant(camera: rl.Camera3D, model: rl.Model, yaw: f32) void {
     rl.drawGrid(grid_slices, grid_spacing);
 }
 
-/// The stem length, the seed and the keys that change them, and the last refusal's message.
+/// The stem length, the seed and the keys that change them, the fullscreen key, and the last
+/// refusal's message along the bottom of the window, whatever its size.
 fn drawText(species: *const flora.Species) void {
     var line_buffer: [line_buffer_length]u8 = undefined;
-    const line = std.fmt.bufPrintSentinel(&line_buffer, "form.trunkLen = {d} cm  (up / down)   seed = {d}  (S)", .{
+    const line = std.fmt.bufPrintSentinel(&line_buffer, "form.trunkLen = {d} cm (up / down)   seed = {d} (S)   fullscreen (F)", .{
         species.getNumber(.form_trunk_len),
         species.getNumber(.seed),
     }, 0) catch "form.trunkLen";
+    const font_size = fontSize();
     rl.drawText(line, margin, margin, font_size, rl.getColor(text_rgba));
-    if (species.errorText()) |refused| rl.drawText(refused, margin, height - margin - font_size, font_size, rl.getColor(refused_rgba));
+    if (species.errorText()) |refused| rl.drawText(refused, margin, rl.getScreenHeight() - margin - font_size, font_size, rl.getColor(refused_rgba));
+}
+
+/// The text's height in pixels: `font_size_min`, or more in a window big enough.
+fn fontSize() i32 {
+    const shorter_side = @min(rl.getScreenWidth(), rl.getScreenHeight());
+    return @max(font_size_min, @divTrunc(shorter_side, lines_per_side));
 }
 
 /// A camera that frames `mesh`: it looks at half its height from out on the diagonal.
