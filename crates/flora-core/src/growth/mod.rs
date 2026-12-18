@@ -3,6 +3,7 @@
 
 pub mod fork;
 pub mod prune;
+pub mod rank;
 pub mod world;
 
 use crate::maths::portable;
