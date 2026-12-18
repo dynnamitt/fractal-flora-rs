@@ -50,6 +50,7 @@ a tutorial book. Hosted at `github.com/dynnamitt/fractal-flora-rs`; `main` is th
 cargo test                                         # everything in Rust
 cargo test -p flora-core --test sampler            # the sampler's end-to-end tests
 FLORA_BLESS=1 cargo test -p flora-ffi --test header # rewrite include/flora.h after an ABI change
+FLORA_BLESS=1 cargo test -p flora-core --test portable # rewrite tests/fixtures/portable.txt after a deliberate maths change
 cargo run --bin sampler -- examples/sunflower.json # resolved JSON + examples/sunflower.obj
 cd client && zig build test                        # Zig tests (runs cargo for flora-ffi first; no raylib, so no GL needed)
 cd client && zig build run                         # the window (raylib needs the X11/GL dev headers)

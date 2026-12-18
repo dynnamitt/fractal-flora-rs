@@ -134,6 +134,7 @@ pub fn ball(center: Vec3, radius: f64, part: Part) -> Mesh {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::maths::portable;
     use crate::mesh::tests::{TOLERANCE, assert_close, assert_well_formed, face_normal, triangles};
 
     /// The centre of a triangle.
@@ -202,8 +203,8 @@ mod tests {
     fn the_corner_table_turns_in_sixths() {
         AROUND.iter().enumerate().for_each(|(side, corner)| {
             let angle = std::f64::consts::TAU * side as f64 / SIDES as f64;
-            assert_close(corner.x, angle.cos());
-            assert_close(corner.z, angle.sin());
+            assert_close(corner.x, portable::cos(angle));
+            assert_close(corner.z, portable::sin(angle));
             assert_eq!(corner.y, 0.0);
         });
     }
@@ -224,8 +225,8 @@ mod tests {
             .enumerate()
             .for_each(|(ring, &(sin, cos))| {
                 let angle = std::f64::consts::PI * (ring + 1) as f64 / BANDS as f64;
-                assert_close(sin, angle.sin());
-                assert_close(cos, angle.cos());
+                assert_close(sin, portable::sin(angle));
+                assert_close(cos, portable::cos(angle));
             });
     }
 }
