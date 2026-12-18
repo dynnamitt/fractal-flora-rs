@@ -1,10 +1,11 @@
 //! Whole trees: five pinned by a snapshot, and every species swept over many seeds.
 
 use flora_core::growth::bounds::Bounds;
-use flora_core::growth::world::Joint;
-use flora_core::growth::{MAX_NODES, Tree, grow};
+use flora_core::growth::{MAX_NODES, Node, Tree, grow};
+use flora_core::maths::frame::Joint;
 use flora_core::mesh::Mesh;
 use flora_core::mesh::tree::of_tree;
+use flora_core::species::fields::{Form, Leaves, Noise, World};
 use flora_core::species::kinds::Class;
 use flora_core::species::{Resolved, Species, load};
 use std::fs;
@@ -19,30 +20,8 @@ const SEEDS: u32 = 32;
 const TOLERANCE: f64 = 1e-9;
 /// The same for what a mesh stores as `f32`.
 const MESH_TOLERANCE: f32 = 1e-5;
-/// Every number field of a leafy species, with the ends of its hard range.
-const HARD_RANGES: [(&str, f64, f64); 21] = [
-    ("seed", 0.0, 4_294_967_295.0),
-    ("form.depth", 1.0, 12.0),
-    ("form.kids", 2.0, 8.0),
-    ("form.angle", 0.0, 120.0),
-    ("form.deflect", 0.0, 1.0),
-    ("form.lenSide", 0.3, 1.0),
-    ("form.lenLead", 0.3, 1.0),
-    ("form.radSide", 0.3, 0.707),
-    ("form.trunkLen", 2.0, 40.0),
-    ("form.baseR", 0.1, 8.0),
-    ("form.curl", -60.0, 60.0),
-    ("form.minR", 0.02, 1.0),
-    ("world.gravity", -0.5, 1.5),
-    ("world.light", -1.0, 1.5),
-    ("world.prune", 0.0, 0.9),
-    ("noise.jitter", 0.0, 30.0),
-    ("noise.death", 0.0, 0.9),
-    ("noise.lenNoise", 0.0, 0.5),
-    ("noise.wobble", 0.0, 0.5),
-    ("foliage.perTip", 0.0, 16.0),
-    ("foliage.size", 0.3, 5.0),
-];
+/// The ends of the seed's range; the fields' own come from the library.
+const SEED_RANGE: (&str, f64, f64) = ("seed", 0.0, 4_294_967_295.0);
 
 /// What a snapshot pins of a tree: enough that any change to growth shows, little enough to read.
 #[derive(Debug)]
@@ -68,7 +47,7 @@ fn species(name: &str) -> Resolved {
 /// A tree and its mesh.
 fn grown(resolved: &Resolved) -> (Tree, Mesh) {
     let tree = grow(resolved);
-    let mesh = of_tree(&tree, &resolved.wood);
+    let mesh = of_tree(&tree, resolved);
     (tree, mesh)
 }
 
@@ -78,7 +57,7 @@ fn summary(resolved: &Resolved) -> Summary {
     let ranks = tree.ranks();
     Summary {
         branches_per_generation: (0..=resolved.form.depth).map(in_generation).collect(),
-        steps: tree.nodes.iter().map(|node| node.joints.len() - 1).sum(),
+        steps: tree.nodes.iter().map(Node::steps).sum(),
         stubs: tree.nodes.iter().filter(|node| node.stub).count(),
         trunk_order: ranks[0].order,
         youngest_shoots: ranks.iter().filter(|r| r.shoot_age == Some(0)).count(),
@@ -106,6 +85,7 @@ fn is_drawable(mesh: &Mesh) -> bool {
         && mesh.normals.len() == vertices
         && mesh.parts.len() == vertices
         && mesh.normals.iter().all(unit)
+        && mesh.indices.len().is_multiple_of(3)
         && mesh
             .indices
             .iter()
@@ -164,23 +144,29 @@ fn every_species_is_sound_from_every_seed() {
 #[test]
 fn the_ends_of_every_hard_range_are_sound() {
     let shrub = Species::new(Class::Shrub);
-    HARD_RANGES
+    let ranges: Vec<(&str, f64, f64)> = [
+        Form::HARD_RANGES,
+        World::HARD_RANGES,
+        Noise::HARD_RANGES,
+        Leaves::HARD_RANGES,
+        &[SEED_RANGE],
+    ]
+    .concat();
+    ranges
         .iter()
         .flat_map(|&(path, low, high)| [(path, low), (path, high)])
         .for_each(|(path, value)| {
             let species = shrub.with_number(path, value).unwrap();
             assert_sound(species.resolved(), &format!("{path} = {value}"));
         });
-    // All of them at once, too: the smallest plant and the wildest one.
-    [|low, _| low, |_, high| high]
-        .iter()
-        .for_each(|end: &fn(f64, f64) -> f64| {
-            let extreme = HARD_RANGES
-                .iter()
-                .try_fold(shrub.clone(), |species, &(path, low, high)| {
-                    species.with_number(path, end(low, high))
-                })
-                .unwrap();
-            assert_sound(extreme.resolved(), "every field at one end");
-        });
+    // All of them at once, too: every field at its low end, then every field at its high end.
+    [0, 1].iter().for_each(|&end| {
+        let extreme = ranges
+            .iter()
+            .try_fold(shrub.clone(), |species, &(path, low, high)| {
+                species.with_number(path, [low, high][end])
+            })
+            .unwrap();
+        assert_sound(extreme.resolved(), ["all lowest", "all highest"][end]);
+    });
 }

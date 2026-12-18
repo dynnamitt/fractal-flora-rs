@@ -43,9 +43,7 @@ pub fn shade_height(resolved: &Resolved) -> Option<f64> {
 /// - `key`: the side branch, whose own stream says how far up the shade reaches just there. No
 ///   other draw moves, so pruning never reshuffles the branches it spares.
 pub fn is_shaded(height: f64, shade: f64, key: BranchKey) -> bool {
-    key.stream(Stream::Stub)
-        .next()
-        .is_some_and(|draw| height < shade * (EDGE_LOWEST + EDGE_SPREAD * draw))
+    height < shade * (EDGE_LOWEST + EDGE_SPREAD * key.draw(Stream::Stub))
 }
 
 #[cfg(test)]

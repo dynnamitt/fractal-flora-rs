@@ -57,7 +57,7 @@ pub(super) fn number_error(
 /// Declares one field module from one line per field: `rust_name "jsonName": Type = default, lo..=hi;`.
 ///
 /// Makes the resolved struct (every field), its sparse twin (every field an `Option`, unknown
-/// keys refused), `Default`, `MODULE`, `FIELD_NAMES`, `with`, `number` and `type_of`. The range is
+/// keys refused), `Default`, `MODULE`, `FIELD_NAMES`, `HARD_RANGES`, `with`, `number` and `type_of`. The range is
 /// given for numbers only; it is the hard range no layer may leave. The sparse twin reads every
 /// number as `f64`, so a negative or fractional int is our message, reported with the rest.
 macro_rules! fields {
@@ -122,6 +122,9 @@ macro_rules! fields {
             pub const MODULE: &'static str = $module;
             /// Every field's JSON name, in declaration order.
             pub const FIELD_NAMES: &'static [&'static str] = &[$($json),+];
+            /// Every number field: its path, and the ends of its hard range.
+            pub const HARD_RANGES: &'static [(&'static str, f64, f64)] =
+                &[$($((concat!($module, ".", $json), $lo as f64, $hi as f64),)?)+];
 
             /// Applies one layer's fields on top of these.
             ///

@@ -27,7 +27,7 @@ a tutorial book. Hosted at `github.com/dynnamitt/fractal-flora-rs`; `main` is th
 - `flora-ffi` holds no geometry and no validation, and passes no JSON. C builds a species through an opaque `FloraSpecies` (init, set, get, fini, the last error's text), and `flora_gen` is the one way a mesh comes out (given back with `flora_mesh_unload`); what it grows changes in later parts, its signature doesn't. Ids cross as `#[repr(transparent)]` newtypes, so any value from C is safe to receive.
 - `include/flora.h` only grows: signatures never change, ids and struct fields are only appended, and names say exactly what they cover (`set_number`, so a `set_bool` can join it). A part adds only what its chapters use.
 - The client is native only until `flora-ffi` builds to wasm. It builds its species in code and takes the mesh from the library, never from JSON or an `.obj`.
-- The book never frames itself as a port, and never mentions v1, the reset, the `draft1/*` or `draft2/*` tags or any rename. Checks against the JS reference are repo-only tests (`tests/js_species.rs`), not book material.
+- The book never frames itself as a port, and never mentions v1, the reset, the `draft1/*` or `draft2/*` tags or any rename. Checks against the JS reference are repo-only tests (`tests/js_species.rs`, `tests/js_trees.rs`), not book material.
 - The book explains things through what it has built so far: the library's API, `sampler`, and from Part III the client. A short JS snippet goes side by side with the Rust where the Rust pattern is most alien to a JS developer (ownership, enums and `match`, `Result`/`?`, traits, macros), one or two per chapter at most.
 
 ## Style

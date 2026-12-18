@@ -3,25 +3,25 @@
 use super::shapes::{ball, sweep};
 use super::{Mesh, Part};
 use crate::growth::{Node, Tree};
-use crate::species::fields::Wood;
+use crate::species::Resolved;
 
 /// The mesh of a tree: a tube along every branch, narrowing from its start radius to its end
 /// radius. Soft stems (`wood.domes`) get a ball on every branch's end, which rounds the tips and
 /// fills the forks.
 ///
 /// - `tree`: the tree.
-/// - `wood`: the species' wood.
+/// - `resolved`: the species it grew from.
 ///
 /// Returns every branch as one mesh, all of it [`Part::Stem`].
-pub fn of_tree(tree: &Tree, wood: &Wood) -> Mesh {
+pub fn of_tree(tree: &Tree, resolved: &Resolved) -> Mesh {
     let tubes = tree.nodes.iter().map(tube);
-    let domes = tree.nodes.iter().filter(|_| wood.domes).map(dome);
+    let domes = tree.nodes.iter().filter(|_| resolved.wood.domes).map(dome);
     Mesh::concat(tubes.chain(domes))
 }
 
 /// A branch's tube.
 fn tube(node: &Node) -> Mesh {
-    let steps = (node.joints.len() - 1) as f64;
+    let steps = node.steps() as f64;
     let narrowing = (node.end_radius - node.start_radius) / steps;
     let rings = node
         .joints
@@ -39,18 +39,15 @@ fn dome(node: &Node) -> Mesh {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::growth::tests::{still_tree_of, tree_of};
+    use crate::growth::tests::{species_of, still_tree_of, tree_of};
     use crate::maths::vector::Vec3;
     use crate::mesh::obj::to_obj;
     use crate::mesh::shapes::SIDES;
     use crate::mesh::tests::{assert_close, assert_well_formed};
 
-    /// Wood with domes or without.
-    fn wood(domes: bool) -> Wood {
-        Wood {
-            domes,
-            ..Wood::default()
-        }
+    /// A species that only says whether its wood has domes: all a tree's mesh asks of it.
+    fn wood(domes: bool) -> Resolved {
+        species_of(&format!(r#""wood":{{"domes":{domes}}}"#))
     }
 
     #[test]
@@ -60,7 +57,7 @@ mod tests {
         assert_well_formed(&mesh);
         assert!(mesh.parts.iter().all(|&part| part == Part::Stem));
         let rings = tree.nodes.iter().flat_map(|node| {
-            let steps = (node.joints.len() - 1) as f64;
+            let steps = node.steps() as f64;
             node.joints.iter().enumerate().map(move |(step, joint)| {
                 let along = step as f64 / steps;
                 let radius = node.start_radius * (1.0 - along) + node.end_radius * along;

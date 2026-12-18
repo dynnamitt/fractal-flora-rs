@@ -70,7 +70,7 @@ fn run(args: &[OsString]) -> Result<Sampled, (u8, String)> {
     let resolved = load(&json).map_err(|e| (EXIT_INVALID, e.to_string()))?;
     let advice = advise(&resolved);
     let tree = grow(&resolved);
-    let mesh = of_tree(&tree, &resolved.wood);
+    let mesh = of_tree(&tree, &resolved);
     let (code, wrote) = match write_in_place(&mesh_path, &to_obj(&mesh)) {
         Ok(()) => (
             EXIT_OK,

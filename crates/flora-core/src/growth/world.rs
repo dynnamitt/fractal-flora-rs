@@ -2,6 +2,7 @@
 //! light, so they are what keeps a plant from being an exact fractal: gravity bends old wood by
 //! its lever arm, light lifts young shoots, and a wobble of its own stream roughens every step.
 
+use crate::maths::frame::{Frame, Joint};
 use crate::maths::random::near_gaussian;
 use crate::maths::streams::{BranchKey, Stream};
 use crate::maths::vector::Vec3;
@@ -15,64 +16,6 @@ const STEPS_LAST: u32 = 1;
 /// How far gravity and light at 1 tilt a level branch over its whole length, as the rise added to
 /// its unit tangent.
 const PULL: f64 = 1.4;
-/// A normal shorter than this has lost its direction: the tangent has turned into it.
-const SHORTEST_NORMAL: f64 = 1e-6;
-/// A tangent nearer to the X axis than this takes +Z as its spare normal, not +X.
-const NEAR_X: f64 = 0.9;
-
-/// Which way a branch points, and which way its side faces: two unit vectors at right angles.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Frame {
-    /// Along the branch, toward its tip.
-    pub tangent: Vec3,
-    /// Away from its axis.
-    pub normal: Vec3,
-}
-
-impl Frame {
-    /// The trunk's frame where it leaves the ground: straight up, facing the viewer.
-    pub const UPRIGHT: Frame = Frame {
-        tangent: Vec3::new(0.0, 1.0, 0.0),
-        normal: Vec3::new(0.0, 0.0, 1.0),
-    };
-
-    /// The frame along a new tangent that turns the old normal as little as it can.
-    ///
-    /// - `tangent`: a unit vector.
-    /// - `normal`: the normal before; it loses the part that runs along `tangent`.
-    ///
-    /// Returns the frame; with nothing left of `normal`, any direction square to `tangent` serves.
-    pub fn along(tangent: Vec3, normal: Vec3) -> Frame {
-        let square = normal - tangent * tangent.dot(normal);
-        let spare = match tangent.x.abs() < NEAR_X {
-            true => Vec3::new(1.0, 0.0, 0.0),
-            false => Vec3::new(0.0, 0.0, 1.0),
-        };
-        Frame {
-            tangent,
-            normal: Some(square)
-                .filter(|square| square.length() >= SHORTEST_NORMAL)
-                .unwrap_or_else(|| tangent.cross(spare))
-                .normalized()
-                .expect("a spare axis is never along the tangent"),
-        }
-    }
-
-    /// The third direction, square to the other two.
-    pub fn binormal(self) -> Vec3 {
-        self.tangent.cross(self.normal)
-    }
-}
-
-/// A point on a branch's axis, with the frame the branch has there.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Joint {
-    /// Where it is, in centimetres.
-    pub position: Vec3,
-    /// The branch's frame there.
-    pub frame: Frame,
-}
-
 /// A branch's axis, grown in a few equal steps; each bends under the world's rules.
 ///
 /// - `start`: where the branch begins, and how it points there.
@@ -168,7 +111,7 @@ impl Forces {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::species::load;
+    use crate::growth::tests::species_of;
 
     /// Lengths and coordinates agree within this.
     const TOLERANCE: f64 = 1e-9;
@@ -176,9 +119,9 @@ mod tests {
     /// Where a branch of `generation`, 10 cm long and leaning 45° toward +X, ends in a world
     /// without wobble.
     fn leaning_end(generation: u32, world: &str) -> Vec3 {
-        let species = format!(
-            r#"{{"class":"experimental","form":{{"depth":4}},"noise":{{"wobble":0}},"world":{world}}}"#
-        );
+        let species = species_of(&format!(
+            r#""form":{{"depth":4}},"noise":{{"wobble":0}},"world":{world}"#
+        ));
         let half = 0.5_f64.sqrt();
         let start = Joint {
             position: Vec3::default(),
@@ -188,7 +131,7 @@ mod tests {
             },
         };
         let key = BranchKey::root(7);
-        path(start, 10.0, generation, key, &load(&species).unwrap())
+        path(start, 10.0, generation, key, &species)
             .last()
             .unwrap()
             .position

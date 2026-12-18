@@ -56,14 +56,14 @@ impl Tree {
                         [] => Rank::of_tip(node.stub),
                         kids => Rank::above(kids),
                     };
-                    with(ranks, rank)
+                    pushed(ranks, rank)
                 });
         from_the_tips.into_iter().rev().collect()
     }
 }
 
 /// `ranks` with `rank` at the end: the owned accumulator of [`Tree::ranks`]' fold.
-fn with(mut ranks: Vec<Rank>, rank: Rank) -> Vec<Rank> {
+fn pushed(mut ranks: Vec<Rank>, rank: Rank) -> Vec<Rank> {
     ranks.push(rank);
     ranks
 }

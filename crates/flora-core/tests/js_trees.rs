@@ -1,7 +1,7 @@
 //! Repo-only parity: every species of the JS reference grows here the tree it grows there.
 //! `js_trees.json` holds what the reference's own `build` gives for each, at three seeds.
 
-use flora_core::growth::grow;
+use flora_core::growth::{Node, grow};
 use flora_core::maths::vector::Vec3;
 use flora_core::species::{Resolved, load};
 use serde::Deserialize;
@@ -36,7 +36,7 @@ fn difference(js: &JsTree) -> Option<String> {
     let (ranks, bounds) = (tree.ranks(), tree.bounds());
     let ours = (
         tree.nodes.len(),
-        tree.nodes.iter().map(|node| node.joints.len() - 1).sum(),
+        tree.nodes.iter().map(Node::steps).sum(),
         tree.nodes.iter().filter(|node| node.stub).count(),
         ranks[0].order,
         ranks.iter().filter(|r| r.shoot_age == Some(0)).count(),

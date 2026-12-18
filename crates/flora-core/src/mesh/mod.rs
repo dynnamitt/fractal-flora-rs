@@ -70,7 +70,7 @@ impl Mesh {
 ///
 /// Returns its mesh.
 pub fn generate(resolved: &Resolved) -> Mesh {
-    tree::of_tree(&grow(resolved), &resolved.wood)
+    tree::of_tree(&grow(resolved), resolved)
 }
 
 /// A vertex count or position as a mesh index.
@@ -96,7 +96,7 @@ pub(crate) mod tests {
     /// Lengths and coordinates agree within this.
     pub(crate) const TOLERANCE: f64 = 1e-5;
     /// The sunflower example species.
-    pub(crate) const SUNFLOWER: &str = include_str!("../../../../examples/sunflower.json");
+    const SUNFLOWER: &str = include_str!("../../../../examples/sunflower.json");
 
     #[test]
     fn generate_draws_the_species_grown_tree() {

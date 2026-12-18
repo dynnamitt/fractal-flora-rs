@@ -1,7 +1,7 @@
 //! The low-poly shapes a plant is made of. Every round shape has [`SIDES`] segments around.
 
 use super::{Mesh, Part, vertex_index};
-use crate::growth::world::Joint;
+use crate::maths::frame::Joint;
 use crate::maths::vector::Vec3;
 use std::f64::consts::FRAC_1_SQRT_2;
 
@@ -67,7 +67,7 @@ pub fn sweep(rings: impl IntoIterator<Item = (Joint, f64)>, part: Part) -> Mesh 
     let (positions, normals): (Vec<_>, Vec<_>) = rings
         .into_iter()
         .flat_map(|(Joint { position, frame }, radius)| {
-            AROUND.iter().map(move |corner| {
+            AROUND.map(|corner| {
                 let outward = frame.binormal() * corner.x + frame.normal * corner.z;
                 ((position + outward * radius).to_f32(), outward.to_f32())
             })
@@ -79,8 +79,8 @@ pub fn sweep(rings: impl IntoIterator<Item = (Joint, f64)>, part: Part) -> Mesh 
         parts: vec![part; positions.len()],
         positions,
         normals,
-        indices: (0..gaps)
-            .flat_map(|gap| (0..SIDES).flat_map(move |side| quad(ring(gap), ring(gap + 1), side)))
+        indices: (0..gaps * SIDES)
+            .flat_map(|face| quad(ring(face / SIDES), ring(face / SIDES + 1), face % SIDES))
             .collect(),
     }
 }
@@ -133,7 +133,7 @@ pub fn ball(center: Vec3, radius: f64, part: Part) -> Mesh {
 mod tests {
     use super::*;
     use crate::growth::tests::tree_of;
-    use crate::growth::world::Frame;
+    use crate::maths::frame::Frame;
     use crate::maths::portable;
     use crate::mesh::tests::{TOLERANCE, assert_close, assert_well_formed, face_normal, triangles};
 

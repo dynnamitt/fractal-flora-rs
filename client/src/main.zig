@@ -63,9 +63,16 @@ pub fn main() !void {
     const plant = sim.spawnPlant(world);
 
     while (!rl.windowShouldClose()) {
-        const trunk: f64 = if (pressed(.up)) trunk_step else if (pressed(.down)) -trunk_step else 0;
-        const seed: f64 = if (pressed(.s)) seed_step else 0;
-        if (stepped(species, .form_trunk_len, trunk) or stepped(species, .seed, seed)) {
+        // One key per frame: up, down or S.
+        const grew = if (pressed(.up))
+            stepped(species, .form_trunk_len, trunk_step)
+        else if (pressed(.down))
+            stepped(species, .form_trunk_len, -trunk_step)
+        else if (pressed(.s))
+            stepped(species, .seed, seed_step)
+        else
+            false;
+        if (grew) {
             rl.unloadModel(model);
             model = try modelOf(species.generate());
         }
@@ -87,7 +94,6 @@ fn pressed(key: rl.KeyboardKey) bool {
 /// Whether `field` moved by `step`, so the plant has to grow again. A refused step leaves the
 /// species, and so the plant, as it was; `errorText` says why.
 fn stepped(species: *flora.Species, field: flora.Field, step: f64) bool {
-    if (step == 0) return false;
     species.setNumber(field, species.getNumber(field) + step) catch return false;
     return true;
 }

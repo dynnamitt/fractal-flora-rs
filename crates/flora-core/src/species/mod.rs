@@ -338,7 +338,7 @@ impl Resolved {
     ///
     /// Returns the new species, or every error from every module of the layer.
     pub fn with(&self, layer: &SparseSpec) -> Result<Resolved, Vec<String>> {
-        let seed = apply(&self.seed, layer.seed.as_ref(), |_, &seed| seed_from(seed));
+        let seed = layer.seed.map_or(Ok(self.seed), seed_from);
         let form = apply(&self.form, layer.form.as_ref(), Form::with);
         let world = apply(&self.world, layer.world.as_ref(), World::with);
         let noise = apply(&self.noise, layer.noise.as_ref(), Noise::with);
@@ -346,10 +346,10 @@ impl Resolved {
         let foliage = apply(&self.foliage, layer.foliage.as_ref(), Foliage::with);
         both(
             seed,
-            both(both(both(form, world), both(noise, wood)), foliage),
+            both(form, both(world, both(noise, both(wood, foliage)))),
         )
         .map(
-            |(seed, (((form, world), (noise, wood)), foliage))| Resolved {
+            |(seed, (form, (world, (noise, (wood, foliage)))))| Resolved {
                 id: layer.id.clone().or_else(|| self.id.clone()),
                 class: self.class,
                 seed,
@@ -371,17 +371,10 @@ impl Resolved {
     pub fn number(&self, path: &str) -> Option<f64> {
         match path.split_once('.') {
             None => (path == SEED_KEY).then_some(f64::from(self.seed)),
-            Some(module_field) => self.module_number(module_field),
-        }
-    }
-
-    /// A numeric field of a module, by the module's name and the field's JSON name.
-    fn module_number(&self, module_field: (&str, &str)) -> Option<f64> {
-        match module_field {
-            (Form::MODULE, field) => self.form.number(field),
-            (World::MODULE, field) => self.world.number(field),
-            (Noise::MODULE, field) => self.noise.number(field),
-            (Foliage::MODULE, field) => self
+            Some((Form::MODULE, field)) => self.form.number(field),
+            Some((World::MODULE, field)) => self.world.number(field),
+            Some((Noise::MODULE, field)) => self.noise.number(field),
+            Some((Foliage::MODULE, field)) => self
                 .foliage
                 .needles()
                 .and_then(|needles| needles.number(field))

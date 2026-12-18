@@ -34,9 +34,7 @@ impl Bounds {
 impl Tree {
     /// The box around every joint of the tree.
     pub fn bounds(&self) -> Bounds {
-        self.nodes
-            .iter()
-            .flat_map(|node| &node.joints)
+        self.joints()
             .map(|joint| Bounds::around(joint.position))
             .reduce(Bounds::and)
             .expect("a tree has a trunk, and every branch has joints")
@@ -59,8 +57,10 @@ mod tests {
         let xyz = |point: Vec3| [point.x, point.y, point.z];
         let (low, high) = (xyz(tree.bounds().low), xyz(tree.bounds().high));
         (0..3).for_each(|axis| {
-            let joints = tree.nodes.iter().flat_map(|node| &node.joints);
-            let values: Vec<f64> = joints.map(|joint| xyz(joint.position)[axis]).collect();
+            let values: Vec<f64> = tree
+                .joints()
+                .map(|joint| xyz(joint.position)[axis])
+                .collect();
             let side = low[axis]..=high[axis];
             assert!(values.iter().all(|value| side.contains(value)));
             assert!(values.contains(&low[axis]) && values.contains(&high[axis]));
