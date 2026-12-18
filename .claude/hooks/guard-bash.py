@@ -1,9 +1,8 @@
-"""PreToolUse(Bash): the book links tags, so they never move; and a bless rewrites a source of
-truth, so you confirm each one. Only real commands count, never words inside quotes or heredocs.
+"""PreToolUse(Bash): the book links tags, so they never move. Only real commands count, never
+words inside quotes or heredocs. (Blesses run freely: commit-gate.py reads what they changed.)
 
     deny: git tag -f/-d, and a forced or deleting push that names tags
     ask:  a new tag outside part<N>[-impl|-simplify|-review] and ch<NN>
-    ask:  FLORA_BLESS=…, INSTA_UPDATE=always|unseen|new, cargo insta accept
 """
 
 import json
@@ -19,7 +18,6 @@ TAG_VALUE_OPTIONS = {"-m", "--message", "-F", "--file", "-u", "--local-user", "-
 TAG_READ_OPTIONS = {"-l", "--list", "-v", "--verify", "-n", "--contains", "--no-contains",
                     "--points-at", "--merged", "--no-merged", "--column", "--sort", "--format"}
 PUSH_VALUE_OPTIONS = {"--repo", "--receive-pack", "--exec", "-o", "--push-option", "--signed"}
-BLESSES = {"FLORA_BLESS": None, "INSTA_UPDATE": {"always", "unseen", "new"}}
 
 
 def decide(decision, reason):
@@ -67,23 +65,10 @@ def push_verdict(args):
     return None
 
 
-def bless_verdict(command):
-    blessed = any(
-        name in command.env and (values is None or command.env[name] in values)
-        for name, values in BLESSES.items()
-    )
-    if blessed or command.words[:3] == ("cargo", "insta", "accept"):
-        return "ask", ("This rewrites a source of truth (include/flora.h or an insta snapshot). The "
-                       "header only grows and the portable fixture is written once: confirm the "
-                       "change is deliberate.")
-    return None
-
-
 def verdict(command):
     parsed = git(command)
     by_git = {"tag": tag_verdict, "push": push_verdict}
-    from_git = by_git[parsed[1]](parsed[2]) if parsed and parsed[1] in by_git else None
-    return from_git or bless_verdict(command)
+    return by_git[parsed[1]](parsed[2]) if parsed and parsed[1] in by_git else None
 
 
 def main():
