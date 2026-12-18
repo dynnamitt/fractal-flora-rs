@@ -26,7 +26,10 @@ impl BranchKey {
         BranchKey(hash_pair(self.0, index.wrapping_add(1)))
     }
 
-    /// This branch's stream for one kind of decision: the key salted by the stream's own number.
+    /// This branch's stream for one kind of decision: the key xor the stream's salt. Cheaper than
+    /// a hash, at a price: two branches whose keys differ by exactly two salts' xor share a stream
+    /// between them, one for each decision. Rare (keys are 32-bit hashes) and harmless to a
+    /// plant, so the streams keep the plain xor.
     ///
     /// - `stream`: which decisions the draws are for.
     ///
@@ -57,14 +60,12 @@ pub enum Stream {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::maths::random::tests::as_u32s;
     use std::collections::HashSet;
 
-    /// The first two draws of a stream, as the `u32`s they were made from.
+    /// The first two draws of a stream, as `u32`s.
     fn first_two(stream: Mulberry32) -> Vec<u32> {
-        stream
-            .take(2)
-            .map(|draw| (draw * 4_294_967_296.0) as u32)
-            .collect()
+        as_u32s(stream, 2)
     }
 
     #[test]

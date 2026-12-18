@@ -72,18 +72,20 @@ pub fn hash_pair(a: u32, b: u32) -> u32 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    /// 2³²: a draw times this is the `u32` it came from.
-    const TWO_TO_THE_32: f64 = 4_294_967_296.0;
-
-    /// The first five draws from `seed`, as the `u32`s they were made from.
-    fn first_five(seed: u32) -> Vec<u32> {
-        Mulberry32::new(seed)
-            .take(5)
+    /// The first `count` draws of `stream`, as the `u32`s they were made from.
+    pub(crate) fn as_u32s(stream: Mulberry32, count: usize) -> Vec<u32> {
+        stream
+            .take(count)
             .map(|draw| (draw * TWO_TO_THE_32) as u32)
             .collect()
+    }
+
+    /// The first five draws from `seed`, as `u32`s.
+    fn first_five(seed: u32) -> Vec<u32> {
+        as_u32s(Mulberry32::new(seed), 5)
     }
 
     #[test]

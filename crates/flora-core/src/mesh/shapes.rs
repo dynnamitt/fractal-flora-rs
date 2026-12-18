@@ -67,7 +67,7 @@ pub fn tube(radius: f64, height: f64, part: Part) -> Mesh {
         .iter()
         .flat_map(|&y| {
             AROUND.iter().map(move |&direction| {
-                let position = Vec3::new(direction.x * radius, y, direction.z * radius);
+                let position = Vec3::new(0.0, y, 0.0) + direction * radius;
                 (position.to_f32(), direction.to_f32())
             })
         })
@@ -95,14 +95,15 @@ pub fn ball(center: Vec3, radius: f64, part: Part) -> Mesh {
     let rings = RING_SIN_COS.iter().flat_map(|&(sin, cos)| {
         AROUND
             .iter()
-            .map(move |around| Vec3::new(around.x * sin, cos, around.z * sin))
+            .map(move |&around| Vec3::new(0.0, cos, 0.0) + around * sin)
     });
-    let directions: Vec<Vec3> = std::iter::once(Vec3::new(0.0, 1.0, 0.0))
+    let (positions, normals): (Vec<_>, Vec<_>) = std::iter::once(Vec3::new(0.0, 1.0, 0.0))
         .chain(rings)
         .chain(std::iter::once(Vec3::new(0.0, -1.0, 0.0)))
-        .collect();
+        .map(|direction| ((center + direction * radius).to_f32(), direction.to_f32()))
+        .unzip();
     let ring = |band: usize| vertex_index(1 + (band - 1) * SIDES);
-    let (north_pole, south_pole) = (0, vertex_index(directions.len() - 1));
+    let (north_pole, south_pole) = (0, vertex_index(positions.len() - 1));
     let (top, bottom) = (ring(1), ring(BANDS - 1));
     let caps = (0..SIDES).flat_map(|side| {
         let [this, next] = corner_pair(side);
@@ -118,15 +119,9 @@ pub fn ball(center: Vec3, radius: f64, part: Part) -> Mesh {
     let bands = (1..BANDS - 1)
         .flat_map(|band| (0..SIDES).flat_map(move |side| quad(ring(band + 1), ring(band), side)));
     Mesh {
-        positions: directions
-            .iter()
-            .map(|&direction| (center + direction * radius).to_f32())
-            .collect(),
-        normals: directions
-            .iter()
-            .map(|direction| direction.to_f32())
-            .collect(),
-        parts: vec![part; directions.len()],
+        parts: vec![part; positions.len()],
+        positions,
+        normals,
         indices: caps.chain(bands).collect(),
     }
 }

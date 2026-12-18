@@ -70,9 +70,9 @@ salts; bonsai-gen-rs patterns [P7] (a stream per node) and [P11] (deterministic 
 - [ ] Add `libm`. `maths::portable::{sin, cos, exp, pow, acos}` forward to it.
 - [ ] `clippy.toml` `disallowed-methods`: std's `sin`, `cos`, `tan`, `sin_cos`, `exp`, `powf`,
       `powi`, `acos`, `asin`, `atan`, `atan2`, `ln` and `log*` on `f64` and `f32`, each pointing at `portable`.
-- [ ] Red: `tests/portable.rs` reads `tests/fixtures/portable.txt` (written once with
-      `FLORA_BLESS=1`, then committed): inputs drawn from `Mulberry32`, each function's output as
-      exact bits. A missing or different line fails, naming the function and the input.
+- [ ] Red: `tests/portable.rs` snapshots, with `insta`, each function's output as exact bits on
+      inputs drawn from `Mulberry32` (written once with `INSTA_UPDATE=always`, then committed).
+      A changed line fails, naming the function and the input.
 
 ### Task 5: simplify, review, PR
 

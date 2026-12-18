@@ -1,3 +1,7 @@
+---
+source: crates/flora-core/tests/portable.rs
+expression: "lines().collect::<Vec<_>>().join(\"\\n\")"
+---
 sin c012af87a1600000 3feff91fe5c59766 # sin(-4.671415826305747) = 0.9991607177478101
 sin c023fc9f97680000 3fe13b316cb42fca # sin(-9.993405085988343) = 0.5384757159349587
 sin c01623638d800000 3fe5c7be2ad2956e # sin(-5.534559451043606) = 0.680632671010853
