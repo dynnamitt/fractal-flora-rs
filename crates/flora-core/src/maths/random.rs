@@ -6,7 +6,8 @@
 const MULBERRY_STEP: u32 = 0x6d2b_79f5;
 /// 2³²: a `u32` over this lies in `[0, 1)`, exactly.
 const TWO_TO_THE_32: f64 = 4_294_967_296.0;
-/// [`hash_pair`]'s multiplier for its first input: 2³² over the golden ratio, rounded to odd.
+/// [`hash_pair`]'s multiplier for its first input: the prime just below 2³² over the golden ratio
+/// (Knuth's multiplicative hash).
 const FIRST_MULTIPLIER: u32 = 0x9e37_79b1;
 /// [`hash_pair`]'s offset for its second input, so a second input of 0 still stirs the bits.
 const SECOND_OFFSET: u32 = 0x632b_e5ab;

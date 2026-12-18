@@ -6,6 +6,11 @@ resolver = "3"
 version = "0.1.0"
 edition = "2024"
 
+# std's transcendental maths differs between platforms: `clippy.toml` lists it, and this makes
+# Clippy refuse it rather than warn. Take it from `flora_core::maths::portable` instead.
+[workspace.lints.clippy]
+disallowed_methods = "deny"
+
 # A panic can't unwind into C: abort instead (edition 2024 aborts at an `extern "C"` boundary anyway).
 [profile.release]
 panic = "abort"

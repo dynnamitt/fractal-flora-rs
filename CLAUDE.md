@@ -54,6 +54,7 @@ Hooks in `.claude/settings.json` hold this loop for every session and subagent, 
 
 ```sh
 cargo test                                         # everything in Rust
+cargo clippy --all-targets -- -D warnings          # refuses std's platform maths (clippy.toml), and any warning
 cargo test -p flora-core --test sampler            # the sampler's end-to-end tests
 FLORA_BLESS=1 cargo test -p flora-ffi --test header # rewrite include/flora.h after an ABI change
 INSTA_UPDATE=always cargo test -p flora-core --test portable # rewrite the platform-maths snapshot after a deliberate change
