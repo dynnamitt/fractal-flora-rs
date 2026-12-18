@@ -1,9 +1,16 @@
 //! Growth: a species becomes a tree, branch by branch. The tree is an arena: every branch is a
 //! [`Node`] in one `Vec`, and branches name each other by [`NodeId`], never by reference.
 
+pub mod fork;
+
 use crate::species::Resolved;
 use crate::species::fields::Form;
+use crate::species::kinds::Taper;
+use fork::{Kid, kids_of};
 use std::ops::{Index, Range};
+
+/// How much of its start radius a branch keeps to its end when the taper is stepped.
+const STEPPED_END: f64 = 0.94;
 
 /// A branch's place in its [`Tree`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -18,6 +25,10 @@ pub struct Node {
     pub generation: u32,
     /// Its length, in centimetres.
     pub length: f64,
+    /// Its radius where it starts, in centimetres.
+    pub start_radius: f64,
+    /// Its radius where it ends, at the fork or the tip.
+    pub end_radius: f64,
     /// Where its children lie in the arena: side by side, as they were pushed together.
     kids: Range<usize>,
 }
@@ -54,31 +65,62 @@ struct Shoot {
     parent: Option<NodeId>,
     generation: u32,
     length: f64,
+    radius: f64,
 }
 
-impl Shoot {
+/// What stays the same for every branch of one plant: its species, and the children of its forks.
+struct Habit<'species> {
+    form: &'species Form,
+    taper: Taper,
+    kids: Vec<Kid>,
+}
+
+impl Habit<'_> {
     /// The first shoot: the trunk.
-    fn trunk(form: &Form) -> Shoot {
+    fn trunk(&self) -> Shoot {
         Shoot {
             parent: None,
             generation: 0,
-            length: form.trunk_len,
+            length: self.form.trunk_len,
+            radius: self.form.base_r,
         }
     }
 
-    /// The shoots this one puts out at its end, the leader first; none in the last generation.
+    /// A shoot's radius at its end. Continuous taper narrows it to where its leader starts, so an
+    /// axis has no step.
+    fn end_radius(&self, shoot: Shoot) -> f64 {
+        match self.taper {
+            Taper::Continuous => shoot.radius * self.kids[0].radius,
+            Taper::Stepped => shoot.radius * STEPPED_END,
+        }
+    }
+
+    /// The radius the children of a shoot share out: where the fork takes its wood from.
+    fn fork_radius(&self, shoot: Shoot) -> f64 {
+        match self.taper {
+            Taper::Continuous => shoot.radius,
+            Taper::Stepped => self.end_radius(shoot),
+        }
+    }
+
+    /// Whether a shoot forks at its end, or is a tip: the last generation, or too thin.
+    fn forks(&self, shoot: Shoot) -> bool {
+        shoot.generation < self.form.depth && self.end_radius(shoot) >= self.form.min_r
+    }
+
+    /// The shoots a shoot puts out at its end, the leader first; none at a tip.
     ///
-    /// - `id`: this shoot's place in the tree.
-    /// - `form`: the species' form.
-    fn kids(self, id: NodeId, form: &Form) -> impl Iterator<Item = Shoot> {
-        let sides = std::iter::repeat_n(form.len_side, form.kids as usize - 1);
-        std::iter::once(form.len_lead)
-            .chain(sides)
-            .filter(move |_| self.generation < form.depth)
-            .map(move |ratio| Shoot {
+    /// - `shoot`: the parent.
+    /// - `id`: the parent's place in the tree.
+    fn kids(&self, shoot: Shoot, id: NodeId) -> impl Iterator<Item = Shoot> {
+        self.kids
+            .iter()
+            .filter(move |_| self.forks(shoot))
+            .map(move |kid| Shoot {
                 parent: Some(id),
-                generation: self.generation + 1,
-                length: self.length * ratio,
+                generation: shoot.generation + 1,
+                length: shoot.length * kid.length,
+                radius: self.fork_radius(shoot) * kid.radius,
             })
     }
 }
@@ -89,19 +131,25 @@ impl Shoot {
 ///
 /// Returns its tree.
 pub fn grow(resolved: &Resolved) -> Tree {
-    let form = &resolved.form;
+    let habit = Habit {
+        form: &resolved.form,
+        taper: resolved.wood.taper,
+        kids: kids_of(&resolved.form),
+    };
     // Imperative on purpose [P3]: the queue grows while it is walked, so an iterator over it
     // would still borrow it at the `extend`. `nodes.len()` is the index: the next shoot to grow.
     // Copying the shoot out ends the borrow.
-    let mut shoots = vec![Shoot::trunk(form)];
+    let mut shoots = vec![habit.trunk()];
     let mut nodes = Vec::new();
     while let Some(&shoot) = shoots.get(nodes.len()) {
         let first_kid = shoots.len();
-        shoots.extend(shoot.kids(NodeId(nodes.len()), form));
+        shoots.extend(habit.kids(shoot, NodeId(nodes.len())));
         nodes.push(Node {
             parent: shoot.parent,
             generation: shoot.generation,
             length: shoot.length,
+            start_radius: shoot.radius,
+            end_radius: habit.end_radius(shoot),
             kids: first_kid..shoots.len(),
         });
     }
@@ -163,5 +211,49 @@ pub(crate) mod tests {
         let tree = tree_of(r#""form":{"depth":1,"trunkLen":10,"lenLead":0.8,"lenSide":0.5}"#);
         let lengths: Vec<f64> = tree.kids(NodeId(0)).iter().map(|kid| kid.length).collect();
         assert_eq!(lengths, [8.0, 5.0]);
+    }
+
+    /// Every branch that has children, with them.
+    fn forks(tree: &Tree) -> impl Iterator<Item = (&Node, &[Node])> {
+        ids(tree)
+            .map(|id| (&tree[id], tree.kids(id)))
+            .filter(|(_, kids)| !kids.is_empty())
+    }
+
+    #[test]
+    fn continuous_taper_has_no_step_along_an_axis() {
+        let tree = tree_of(r#""form":{"depth":5,"kids":3,"radSide":0.5,"baseR":2}"#);
+        assert_eq!(tree.nodes[0].start_radius, 2.0);
+        assert!(forks(&tree).count() > 0);
+        forks(&tree).for_each(|(node, kids)| {
+            assert_eq!(kids[0].start_radius, node.end_radius);
+            assert_eq!(kids[1].start_radius, node.start_radius * 0.5);
+        });
+    }
+
+    #[test]
+    fn stepped_taper_narrows_a_little_then_steps_at_the_fork() {
+        let tree = tree_of(
+            r#""form":{"depth":5,"kids":3,"radSide":0.5,"baseR":2},"wood":{"taper":"stepped"}"#,
+        );
+        assert_eq!(tree.nodes[0].end_radius, 2.0 * 0.94);
+        assert!(forks(&tree).count() > 0);
+        forks(&tree).for_each(|(node, kids)| {
+            assert_eq!(kids[1].start_radius, node.end_radius * 0.5);
+            assert!(kids[0].start_radius < node.end_radius);
+        });
+    }
+
+    #[test]
+    fn a_branch_too_thin_to_fork_is_a_tip() {
+        let tree = tree_of(r#""form":{"depth":12,"baseR":1,"minR":0.5}"#);
+        assert!(tree.nodes.len() > 1);
+        ids(&tree).for_each(|id| {
+            assert_eq!(
+                tree.kids(id).is_empty(),
+                tree[id].end_radius < 0.5,
+                "{id:?}"
+            )
+        });
     }
 }

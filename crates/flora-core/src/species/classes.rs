@@ -1,10 +1,9 @@
 //! Classes: the defaults and natural ranges of a kind of plant, and the advice they give.
 
+use crate::growth::fork::{LEAD_MIN, side_max};
 use crate::species::kinds::{Class, FoliageKind, name_of, names_of};
 use crate::species::{Resolved, SparseSpec, parse, range_text};
 
-/// The leader never drops below this share of its parent's radius (Leonardo's rule).
-const LEAD_MIN: f64 = 0.4;
 /// How far the side ratio may pass its cap before it counts, for float noise.
 const SIDE_EPSILON: f64 = 1e-9;
 
@@ -135,11 +134,6 @@ pub struct Advice {
     pub warnings: Vec<String>,
     /// Traits no natural class has.
     pub alien: Vec<String>,
-}
-
-/// The largest side radius ratio that keeps the leader at `LEAD_MIN` of its parent.
-fn side_max(kids: u32) -> f64 {
-    ((1.0 - LEAD_MIN * LEAD_MIN) / f64::from(kids - 1)).sqrt()
 }
 
 /// A warning when the foliage `kind` is not one of the kinds a class expects.
