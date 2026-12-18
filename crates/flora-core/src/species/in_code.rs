@@ -5,7 +5,9 @@ use super::fields::{
     SparseNoise, SparseWood, SparseWorld, Wood, World,
 };
 use super::kinds::{Class, FoliageKind, name_of};
-use super::{Foliage, LINE_SEP, Resolved, SparseSpec, misplaced, owns, resolve, shown, wrong_type};
+use super::{
+    Foliage, LINE_SEP, Resolved, SEED_KEY, SparseSpec, misplaced, owns, resolve, shown, wrong_type,
+};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Number, Value};
 use std::fmt;
@@ -86,7 +88,8 @@ impl Species {
 
     /// This species with one field set, as a species file would set it.
     ///
-    /// - `path`: `module.field`, with the field's JSON name, e.g. `form.trunkLen` or `foliage.kind`.
+    /// - `path`: `module.field`, with the field's JSON name, e.g. `form.trunkLen` or `foliage.kind`;
+    ///   or `seed`, which no module holds.
     /// - `value`: the value; `null` takes the field out of this species, so its class's value shows.
     ///
     /// Returns the new species, or why the field can't be set; `self` is unchanged either way.
@@ -99,7 +102,10 @@ impl Species {
                 field.type_name,
             )));
         }
-        let layer = with_entry(&self.layer, field.module, field.key, value);
+        let layer = match field.module {
+            Some(module) => with_entry(&self.layer, module, field.key, value),
+            None => with_value(&self.layer, field.key, value),
+        };
         let kind = foliage_kind(&layer, self.resolved.class);
         let misplaced: Vec<String> = foliage_keys(&layer)
             .filter(|key| !owns(kind, key))
@@ -115,7 +121,7 @@ impl Species {
 
     /// This species with one number set.
     ///
-    /// - `path`: `module.field`, e.g. `form.trunkLen`.
+    /// - `path`: `module.field`, e.g. `form.trunkLen`, or `seed`.
     /// - `value`: the number; NaN and the infinities are refused.
     ///
     /// Returns the new species, or why the field can't be set.
@@ -143,8 +149,8 @@ impl Species {
 
 /// A field a path names.
 struct Field<'path> {
-    /// Its module, e.g. `form`.
-    module: &'path str,
+    /// Its module, e.g. `form`; `None` for the seed.
+    module: Option<&'path str>,
     /// Its JSON name, e.g. `trunkLen`.
     key: &'path str,
     /// Its type, as messages name it.
@@ -155,14 +161,21 @@ struct Field<'path> {
 
 /// The field a path names.
 ///
-/// - `path`: e.g. `form.depth`.
+/// - `path`: e.g. `form.depth`, or `seed`.
 ///
 /// Returns the field, or `None` when the path names no field.
 fn field(path: &str) -> Option<Field<'_>> {
-    let (module, key) = path.split_once('.')?;
+    let Some((module, key)) = path.split_once('.') else {
+        return (path == SEED_KEY).then_some(Field {
+            module: None,
+            key: path,
+            type_name: NUMBER_TYPE,
+            reads_as: |_, value| value.is_number(),
+        });
+    };
     let &(_, type_of, reads_as) = MODULES.iter().find(|&&(name, _, _)| name == module)?;
     type_of(key).map(|type_name| Field {
-        module,
+        module: Some(module),
         key,
         type_name,
         reads_as,
@@ -227,18 +240,27 @@ fn with_entry(
     value: Value,
 ) -> Map<String, Value> {
     let no_fields = Map::new();
-    let fields = replaced(
+    let fields = with_value(
         layer
             .get(module)
             .and_then(Value::as_object)
             .unwrap_or(&no_fields),
         key,
-        (!value.is_null()).then(|| (key.to_owned(), value)),
+        value,
     );
     replaced(
         layer,
         module,
         (!fields.is_empty()).then(|| (module.to_owned(), Value::Object(fields))),
+    )
+}
+
+/// `map` with `key` set to `value`, or taken out when `value` is `null`.
+fn with_value(map: &Map<String, Value>, key: &str, value: Value) -> Map<String, Value> {
+    replaced(
+        map,
+        key,
+        (!value.is_null()).then(|| (key.to_owned(), value)),
     )
 }
 
@@ -354,6 +376,25 @@ mod tests {
         assert_eq!(
             set.with_field("form.trunkLen", Value::Null).unwrap(),
             herb()
+        );
+    }
+
+    #[test]
+    fn the_seed_is_set_like_a_field_though_no_module_holds_it() {
+        let seeded = herb().with_number("seed", 9.0).unwrap();
+        assert_eq!(seeded.resolved().number("seed"), Some(9.0));
+        assert_eq!(seeded.with_field("seed", Value::Null).unwrap(), herb());
+        assert_eq!(
+            herb().with_number("seed", -1.0),
+            Err(FieldError::OutOfRange(
+                "seed = -1 is outside the hard range 0–4294967295.".to_owned()
+            ))
+        );
+        assert_eq!(
+            herb().with_field("seed", json!("seven")),
+            Err(FieldError::WrongType(
+                "seed = \"seven\" is not a number.".to_owned()
+            ))
         );
     }
 

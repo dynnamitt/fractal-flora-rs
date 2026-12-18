@@ -54,6 +54,15 @@ fn scramble(state: u32) -> u32 {
     mixed ^ (mixed >> 14)
 }
 
+/// A draw from a bell curve, near enough: three even draws summed, centred and stretched.
+///
+/// - `draws`: an endless stream of even draws in `[0, 1)`; three are taken.
+///
+/// Returns a number around 0 with a standard deviation of 1, never past ±3.
+pub fn near_gaussian(draws: &mut impl Iterator<Item = f64>) -> f64 {
+    (draws.take(3).sum::<f64>() - 1.5) * 2.0
+}
+
 /// Two `u32`s hashed into one, order mattering: how a parent's key and a child's number make the
 /// child's key.
 ///
@@ -82,6 +91,26 @@ pub(crate) mod tests {
             .take(count)
             .map(|draw| (draw * TWO_TO_THE_32) as u32)
             .collect()
+    }
+
+    #[test]
+    fn near_gaussian_centres_on_zero_with_a_deviation_of_one() {
+        const COUNT: usize = 10_000;
+        let mut draws = Mulberry32::new(7);
+        let values: Vec<f64> = std::iter::repeat_with(|| near_gaussian(&mut draws))
+            .take(COUNT)
+            .collect();
+        let mean = values.iter().sum::<f64>() / COUNT as f64;
+        let variance = values.iter().map(|v| (v - mean) * (v - mean)).sum::<f64>() / COUNT as f64;
+        assert!(mean.abs() < 0.05, "{mean}");
+        assert!((variance.sqrt() - 1.0).abs() < 0.05, "{variance}");
+    }
+
+    #[test]
+    fn near_gaussian_takes_three_draws() {
+        let mut draws = Mulberry32::new(7);
+        near_gaussian(&mut draws);
+        assert!(draws.take(5).eq(Mulberry32::new(7).skip(3).take(5)));
     }
 
     /// The first five draws from `seed`, as `u32`s.

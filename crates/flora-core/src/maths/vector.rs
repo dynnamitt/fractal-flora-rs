@@ -47,6 +47,14 @@ impl Vec3 {
         self.dot(self).sqrt()
     }
 
+    /// The unit vector that points the same way.
+    ///
+    /// Returns it, or `None` for a vector without length, which points nowhere.
+    pub fn normalized(self) -> Option<Vec3> {
+        let length = self.length();
+        (length > 0.0).then(|| Vec3::new(self.x / length, self.y / length, self.z / length))
+    }
+
     /// The vector as a mesh stores it: each coordinate rounded to `f32` once.
     pub fn to_f32(self) -> [f32; 3] {
         [self.x, self.y, self.z].map(|coordinate| coordinate as f32)
@@ -122,6 +130,15 @@ mod tests {
     #[test]
     fn length_is_pythagoras() {
         assert_eq!(Vec3::new(2.0, 3.0, 6.0).length(), 7.0);
+    }
+
+    #[test]
+    fn normalized_keeps_the_direction_and_a_point_has_none() {
+        assert_eq!(
+            Vec3::new(0.0, 3.0, 4.0).normalized(),
+            Some(Vec3::new(0.0, 0.6, 0.8))
+        );
+        assert_eq!(Vec3::default().normalized(), None);
     }
 
     #[test]

@@ -9,7 +9,7 @@ pub use in_code::{FieldError, Species};
 
 use fields::{
     Form, Leaves, Needles, Noise, SparseForm, SparseLeaves, SparseNeedles, SparseNoise, SparseWood,
-    SparseWorld, Wood, World,
+    SparseWorld, Wood, World, number_error,
 };
 use kinds::{Class, FoliageKind, name_of, names_of};
 use serde::de::{DeserializeOwned, IgnoredAny};
@@ -17,6 +17,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
+
+/// The key, and the path, of the seed: the one number no module holds.
+const SEED_KEY: &str = "seed";
+/// The seed of a species that doesn't give one.
+const DEFAULT_SEED: u32 = 7;
 
 /// Joins the messages of an invalid species.
 const LINE_SEP: &str = "\n";
@@ -33,6 +38,8 @@ pub struct SparseSpec {
     pub id: Option<String>,
     /// The class whose defaults and natural ranges apply.
     pub class: Class,
+    /// Which plant of the species to grow.
+    pub seed: Option<f64>,
     /// `form` fields.
     pub form: Option<SparseForm>,
     /// `world` fields.
@@ -273,6 +280,17 @@ fn apply<T: Copy, S>(
     sparse.map_or(Ok(*base), |layer| with(base, layer))
 }
 
+/// The seed a layer gives.
+///
+/// - `seed`: the number as written.
+///
+/// Returns the seed, or what is wrong with it.
+fn seed_from(seed: f64) -> Result<u32, Vec<String>> {
+    let hard = 0.0..=f64::from(u32::MAX);
+    number_error(SEED_KEY, seed, hard, seed.fract() == 0.0)
+        .map_or(Ok(seed as u32), |message| Err(vec![message]))
+}
+
 /// A species with every field set, after all its layers.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Resolved {
@@ -281,6 +299,8 @@ pub struct Resolved {
     pub id: Option<String>,
     /// The class.
     pub class: Class,
+    /// Which plant of the species this is: every random draw of its growth starts here.
+    pub seed: u32,
     /// Relative rules.
     pub form: Form,
     /// Absolute rules.
@@ -303,6 +323,7 @@ impl Resolved {
         Resolved {
             id: None,
             class,
+            seed: DEFAULT_SEED,
             form: Form::default(),
             world: World::default(),
             noise: Noise::default(),
@@ -317,15 +338,21 @@ impl Resolved {
     ///
     /// Returns the new species, or every error from every module of the layer.
     pub fn with(&self, layer: &SparseSpec) -> Result<Resolved, Vec<String>> {
+        let seed = apply(&self.seed, layer.seed.as_ref(), |_, &seed| seed_from(seed));
         let form = apply(&self.form, layer.form.as_ref(), Form::with);
         let world = apply(&self.world, layer.world.as_ref(), World::with);
         let noise = apply(&self.noise, layer.noise.as_ref(), Noise::with);
         let wood = apply(&self.wood, layer.wood.as_ref(), Wood::with);
         let foliage = apply(&self.foliage, layer.foliage.as_ref(), Foliage::with);
-        both(both(both(form, world), both(noise, wood)), foliage).map(
-            |(((form, world), (noise, wood)), foliage)| Resolved {
+        both(
+            seed,
+            both(both(both(form, world), both(noise, wood)), foliage),
+        )
+        .map(
+            |(seed, (((form, world), (noise, wood)), foliage))| Resolved {
                 id: layer.id.clone().or_else(|| self.id.clone()),
                 class: self.class,
+                seed,
                 form,
                 world,
                 noise,
@@ -337,12 +364,20 @@ impl Resolved {
 
     /// A numeric field by its path.
     ///
-    /// - `path`: `module.field`, e.g. `form.kids`.
+    /// - `path`: `module.field`, e.g. `form.kids`, or `seed`.
     ///
     /// Returns the value as `f64`, or `None` when the path names no number, or a foliage field
     /// the species' foliage kind doesn't have.
     pub fn number(&self, path: &str) -> Option<f64> {
-        match path.split_once('.')? {
+        match path.split_once('.') {
+            None => (path == SEED_KEY).then_some(f64::from(self.seed)),
+            Some(module_field) => self.module_number(module_field),
+        }
+    }
+
+    /// A numeric field of a module, by the module's name and the field's JSON name.
+    fn module_number(&self, module_field: (&str, &str)) -> Option<f64> {
+        match module_field {
             (Form::MODULE, field) => self.form.number(field),
             (World::MODULE, field) => self.world.number(field),
             (Noise::MODULE, field) => self.noise.number(field),
@@ -451,6 +486,33 @@ mod tests {
         assert_eq!(
             load(r#"{"class":"experimental"}"#).unwrap(),
             Resolved::core(Class::Experimental)
+        );
+    }
+
+    #[test]
+    fn a_seed_is_a_whole_number_and_seven_when_left_out() {
+        let seed = |json| load(json).map(|species| species.number("seed"));
+        assert_eq!(seed(r#"{"class":"herb"}"#).unwrap(), Some(7.0));
+        assert_eq!(seed(r#"{"class":"herb","seed":0}"#).unwrap(), Some(0.0));
+        assert_eq!(
+            seed(r#"{"class":"herb","seed":4294967295}"#).unwrap(),
+            Some(4_294_967_295.0)
+        );
+        assert_eq!(
+            seed(r#"{"class":"herb","seed":1.5}"#)
+                .unwrap_err()
+                .to_string(),
+            "seed = 1.5 is not a whole number."
+        );
+    }
+
+    #[test]
+    fn a_bad_seed_is_reported_with_the_rest() {
+        assert_eq!(
+            load(r#"{"class":"herb","seed":-1,"form":{"depth":0}}"#)
+                .unwrap_err()
+                .to_string(),
+            "seed = -1 is outside the hard range 0–4294967295.\nform.depth = 0 is outside the hard range 1–12."
         );
     }
 

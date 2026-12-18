@@ -1,6 +1,7 @@
 {
   "id": "every-field",
   "class": "experimental",
+  "seed": 7,
   "form": {
     "depth": 8,
     "kids": 2,

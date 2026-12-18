@@ -1,6 +1,8 @@
 //! The field modules, each declared once: resolved struct, sparse twin, hard ranges.
 
 use crate::species::kinds::{FoliageKind, Phyllo, Taper};
+use crate::species::range_text;
+use std::ops::RangeInclusive;
 
 /// How messages name the type of a number field.
 pub const NUMBER_TYPE: &str = "number";
@@ -27,6 +29,31 @@ impl FieldType for FoliageKind {
     const NAME: &'static str = "foliage kind name";
 }
 
+/// What is wrong with a number, if anything.
+///
+/// - `path`: the field, as messages name it, e.g. `form.depth`.
+/// - `value`: the number a layer gives it.
+/// - `hard`: the range no layer may leave.
+/// - `fits`: whether the field's type holds `value` exactly; only a fraction in a whole-number
+///   field doesn't, once the range holds.
+///
+/// Returns the message, or `None` for a good value.
+pub(super) fn number_error(
+    path: &str,
+    value: f64,
+    hard: RangeInclusive<f64>,
+    fits: bool,
+) -> Option<String> {
+    match (hard.contains(&value), fits) {
+        (false, _) => Some(format!(
+            "{path} = {value} is outside the hard range {}.",
+            range_text(*hard.start(), *hard.end())
+        )),
+        (true, false) => Some(format!("{path} = {value} is not a whole number.")),
+        (true, true) => None,
+    }
+}
+
 /// Declares one field module from one line per field: `rust_name "jsonName": Type = default, lo..=hi;`.
 ///
 /// Makes the resolved struct (every field), its sparse twin (every field an `Option`, unknown
@@ -35,11 +62,12 @@ impl FieldType for FoliageKind {
 /// number as `f64`, so a negative or fractional int is our message, reported with the rest.
 macro_rules! fields {
     (@check $module:literal, $json:literal, $type:ty, $value:expr, $lo:literal, $hi:literal) => {
-        $value.and_then(|v: f64| match ((($lo as f64)..=($hi as f64)).contains(&v), (v as $type) as f64 == v) {
-            (false, _) => Some(format!("{}.{} = {} is outside the hard range {}.", $module, $json, v, $crate::species::range_text($lo as f64, $hi as f64))),
-            (true, false) => Some(format!("{}.{} = {} is not a whole number.", $module, $json, v)),
-            (true, true) => None,
-        })
+        $value.and_then(|v: f64| $crate::species::fields::number_error(
+            concat!($module, ".", $json),
+            v,
+            ($lo as f64)..=($hi as f64),
+            (v as $type) as f64 == v,
+        ))
     };
     (@check $module:literal, $json:literal, $type:ty, $value:expr) => {
         None::<String>

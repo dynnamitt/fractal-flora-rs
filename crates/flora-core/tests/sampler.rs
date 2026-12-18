@@ -52,9 +52,10 @@ fn sunflower_resolves_without_advice() {
     assert_eq!(
         (
             resolved["form"]["trunkLen"].as_f64(),
-            resolved["foliage"]["perTip"].as_u64()
+            resolved["foliage"]["perTip"].as_u64(),
+            resolved["seed"].as_u64()
         ),
-        (Some(40.0), Some(8))
+        (Some(40.0), Some(8), Some(7))
     );
 }
 
