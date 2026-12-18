@@ -123,7 +123,7 @@ draws it, with no JSON and no `.obj` in between.
 
 20. **`Vec3` without allocation.** A `Copy` type with operator traits replaces Part II's `[f32; 3]` helpers; `f64` for growth, `f32` only in the mesh.
     [RPL 20.2](https://doc.rust-lang.org/book/ch20-02-advanced-traits.html)
-21. **mulberry32 and `hk`.** Wrapping integer maths; mulberry as an `Iterator`; known-answer tests.
+21. **mulberry32 and `hash_pair`.** Wrapping integer maths; mulberry as an `Iterator`; known-answer tests.
     [RPL 3.2](https://doc.rust-lang.org/book/ch03-02-data-types.html) (integer overflow), [RPL 13.2](https://doc.rust-lang.org/book/ch13-02-iterators.html)
 22. **One stream per branch.** Keys are paths; new randomness gets its own salted stream [P7]; `random` phyllotaxis gets its own stream.
 23. **Platform maths.** `libm` vs std `sin`/`pow`; fixtures written once, read by `cargo test` [P11]
