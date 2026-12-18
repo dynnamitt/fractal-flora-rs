@@ -224,6 +224,16 @@ class CommitGate(unittest.TestCase):
                 self.assertEqual(decision, "deny", messages)
                 self.assertIn("only grows", messages)
 
+    def test_a_refused_header_names_the_line_it_lost_and_no_other(self):
+        with Repo() as repo:
+            repo.write(HEADER, HEADER_TEXT)
+            git(repo.path, "add", "-A")
+            git(repo.path, "commit", "-q", "-m", "header")
+            repo.write(HEADER, HEADER_TEXT.replace("#define FloraField_A 0\n", ""))
+            _, messages = repo.bash("git commit -am 'ffi: header'")
+            self.assertIn("#define FloraField_A 0", messages)
+            self.assertNotIn("FloraField_B", messages)
+
     def test_a_header_that_grew_or_was_reworded_goes_on_to_cargo(self):
         for after in [
             HEADER_TEXT + "#define FloraField_C 2\n",

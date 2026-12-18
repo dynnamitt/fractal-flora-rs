@@ -86,11 +86,12 @@ def code_lines(text):
     return [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("//")]
 
 
-def lost_lines(root, name):
-    """The lines of code the last commit's header had that the one in the tree lost, or moved."""
+def lost_line(root, name):
+    """The first line of code in the last commit's header that the one in the tree lost or moved."""
+    old = code_lines("\n".join(lines_of(root, "show", f"HEAD:{name}")))
     new = iter(code_lines(read(Path(root) / name)))
     # `in` walks the iterator on, so each old line is looked for after the one before it.
-    return [line for line in code_lines("\n".join(lines_of(root, "show", f"HEAD:{name}"))) if line not in new]
+    return next((line for line in old if line not in new), None)
 
 
 def changed_snapshots(root, files):
@@ -105,10 +106,10 @@ def gate(root, directory, args, staged_by_earlier_add, stdin):
     if not files:
         return []
     for name in filter(HEADER.search, files):
-        lost = lost_lines(root, name)
+        lost = lost_line(root, name)
         if lost:
-            block(f"Commit blocked: {name} only grows (CLAUDE.md, Decided), and it lost or moved:\n"
-                  + "\n".join(lost))
+            block(f"Commit blocked: {name} only grows (CLAUDE.md, Decided), and it lost or moved "
+                  f"this line, perhaps others after it:\n{lost}")
     if all(DOCS.search(name) for name in files):
         subject = message_of(root, args, stdin).strip().split("\n", 1)[0]
         if not subject.rstrip().endswith("[skip ci]"):
