@@ -42,7 +42,8 @@ for pruning, taper and domes; bonsai-gen-rs patterns [P3] (index loop), [P6] (sn
   species uses it, so every one still grows the same tree.
 - **No head:** a species has no field for a flower head, and the sunflower now grows branches.
   `Part::Head` and `FloraPart_HEAD` keep their id, since the header never shrinks, but nothing makes one.
-- **`wood.domes`** puts a ball at the end of every branch, as the JS does for soft stems.
+- **Every branch's end is closed.** Soft stems get a ball (`wood.domes`), as in the JS. Other wood gets
+  a flat cap, which the JS doesn't draw, and its tubes reach 0.45 radii past each fork, as the JS's do.
 - Left out because nothing here uses them: the JS's bark coordinates (`s0`), trunk flag (`main`), fork
   angle (`ang`) and count of dead buds.
 

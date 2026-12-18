@@ -1,7 +1,7 @@
 //! The low-poly shapes a plant is made of. Every round shape has [`SIDES`] segments around.
 
 use super::{Mesh, Part, vertex_index};
-use crate::maths::frame::Joint;
+use crate::maths::frame::{Frame, Joint};
 use crate::maths::vector::Vec3;
 use std::f64::consts::FRAC_1_SQRT_2;
 
@@ -56,6 +56,11 @@ fn quad(lower: u32, upper: u32, side: usize) -> [u32; 6] {
     ]
 }
 
+/// The directions from a branch's axis to the corners of the ring around it.
+fn outward(frame: Frame) -> [Vec3; SIDES] {
+    AROUND.map(|corner| frame.binormal() * corner.x + frame.normal * corner.z)
+}
+
 /// A tube swept along an axis: one ring of [`SIDES`] corners per joint, open at both ends.
 ///
 /// - `rings`: each joint of the axis, with the tube's radius there; at least 2 make a surface.
@@ -66,11 +71,8 @@ fn quad(lower: u32, upper: u32, side: usize) -> [u32; 6] {
 pub fn sweep(rings: impl IntoIterator<Item = (Joint, f64)>, part: Part) -> Mesh {
     let (positions, normals): (Vec<_>, Vec<_>) = rings
         .into_iter()
-        .flat_map(|(Joint { position, frame }, radius)| {
-            AROUND.map(|corner| {
-                let outward = frame.binormal() * corner.x + frame.normal * corner.z;
-                ((position + outward * radius).to_f32(), outward.to_f32())
-            })
+        .flat_map(|(joint, radius)| {
+            outward(joint.frame).map(|out| ((joint.position + out * radius).to_f32(), out.to_f32()))
         })
         .unzip();
     let ring = |index: usize| vertex_index(index * SIDES);
@@ -81,6 +83,28 @@ pub fn sweep(rings: impl IntoIterator<Item = (Joint, f64)>, part: Part) -> Mesh 
         normals,
         indices: (0..gaps * SIDES)
             .flat_map(|face| quad(ring(face / SIDES), ring(face / SIDES + 1), face % SIDES))
+            .collect(),
+    }
+}
+
+/// A flat cap that closes the end of a tube.
+///
+/// - `joint`: the end of the tube's axis.
+/// - `radius`: the tube's radius there.
+/// - `part`: what every vertex belongs to.
+///
+/// Returns 6 vertices on the tube's last ring, with normals along the axis, and 4 triangles that
+/// face out of the tube.
+pub fn cap(joint: Joint, radius: f64, part: Part) -> Mesh {
+    Mesh {
+        positions: outward(joint.frame)
+            .map(|out| (joint.position + out * radius).to_f32())
+            .to_vec(),
+        normals: vec![joint.frame.tangent.to_f32(); SIDES],
+        parts: vec![part; SIDES],
+        // A fan from corner 0.
+        indices: (1..SIDES - 1)
+            .flat_map(|side| [vertex_index(side), 0, vertex_index(side + 1)])
             .collect(),
     }
 }
@@ -133,7 +157,6 @@ pub fn ball(center: Vec3, radius: f64, part: Part) -> Mesh {
 mod tests {
     use super::*;
     use crate::growth::tests::tree_of;
-    use crate::maths::frame::Frame;
     use crate::maths::portable;
     use crate::mesh::tests::{TOLERANCE, assert_close, assert_well_formed, face_normal, triangles};
 
@@ -187,6 +210,19 @@ mod tests {
                     0.0,
                 );
             });
+    }
+
+    #[test]
+    fn a_cap_covers_the_whole_ring_and_faces_out_of_the_tube() {
+        let end = tree_of(r#""form":{"depth":1}"#).nodes[1].end();
+        let mesh = cap(end, 2.0, Part::Stem);
+        assert_well_formed(&mesh);
+        assert_eq!((mesh.positions.len(), mesh.triangle_count()), (6, 4));
+        let area: f64 = triangles(&mesh)
+            .map(|t| face_normal(t).dot(end.frame.tangent) / 2.0)
+            .sum();
+        // A hexagon of radius 2: six triangles with sides of 2.
+        assert_close(area, 6.0 * SIN_60 * 2.0);
     }
 
     #[test]
