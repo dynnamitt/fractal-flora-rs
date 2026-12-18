@@ -15,7 +15,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 # A header as cbindgen writes it, for the gate's throwaway repos.
 HEADER = "crates/flora-ffi/include/flora.h"
-HEADER_TEXT = "// A field.\n#define FloraField_A 0\n#define FloraField_B 1\n"
+HEADER_TEXT = """// A field.
+#define FloraField_A 0
+#define FloraField_B 1
+
+// A mesh.
+typedef struct {
+  const float *positions;
+  // Private.
+  void *owner;
+} FloraMesh;
+
+int flora_set(FloraField field,
+              double value);
+"""
 SETTINGS = json.loads((ROOT / ".claude" / "settings.json").read_text())
 
 
@@ -73,6 +86,11 @@ class Repo:
         path = self.path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
+
+    def commit(self, name, text):
+        self.write(name, text)
+        git(self.path, "add", "-A")
+        git(self.path, "commit", "-q", "-m", name)
 
     def bash(self, command, cwd=None):
         return run_hooks("PreToolUse", "Bash", {"command": command}, cwd or self.path)
@@ -208,27 +226,26 @@ class CommitGate(unittest.TestCase):
                     decision, messages = repo.bash(command)
                     self.assertEqual(decision, "allow", messages)
 
-    def test_a_header_that_lost_or_changed_a_line_is_refused(self):
-        for after in [
-            "// A field.\n#define FloraField_A 0\n",
-            "// A field.\n#define FloraField_A 0\n#define FloraField_B 2\n",
-            "#define FloraField_B 1\n#define FloraField_A 0\n",
-            None,
+    def test_a_header_that_lost_or_changed_a_declaration_is_refused(self):
+        for lost, after in [
+            ("#define FloraField_B 1", HEADER_TEXT.replace("#define FloraField_B 1\n", "")),
+            ("#define FloraField_B 1", HEADER_TEXT.replace("FloraField_B 1", "FloraField_B 2")),
+            ("flora_set", HEADER_TEXT.replace("field,\n", "field,\n              int flags,\n")),
+            ("FloraMesh", HEADER_TEXT.replace("  // Private.\n", "  const float *uvs;\n")),
+            ("FloraMesh", HEADER_TEXT.replace("  const float *positions;\n", "")),
+            ("#define FloraField_A 0", None),
         ]:
-            with self.subTest(after=after), Repo() as repo:
-                repo.write(HEADER, HEADER_TEXT)
-                git(repo.path, "add", "-A")
-                git(repo.path, "commit", "-q", "-m", "header")
+            with self.subTest(lost=lost, after=after), Repo() as repo:
+                repo.commit(HEADER, HEADER_TEXT)
                 (repo.path / HEADER).unlink() if after is None else repo.write(HEADER, after)
                 decision, messages = repo.bash("git add -A && git commit -m 'ffi: header'")
                 self.assertEqual(decision, "deny", messages)
                 self.assertIn("only grows", messages)
+                self.assertIn(lost, messages)
 
-    def test_a_refused_header_names_the_line_it_lost_and_no_other(self):
+    def test_a_refused_header_names_the_declaration_it_lost_and_no_other(self):
         with Repo() as repo:
-            repo.write(HEADER, HEADER_TEXT)
-            git(repo.path, "add", "-A")
-            git(repo.path, "commit", "-q", "-m", "header")
+            repo.commit(HEADER, HEADER_TEXT)
             repo.write(HEADER, HEADER_TEXT.replace("#define FloraField_A 0\n", ""))
             _, messages = repo.bash("git commit -am 'ffi: header'")
             self.assertIn("#define FloraField_A 0", messages)
@@ -236,17 +253,94 @@ class CommitGate(unittest.TestCase):
 
     def test_a_header_that_grew_or_was_reworded_goes_on_to_cargo(self):
         for after in [
-            HEADER_TEXT + "#define FloraField_C 2\n",
-            HEADER_TEXT.replace("// A field.", "// A field of a species."),
+            HEADER_TEXT.replace("FloraField_B 1\n", "FloraField_B 1\n#define FloraField_C 2\n"),
+            HEADER_TEXT.replace("// A field.", "// A field of a species; it says which."),
+            HEADER_TEXT.replace("  void *owner;\n", "  void *owner;\n  const float *uvs;\n"),
+            HEADER_TEXT.replace("field,\n              double", "field, double"),
+            HEADER_TEXT + "int flora_set_bool(FloraField field, int value);\n",
         ]:
             with self.subTest(after=after), Repo() as repo:
-                repo.write(HEADER, HEADER_TEXT)
-                git(repo.path, "add", "-A")
-                git(repo.path, "commit", "-q", "-m", "header")
+                repo.commit(HEADER, HEADER_TEXT)
                 repo.write(HEADER, after)
                 _, messages = repo.bash("git commit -am 'ffi: header'")
                 self.assertNotIn("only grows", messages)
                 self.assertIn("cargo fmt", messages)
+
+    def test_a_moved_header_is_still_compared(self):
+        with Repo() as repo:
+            repo.commit(HEADER, HEADER_TEXT)
+            (repo.path / "include").mkdir()
+            git(repo.path, "mv", HEADER, "include/flora.h")
+            _, messages = repo.bash("git commit -m 'ffi: move'")
+            self.assertIn("only grows", messages)
+
+    def test_only_what_the_default_branch_has_is_frozen(self):
+        with Repo() as repo:
+            repo.commit(HEADER, HEADER_TEXT)
+            git(repo.path, "update-ref", "refs/remotes/origin/HEAD", "HEAD")
+            repo.commit(HEADER, HEADER_TEXT + "#define FloraField_LEAF_SZ 2\n")
+            repo.write(HEADER, HEADER_TEXT + "#define FloraField_LEAF_SIZE 2\n")
+            for command in ["git commit -am fix", "git commit -a --amend --no-edit"]:
+                with self.subTest(command=command):
+                    self.assertNotIn("only grows", repo.bash(command)[1])
+            repo.write(HEADER, "#define FloraField_LEAF_SIZE 2\n")
+            self.assertIn("only grows", repo.bash("git commit -am fix")[1])
+
+    def test_a_plain_commit_is_judged_by_what_is_staged(self):
+        lost = HEADER_TEXT.replace("#define FloraField_A 0\n", "")
+        for staged, on_disk, refused in [(lost, HEADER_TEXT, True), (HEADER_TEXT + "// More.\n", lost, False)]:
+            with self.subTest(refused=refused), Repo() as repo:
+                repo.commit(HEADER, HEADER_TEXT)
+                repo.write(HEADER, staged)
+                git(repo.path, "add", "-A")
+                repo.write(HEADER, on_disk)
+                self.assertEqual("only grows" in repo.bash("git commit -m x")[1], refused)
+        with Repo() as repo:
+            repo.commit("snapshots/old.snap", "1\n")
+            repo.write("snapshots/old.snap", "2\n")
+            git(repo.path, "add", "-A")
+            repo.write("snapshots/old.snap", "1\n")
+            self.assertEqual(repo.bash("git commit -m x")[0], "ask")
+
+    def test_a_bless_and_a_commit_need_a_call_each(self):
+        with Repo() as repo:
+            repo.commit("snapshots/old.snap", "1\n")
+            for bless in [
+                "INSTA_UPDATE=always cargo test",
+                "INSTA_UPDATE=force cargo test",
+                "INSTA_FORCE_UPDATE=1 cargo test",
+                "FLORA_BLESS=1 cargo test -p flora-ffi --test header",
+                "export INSTA_UPDATE=always; cargo test",
+                "cargo insta accept",
+                "cargo insta test --accept",
+            ]:
+                with self.subTest(bless=bless):
+                    decision, messages = repo.bash(f"{bless} && git commit -m x snapshots/old.snap")
+                    self.assertEqual(decision, "deny", messages)
+                    self.assertIn("call of its own", messages)
+            for command in ["INSTA_UPDATE=no cargo test && git commit -m x",
+                            "git commit -m x && FLORA_BLESS=1 cargo test"]:
+                with self.subTest(command=command):
+                    self.assertEqual(repo.bash(command)[0], "allow")
+
+    def test_finishing_a_rebase_or_merge_is_checked_too(self):
+        for subcommand in ["rebase", "merge", "cherry-pick", "revert"]:
+            with self.subTest(subcommand=subcommand), Repo() as repo:
+                repo.commit("snapshots/old.snap", "1\n")
+                repo.commit(HEADER, HEADER_TEXT)
+                repo.write("snapshots/old.snap", "2\n")
+                command = f"git add -A && git {subcommand} --continue"
+                self.assertEqual(repo.bash(command)[0], "ask")
+                self.assertEqual(repo.bash(f"git {subcommand} --abort")[0], "allow")
+                repo.write(HEADER, "")
+                self.assertIn("only grows", repo.bash(command)[1])
+
+    def test_a_snapshot_with_a_norwegian_name_asks_too(self):
+        with Repo() as repo:
+            repo.commit("snapshots/bjørk.snap", "1\n")
+            repo.write("snapshots/bjørk.snap", "2\n")
+            decision, messages = repo.bash("git commit -am x")
+            self.assertEqual(decision, "ask", messages)
 
     def test_a_new_header_is_not_compared_with_anything(self):
         with Repo() as repo:

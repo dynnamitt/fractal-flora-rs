@@ -47,7 +47,7 @@ a tutorial book. Hosted at `github.com/dynnamitt/fractal-flora-rs`; `main` is th
 Hooks in `.claude/settings.json` hold this loop for every session and subagent, so a block from one is the rule speaking, not a fault to route around:
 - `git commit` runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` when Rust changed, `zig build test` when `client/` did, and the hooks' own tests when `.claude/hooks/` did. A docs-only commit must end its subject in `[skip ci]`.
 - The Bash hooks read the command as the shell does (`.claude/hooks/shell.py`): words inside quotes and heredocs are never commands.
-- `include/flora.h`, insta snapshots and the JS reference can't be edited by hand. `FLORA_BLESS` and `INSTA_UPDATE` run freely; the commit is what's checked: one where `flora.h` lost or moved a line of code is refused, and one that changes an existing snapshot asks first.
+- `include/flora.h`, insta snapshots and the JS reference can't be edited by hand. `FLORA_BLESS` and `INSTA_UPDATE` run freely; the commit, in a call of its own, is what's checked: one where `flora.h` lost or changed something the default branch's declares is refused, and one that changes an existing snapshot asks first.
 - Tags never move: `git tag -f`/`-d` and forced or deleting pushes of tags are refused, and a tag name outside `partN[-impl|-simplify|-review]` and `chNN` asks first.
 - Every `.rs` file is run through `rustfmt` as it's written.
 
