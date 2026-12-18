@@ -45,7 +45,8 @@ a tutorial book. Hosted at `github.com/dynnamitt/fractal-flora-rs`; `main` is th
 5. `/book-writer NN` then writes a chapter: an author subagent, then a fresh editor. It refuses a chapter whose `chNN`, `partN-impl` or `partN-simplify` tag is missing.
 
 Hooks in `.claude/settings.json` hold this loop for every session and subagent, so a block from one is the rule speaking, not a fault to route around:
-- `git commit` runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` when Rust changed, and `zig build test` when `client/` did. A docs-only commit must carry `[skip ci]`.
+- `git commit` runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` when Rust changed, `zig build test` when `client/` did, and the hooks' own tests when `.claude/hooks/` did. A docs-only commit must end its subject in `[skip ci]`.
+- The Bash hooks read the command as the shell does (`.claude/hooks/shell.py`): words inside quotes and heredocs are never commands.
 - `include/flora.h`, insta snapshots and the JS reference can't be edited by hand; `FLORA_BLESS` and `INSTA_UPDATE` ask first.
 - Tags never move: `git tag -f`/`-d` and forced or deleting pushes of tags are refused, and a tag name outside `partN[-impl|-simplify|-review]` and `chNN` asks first.
 - Every `.rs` file is run through `rustfmt` as it's written.
@@ -61,4 +62,5 @@ INSTA_UPDATE=always cargo test -p flora-core --test portable # rewrite the platf
 cargo run --bin sampler -- examples/sunflower.json # resolved JSON + examples/sunflower.obj
 cd client && zig build test                        # Zig tests (runs cargo for flora-ffi first; no raylib, so no GL needed)
 cd client && zig build run                         # the window (raylib needs the X11/GL dev headers)
+python3 -m unittest discover -s .claude/hooks      # the Claude Code hooks, run as settings.json wires them
 ```
