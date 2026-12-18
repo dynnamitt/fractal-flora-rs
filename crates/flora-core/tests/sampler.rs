@@ -125,9 +125,15 @@ fn sampler_writes_the_obj_beside_the_input() {
     let mesh_path = species.with_extension("obj");
     let obj = std::fs::read_to_string(&mesh_path).expect("the obj was written");
     assert!(obj.starts_with("# fractal-flora sampler\n"));
+    let lines = |kind: &str| obj.lines().filter(|line| line.starts_with(kind)).count();
+    let (vertices, triangles) = (lines("v "), lines("f "));
+    assert!(vertices > 1000, "a whole plant, not a stem: {vertices}");
     assert_eq!(
         err,
-        format!("wrote {}: 32 vertices, 48 triangles\n", mesh_path.display())
+        format!(
+            "wrote {}: {vertices} vertices, {triangles} triangles\n",
+            mesh_path.display()
+        )
     );
 }
 

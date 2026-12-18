@@ -4,14 +4,21 @@
 pub mod fork;
 pub mod world;
 
+use crate::maths::portable;
 use crate::maths::streams::BranchKey;
 use crate::maths::vector::Vec3;
 use crate::species::Resolved;
-use crate::species::kinds::Taper;
-use fork::{Kid, kids_of};
+use crate::species::kinds::{Phyllo, Taper};
+use fork::{Kid, KidDraws, azimuths, kid_draws, kids_of, roll};
 use std::ops::{Index, Range};
 use world::{Frame, Joint, path};
 
+/// How steeply bud death rises toward the last generation: the power of a child's share of the depth.
+const DEATH_RISE: f64 = 1.5;
+/// A leader's chance to die, as a share of a side branch's.
+const LEADER_DEATH: f64 = 0.35;
+/// How much of the angle jitter reaches a leader.
+const LEADER_JITTER: f64 = 0.5;
 /// How much of its start radius a branch keeps to its end when the taper is stepped.
 const STEPPED_END: f64 = 0.94;
 
@@ -36,6 +43,13 @@ pub struct Node {
     pub joints: Vec<Joint>,
     /// Where its children lie in the arena: side by side, as they were pushed together.
     kids: Range<usize>,
+}
+
+impl Node {
+    /// Its last joint: where its children start, or its tip.
+    pub fn end(&self) -> Joint {
+        self.joints[self.joints.len() - 1]
+    }
 }
 
 /// A grown plant: its branches, breadth first, so a parent always comes before its children.
@@ -73,6 +87,8 @@ struct Shoot {
     start: Joint,
     length: f64,
     radius: f64,
+    /// Its azimuth around its parent, which its own fork turns on from.
+    azimuth: f64,
 }
 
 /// What stays the same for every branch of one plant: its species, and the children of its forks.
@@ -94,6 +110,7 @@ impl Habit<'_> {
             },
             length: self.species.form.trunk_len,
             radius: self.species.form.base_r,
+            azimuth: 0.0,
         }
     }
 
@@ -120,24 +137,84 @@ impl Habit<'_> {
         shoot.generation < form.depth && self.end_radius(shoot) >= form.min_r
     }
 
-    /// The shoots a shoot puts out at its end, the leader first; none at a tip.
+    /// The shoots a shoot puts out at its end, the leader first: none at a tip, and one fewer for
+    /// every bud that dies.
     ///
     /// - `shoot`: the parent.
     /// - `id`: the parent's place in the tree.
     /// - `end`: the parent's last joint, where they start.
     fn kids(&self, shoot: Shoot, id: NodeId, end: Joint) -> impl Iterator<Item = Shoot> {
+        let form = &self.species.form;
+        let generation = shoot.generation + 1;
+        let around = azimuths(roll(form.phyllo, shoot.azimuth, shoot.key), form.kids);
         self.kids
             .iter()
+            .zip(around)
+            .zip(kid_draws(shoot.key))
             .zip(0..)
             .filter(move |_| self.forks(shoot))
-            .map(move |(kid, index)| Shoot {
-                parent: Some(id),
-                key: shoot.key.child(index),
-                generation: shoot.generation + 1,
-                start: end,
-                length: shoot.length * kid.length,
-                radius: self.fork_radius(shoot) * kid.radius,
+            .filter(move |&(((kid, _), draws), _)| !self.dies(kid, generation, draws))
+            .map(move |(((kid, around), draws), index)| {
+                let azimuth = around + self.azimuth_jitter(draws);
+                Shoot {
+                    parent: Some(id),
+                    key: shoot.key.child(index),
+                    generation,
+                    start: Joint {
+                        position: end.position,
+                        frame: self.aimed(end.frame, kid, azimuth, draws),
+                    },
+                    length: shoot.length * kid.length * self.stretch(draws),
+                    radius: self.fork_radius(shoot) * kid.radius,
+                    azimuth,
+                }
             })
+    }
+
+    /// Whether a bud dies before it grows: likelier toward the tips, and rarer for a leader.
+    fn dies(&self, kid: &Kid, generation: u32, draws: KidDraws) -> bool {
+        let height = f64::from(generation) / f64::from(self.species.form.depth);
+        let share = match kid.leads {
+            true => LEADER_DEATH,
+            false => 1.0,
+        };
+        draws.death < self.species.noise.death * portable::pow(height, DEATH_RISE) * share
+    }
+
+    /// How far noise turns a child around its parent, in radians; a planar plant has no room to.
+    fn azimuth_jitter(&self, draws: KidDraws) -> f64 {
+        match self.species.form.phyllo {
+            Phyllo::Planar => 0.0,
+            _ => (draws.azimuth * self.species.noise.jitter).to_radians(),
+        }
+    }
+
+    /// What noise multiplies a child's length by: 1 without noise, and never below 0.
+    fn stretch(&self, draws: KidDraws) -> f64 {
+        portable::exp(draws.length * self.species.noise.len_noise)
+    }
+
+    /// The frame a child starts with. All of this is measured from its parent's own frame, so it
+    /// repeats at every scale: the fork curls over, turns to its azimuth, and opens by its angle.
+    ///
+    /// - `end`: the parent's frame at the fork.
+    /// - `kid`: which child.
+    /// - `azimuth`: its azimuth, in radians.
+    /// - `draws`: its noise.
+    fn aimed(&self, end: Frame, kid: &Kid, azimuth: f64, draws: KidDraws) -> Frame {
+        let form = &self.species.form;
+        let jitter = match kid.leads {
+            true => self.species.noise.jitter * LEADER_JITTER,
+            false => self.species.noise.jitter,
+        };
+        let angle = (kid.lean * form.angle + draws.angle * jitter).to_radians();
+        let curled = end.tangent.rotated(end.normal, form.curl.to_radians());
+        let hinge = end.normal.rotated(curled, azimuth);
+        let tangent = curled.rotated(hinge, angle);
+        Frame::along(
+            tangent.normalized().unwrap_or(tangent),
+            end.normal.rotated(hinge, angle),
+        )
     }
 }
 
@@ -183,11 +260,19 @@ pub fn grow(resolved: &Resolved) -> Tree {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::maths::portable;
     use crate::species::load;
 
     /// The tree of an experimental species: core defaults plus `modules`, the rest of its JSON.
     pub(crate) fn tree_of(modules: &str) -> Tree {
         grow(&load(&format!(r#"{{"class":"experimental",{modules}}}"#)).unwrap())
+    }
+
+    /// [`tree_of`] without any noise: every bud lives and every angle is as the form says.
+    pub(crate) fn still_tree_of(modules: &str) -> Tree {
+        tree_of(&format!(
+            r#"{modules},"noise":{{"jitter":0,"death":0,"lenNoise":0,"wobble":0}}"#
+        ))
     }
 
     /// A tree's ids, in order.
@@ -197,7 +282,7 @@ pub(crate) mod tests {
 
     #[test]
     fn every_fork_has_its_kids_until_the_last_generation() {
-        let tree = tree_of(r#""form":{"depth":2,"kids":3}"#);
+        let tree = still_tree_of(r#""form":{"depth":2,"kids":3}"#);
         let in_generation = |g| {
             tree.nodes
                 .iter()
@@ -209,7 +294,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_parent_comes_before_its_children() {
-        let tree = tree_of(r#""form":{"depth":4,"kids":3}"#);
+        let tree = still_tree_of(r#""form":{"depth":4,"kids":3}"#);
         assert_eq!(tree.nodes.len(), 121);
         assert_eq!(tree.nodes[0].parent, None);
         ids(&tree)
@@ -219,7 +304,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_kids_slices_hold_every_branch_once() {
-        let tree = tree_of(r#""form":{"depth":4,"kids":3}"#);
+        let tree = still_tree_of(r#""form":{"depth":4,"kids":3}"#);
         let parents: Vec<_> = ids(&tree)
             .flat_map(|id| tree.kids(id).iter().map(move |kid| (kid.parent, Some(id))))
             .collect();
@@ -232,7 +317,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_leader_comes_first_and_lengths_follow_their_ratios() {
-        let tree = tree_of(r#""form":{"depth":1,"trunkLen":10,"lenLead":0.8,"lenSide":0.5}"#);
+        let tree = still_tree_of(r#""form":{"depth":1,"trunkLen":10,"lenLead":0.8,"lenSide":0.5}"#);
         let lengths: Vec<f64> = tree.kids(NodeId(0)).iter().map(|kid| kid.length).collect();
         assert_eq!(lengths, [8.0, 5.0]);
     }
@@ -257,7 +342,7 @@ pub(crate) mod tests {
     #[test]
     fn gravity_and_light_never_push_an_upright_trunk_over() {
         let tree = tree_of(r#""world":{"gravity":1.5,"light":1.5},"noise":{"wobble":0}"#);
-        let end = tree.nodes[0].joints.last().unwrap();
+        let end = tree.nodes[0].end();
         assert_eq!(end.frame, Frame::UPRIGHT);
         assert!((end.position - Vec3::new(0.0, 16.0, 0.0)).length() < 1e-9);
     }
@@ -267,7 +352,7 @@ pub(crate) mod tests {
         let tree = tree_of(r#""form":{"depth":4}"#);
         assert!(forks(&tree).count() > 0);
         forks(&tree).for_each(|(node, kids)| {
-            let end = node.joints.last().unwrap().position;
+            let end = node.end().position;
             assert!(kids.iter().all(|kid| kid.joints[0].position == end));
         });
     }
@@ -290,6 +375,86 @@ pub(crate) mod tests {
         assert!(joints(&tree).count() > 2 * tree.nodes.len());
     }
 
+    /// How each branch points where it starts.
+    fn first_tangents(nodes: &[Node]) -> Vec<Vec3> {
+        nodes
+            .iter()
+            .map(|node| node.joints[0].frame.tangent)
+            .collect()
+    }
+
+    #[test]
+    fn a_fork_opens_by_its_angle_and_the_leader_leans_away() {
+        let tree = still_tree_of(
+            r#""form":{"depth":1,"angle":60,"deflect":0.5,"phyllo":"planar"},"world":{"gravity":0,"light":0}"#,
+        );
+        let degrees: Vec<f64> = first_tangents(tree.kids(NodeId(0)))
+            .iter()
+            .map(|tangent| portable::acos(tangent.y).to_degrees() * -tangent.x.signum())
+            .collect();
+        assert!((degrees[0] - -30.0).abs() < 1e-9, "{degrees:?}");
+        assert!((degrees[1] - 60.0).abs() < 1e-9, "{degrees:?}");
+    }
+
+    #[test]
+    fn three_or_more_kids_leave_the_leader_straight() {
+        let tree = still_tree_of(
+            r#""form":{"depth":1,"kids":4,"deflect":1},"world":{"gravity":0,"light":0}"#,
+        );
+        let tangents = first_tangents(tree.kids(NodeId(0)));
+        assert_eq!(tangents[0], Vec3::new(0.0, 1.0, 0.0));
+        // The sides balance: spread evenly, they cancel out across.
+        let sum: Vec3 = tangents[1..].iter().copied().sum();
+        assert!(sum.x.abs() < 1e-9 && sum.z.abs() < 1e-9, "{sum:?}");
+    }
+
+    #[test]
+    fn curl_tips_the_whole_fork_over() {
+        let tree = still_tree_of(
+            r#""form":{"depth":1,"kids":3,"curl":20},"world":{"gravity":0,"light":0}"#,
+        );
+        let leader = first_tangents(tree.kids(NodeId(0)))[0];
+        assert!((portable::acos(leader.y).to_degrees() - 20.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn buds_die_more_often_the_more_death_there_is() {
+        let count = |death| {
+            tree_of(&format!(
+                r#""form":{{"depth":8,"minR":0.02}},"noise":{{"death":{death}}}"#
+            ))
+            .nodes
+            .len()
+        };
+        assert_eq!(count(0.0), 511);
+        assert!(count(0.0) > count(0.2) && count(0.2) > count(0.6));
+    }
+
+    #[test]
+    fn more_jitter_moves_the_same_branches() {
+        let jittered = |jitter| tree_of(&format!(r#""noise":{{"jitter":{jitter},"death":0.4}}"#));
+        let (calm, wild) = (jittered(5), jittered(30));
+        let parents = |tree: &Tree| tree.nodes.iter().map(|n| n.parent).collect::<Vec<_>>();
+        assert_eq!(parents(&calm), parents(&wild));
+        assert_ne!(calm, wild);
+    }
+
+    #[test]
+    fn length_noise_spreads_the_lengths_of_siblings() {
+        let lengths = |noise| {
+            tree_of(&format!(
+                r#""form":{{"depth":1,"kids":5}},"noise":{{"lenNoise":{noise},"death":0}}"#
+            ))
+            .nodes[2..]
+                .iter()
+                .map(|node| node.length)
+                .collect::<Vec<_>>()
+        };
+        assert!(lengths(0.0).iter().all(|&length| length == 16.0 * 0.618));
+        assert!(lengths(0.5).windows(2).all(|pair| pair[0] != pair[1]));
+        assert!(lengths(0.5).iter().all(|&length| length > 0.0));
+    }
+
     #[test]
     fn the_seed_picks_the_plant() {
         let seeded = |seed| tree_of(&format!(r#""seed":{seed},"form":{{"depth":5}}"#));
@@ -306,7 +471,7 @@ pub(crate) mod tests {
 
     #[test]
     fn continuous_taper_has_no_step_along_an_axis() {
-        let tree = tree_of(r#""form":{"depth":5,"kids":3,"radSide":0.5,"baseR":2}"#);
+        let tree = still_tree_of(r#""form":{"depth":5,"kids":3,"radSide":0.5,"baseR":2}"#);
         assert_eq!(tree.nodes[0].start_radius, 2.0);
         assert!(forks(&tree).count() > 0);
         forks(&tree).for_each(|(node, kids)| {
@@ -317,7 +482,7 @@ pub(crate) mod tests {
 
     #[test]
     fn stepped_taper_narrows_a_little_then_steps_at_the_fork() {
-        let tree = tree_of(
+        let tree = still_tree_of(
             r#""form":{"depth":5,"kids":3,"radSide":0.5,"baseR":2},"wood":{"taper":"stepped"}"#,
         );
         assert_eq!(tree.nodes[0].end_radius, 2.0 * 0.94);
@@ -330,7 +495,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_branch_too_thin_to_fork_is_a_tip() {
-        let tree = tree_of(r#""form":{"depth":12,"baseR":1,"minR":0.5}"#);
+        let tree = still_tree_of(r#""form":{"depth":12,"baseR":1,"minR":0.5}"#);
         assert!(tree.nodes.len() > 1);
         ids(&tree).for_each(|id| {
             assert_eq!(

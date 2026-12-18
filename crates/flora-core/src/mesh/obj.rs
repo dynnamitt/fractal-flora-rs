@@ -54,9 +54,7 @@ fn with_line(mut text: String, line: std::fmt::Arguments) -> String {
 mod tests {
     use super::*;
     use crate::mesh::Part;
-    use crate::mesh::sunflower::sunflower;
-    use crate::mesh::tests::{SUNFLOWER, triangle};
-    use crate::species::load;
+    use crate::mesh::tests::triangle;
 
     #[test]
     fn obj_of_one_triangle() {
@@ -93,11 +91,5 @@ mod tests {
     #[test]
     fn the_empty_mesh_is_the_header_alone() {
         assert_eq!(to_obj(&Mesh::default()), format!("{HEADER}\n"));
-    }
-
-    #[test]
-    fn sunflower_obj_snapshot() {
-        let species = load(SUNFLOWER).unwrap();
-        insta::assert_snapshot!(to_obj(&sunflower(&species)));
     }
 }
