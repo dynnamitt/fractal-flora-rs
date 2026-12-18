@@ -1,6 +1,11 @@
 //! One random stream per branch: a branch's key is its path in the tree, hashed, and each kind of
 //! decision it makes draws from its own stream salted from that key. Growing, pruning or adding a
 //! draw on one branch can't shift the numbers of any other.
+//!
+//! It can't promise that no two branches draw alike. Keys are 32-bit hashes, so two branches can
+//! land on the same key: about a third of a percent for a tree of 5461 branches. The tests check
+//! one such tree, for seed 7 only. Streams can also overlap without sharing a seed (see
+//! [`BranchKey::stream`]). Both are rare and harmless to a plant.
 
 use super::random::{Mulberry32, hash_pair};
 
@@ -30,6 +35,12 @@ impl BranchKey {
     /// a hash, at a price: two branches whose keys differ by exactly two salts' xor share a stream
     /// between them, one for each decision. Rare (keys are 32-bit hashes) and harmless to a
     /// plant, so the streams keep the plain xor.
+    ///
+    /// Different seeds can still give the same draws. Every mulberry32 seed is a point on one
+    /// 2³²-step cycle, so a seed a few steps along from another gives that stream's draws, shifted
+    /// by those steps. In a tree of 5461 branches, five streams each, a rough count expects about
+    /// 17 pairs of streams to overlap within their first 100 draws. Just as harmless, and no salt
+    /// or hash avoids it: it comes with a 32-bit state.
     ///
     /// - `stream`: which decisions the draws are for.
     ///
