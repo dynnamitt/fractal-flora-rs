@@ -29,7 +29,7 @@ salts; bonsai-gen-rs patterns [P7] (a stream per node) and [P11] (deterministic 
 - Function names are spelled out: the JS `hk` is `hash_pair`, its child-key use is `BranchKey::child`.
 - Bits match the JS reference: `Mulberry32` and `hash_pair` give the JS outputs for the same `u32`
   input (known answers below, from running `math.js`). The salts are the JS ones (`0x5eed` root,
-  `0x51ed27` bend, `0x2c1b3c6d` kids, `0x5ab1e` stub, `0x3d1e5a` foliage), plus a new phyllotaxis
+  `0x51ed27` world, `0x2c1b3c6d` kids, `0x5ab1e` stub, `0x3d1e5a` foliage), plus a new phyllotaxis
   salt: TOC ch22 gives `random` phyllotaxis its own stream.
 - Children are numbered from 0 in Rust; `BranchKey::child(index)` hashes `index + 1`, as the JS does.
 - The seed's way in (species field, `sampler`, `flora.h`) is left to Part V, where growth first uses it.
@@ -58,12 +58,12 @@ salts; bonsai-gen-rs patterns [P7] (a stream per node) and [P11] (deterministic 
 ### Task 3 (ch22): one stream per branch
 
 - [ ] Red: `BranchKey::root(7)` is `2735883342`; its first two children are `4047463411` and
-      `3728804080`; its bend stream starts `1378176997, 3735878958`, kids `62579766, 3911185486`,
+      `3728804080`; its world stream starts `1378176997, 3735878958`, kids `62579766, 3911185486`,
       foliage `3475967853, 3057240808`; child 0's stub stream starts `1672566554, 3329233519`.
       Every key of a tree 6 deep with 4 children (5461 keys) is distinct. Drawing from one stream
       leaves another's draws unchanged.
 - [ ] `pub struct BranchKey(u32)` (`root`, `child`, `stream`); `#[repr(u32)] pub enum Stream
-      { Bend, Kids, Phyllotaxis, Stub, Foliage }` whose discriminants are the salts.
+      { World, Kids, Phyllotaxis, Stub, Foliage }` whose discriminants are the salts.
 
 ### Task 4 (ch23): platform maths
 
