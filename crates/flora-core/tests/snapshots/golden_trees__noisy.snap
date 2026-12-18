@@ -1,0 +1,57 @@
+---
+source: crates/flora-core/tests/golden_trees.rs
+expression: summary(&species(name))
+---
+Summary {
+    branches_per_generation: [
+        1,
+        2,
+        4,
+        8,
+        16,
+        30,
+        56,
+        104,
+        178,
+        293,
+        493,
+        774,
+    ],
+    steps: 2248,
+    stubs: 0,
+    trunk_order: 9,
+    youngest_shoots: 807,
+    bounds: Bounds {
+        low: Vec3 {
+            x: -72.03074971358998,
+            y: 0.0,
+            z: -65.95540446995334,
+        },
+        high: Vec3 {
+            x: 44.236720156058894,
+            y: 105.64433307262998,
+            z: 53.42979796275033,
+        },
+    },
+    last_branch_ends: Joint {
+        position: Vec3 {
+            x: 4.644161866777428,
+            y: 98.42660341200336,
+            z: -5.17820371812434,
+        },
+        frame: Frame {
+            tangent: Vec3 {
+                x: 0.2445872505106979,
+                y: 0.9658749086125236,
+                z: 0.08522169794345855,
+            },
+            normal: Vec3 {
+                x: 0.3158537104155981,
+                y: -0.16246268994228608,
+                z: 0.9347953294670529,
+            },
+        },
+    },
+    vertices: 25242,
+    triangles: 26976,
+}
