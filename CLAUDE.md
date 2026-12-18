@@ -44,6 +44,12 @@ a tutorial book. Hosted at `github.com/dynnamitt/fractal-flora-rs`; `main` is th
 4. After a part's PR merges, tag and push (`git tag -a <tag> <commit> -m …`, then `git push origin <tags>`): `partN-impl` (the last commit before simplify), `partN-simplify`, `partN-review` (the review-fix commit, if any), `partN` (the merge commit), and `chNN` at the merge commit for every chapter of the part. The book links these tags, never bare SHAs.
 5. `/book-writer NN` then writes a chapter: an author subagent, then a fresh editor. It refuses a chapter whose `chNN`, `partN-impl` or `partN-simplify` tag is missing.
 
+Hooks in `.claude/settings.json` hold this loop for every session and subagent, so a block from one is the rule speaking, not a fault to route around:
+- `git commit` runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` when Rust changed, and `zig build test` when `client/` did. A docs-only commit must carry `[skip ci]`.
+- `include/flora.h`, insta snapshots and the JS reference can't be edited by hand; `FLORA_BLESS` and `INSTA_UPDATE` ask first.
+- Tags never move: `git tag -f`/`-d` and forced or deleting pushes of tags are refused, and a tag name outside `partN[-impl|-simplify|-review]` and `chNN` asks first.
+- Every `.rs` file is run through `rustfmt` as it's written.
+
 ## Commands
 
 ```sh
