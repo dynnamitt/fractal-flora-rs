@@ -111,7 +111,7 @@ readers who have finished [The Rust Programming Language](https://doc.rust-lang.
 | II. A first mesh | [10](book/src/ch10-a-mesh-is-a-few-arrays.md) [11](book/src/ch11-six-sides.md) [12](book/src/ch12-a-low-poly-ball.md) [13](book/src/ch13-out-to-a-file.md) | tubes, balls and an `.obj` file |
 | III. A client | [14](book/src/ch14-one-field-at-a-time.md) [15](book/src/ch15-a-handle-across-the-c-abi.md) [16](book/src/ch16-one-generator.md) [17](book/src/ch17-beginning-cbindgen.md) [18](book/src/ch18-a-zig-app-from-a-template.md) [19](book/src/ch19-the-plant-in-raylib-and-flecs.md) | a C API, and a window in Zig |
 | IV. Numbers you can trust | [20](book/src/ch20-vec3-without-allocation.md) [21](book/src/ch21-mulberry32-and-hash-pair.md) [22](book/src/ch22-one-stream-per-branch.md) [23](book/src/ch23-platform-maths.md) | vectors, random streams, platform maths |
-| V. Growing the tree | 24–31 | the code is here, the chapters are not written yet |
+| V. Growing the tree | [24](book/src/ch24-an-index-arena.md) [25](book/src/ch25-the-kids-table-and-leonardos-rule.md) [26](book/src/ch26-world-rules.md) [27](book/src/ch27-relative-rules.md) [28](book/src/ch28-self-pruning-stubs.md) [29](book/src/ch29-strahler-order-and-shoot-age.md) [30](book/src/ch30-caps-and-bounds.md) [31](book/src/ch31-golden-trees.md) | a whole tree from one seed: forks, gravity, light and shade |
 | VI. Foliage | 32–36 | the code is here, the chapters are not written yet |
 
 Start with [chapter 1](book/src/ch01-a-workspace-and-one-binary.md); each chapter links to the next. The

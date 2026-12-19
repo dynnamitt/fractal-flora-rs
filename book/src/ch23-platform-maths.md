@@ -369,4 +369,4 @@ from its seed.
 
 ---
 
-Next: Chapter 24 isn't written yet. The [contents](../TOC.md) say what it will cover.
+Next: [Chapter 24, An index arena](ch24-an-index-arena.md)
