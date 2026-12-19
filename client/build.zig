@@ -11,7 +11,13 @@ pub fn build(b: *std.Build) !void {
     // checks): its C code isn't what we debug, and unoptimised it costs frame time. zflecs stays at `optimize`
     // so its sanitize checks keep guarding the tests.
     const raylib_optimize: std.builtin.OptimizeMode = if (optimize == .debug) .safe else optimize;
-    const raylib_dependency = b.dependency("raylib_zig", .{ .target = target, .optimize = raylib_optimize });
+    const raylib_dependency = b.dependency("raylib_zig", .{
+        .target = target,
+        .optimize = raylib_optimize,
+        // The client has no use for a gamepad, and reading one can crash it: GLFW takes a keyboard with
+        // an axis (a Logitech K400) for a joystick, and any key on it then indexes outside its button table.
+        .config = @as([]const u8, "-DMAX_GAMEPADS=0"),
+    });
     // Flecs checks must match what flecs.h derives from NDEBUG (set only in
     // ReleaseFast/Small), or zflecs' Zig structs disagree with C's. zflecs'
     // default reads the build runner's mode (always Debug) instead of ours.
