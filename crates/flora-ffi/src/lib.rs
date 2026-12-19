@@ -5,10 +5,12 @@
 //! what it means. `include/flora.h` is generated from this file and only grows.
 #![deny(missing_docs)]
 
+use flora_core::mesh::card::Card;
 use flora_core::mesh::{Mesh, generate};
 use flora_core::species::kinds::Class;
 use flora_core::species::{FieldError, Species};
 use std::ffi::{CString, c_char, c_void};
+use std::mem::offset_of;
 use std::ptr::{self, NonNull};
 
 /// A species being built from C. Opaque: C holds only the pointer `flora_species_init` gives.
@@ -195,7 +197,48 @@ impl FloraPart {
     pub const STEM: FloraPart = FloraPart(0);
     /// The flower head.
     pub const HEAD: FloraPart = FloraPart(1);
+    /// A needle.
+    pub const NEEDLE: FloraPart = FloraPart(2);
+    /// A leaf.
+    pub const LEAF: FloraPart = FloraPart(3);
+    /// A resting bud at a needle shoot's tip.
+    pub const BUD: FloraPart = FloraPart(4);
 }
+
+/// One needle, leaf or bud: a line with a width, 32 bytes without padding, so an array of them can
+/// be a vertex buffer as it is. Widen each one toward the camera; none knows which way its flat side
+/// faces.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FloraCard {
+    /// Where it grows from: x, y, z.
+    pub base: [f32; 3],
+    /// Where it ends.
+    pub tip: [f32; 3],
+    /// How wide it is at its widest.
+    pub width: f32,
+    /// What it is.
+    pub part: FloraPart,
+    /// A needle's age in years; 0 for the rest.
+    pub year: u8,
+    /// A random number of its own, to tell neighbours apart by; 128 for buds.
+    pub shade: u8,
+    /// 1 for an old needle about to drop, which yellows first; else 0.
+    pub fading: u8,
+}
+
+/// `flora_gen` hands out the core's cards as these, so the two must lie alike in memory.
+const _: () = {
+    assert!(size_of::<FloraCard>() == size_of::<Card>());
+    assert!(align_of::<FloraCard>() == align_of::<Card>());
+    assert!(offset_of!(FloraCard, base) == offset_of!(Card, base));
+    assert!(offset_of!(FloraCard, tip) == offset_of!(Card, tip));
+    assert!(offset_of!(FloraCard, width) == offset_of!(Card, width));
+    assert!(offset_of!(FloraCard, part) == offset_of!(Card, part));
+    assert!(offset_of!(FloraCard, year) == offset_of!(Card, year));
+    assert!(offset_of!(FloraCard, shade) == offset_of!(Card, shade));
+    assert!(offset_of!(FloraCard, fading) == offset_of!(Card, fading));
+};
 
 /// A triangle mesh, as plain arrays: `f32`, Y up, centimetres, counter-clockwise front faces.
 /// Every three `indices` make a triangle. Give it back with `flora_mesh_unload`; new fields only
@@ -217,6 +260,10 @@ pub struct FloraMesh {
     pub index_count: u32,
     /// Private: what `flora_mesh_unload` gives back.
     pub owner: *mut c_void,
+    /// The foliage, beside the triangles: no triangle above belongs to it.
+    pub cards: *const FloraCard,
+    /// The number of cards.
+    pub card_count: u32,
 }
 
 impl FloraMesh {
@@ -229,6 +276,8 @@ impl FloraMesh {
         indices: ptr::null(),
         index_count: 0,
         owner: ptr::null_mut(),
+        cards: ptr::null(),
+        card_count: 0,
     };
 
     /// Hands `mesh` to C: the arrays point into it, and `owner` carries it back to Rust.
@@ -247,6 +296,9 @@ impl FloraMesh {
             index_count: length(mesh.indices.len()),
             // Last, after the arrays are read: moving the box moves no array, so the pointers
             // above stay good until `flora_mesh_unload`.
+            // `FloraCard` lies in memory as `Card` does: asserted under its declaration.
+            cards: mesh.cards.as_ptr().cast(),
+            card_count: length(mesh.cards.len()),
             owner: Box::into_raw(mesh).cast(),
         }
     }
@@ -522,6 +574,49 @@ mod tests {
         unsafe { flora_mesh_unload(mesh) };
     }
 
+    /// Checks that a species' cards cross as the core made them, and returns how many there are.
+    fn assert_cards_cross(class: FloraClass, core: Class) -> usize {
+        let species = flora_species_init(class);
+        let mesh = unsafe { flora_gen(species) };
+        let cards = read(mesh.cards, mesh.card_count as usize);
+        let want = generate(Species::new(core).resolved()).cards;
+        assert_eq!(cards.len(), want.len());
+        cards.iter().zip(&want).for_each(|(card, want)| {
+            assert_eq!(
+                (card.base, card.tip, card.width),
+                (want.base, want.tip, want.width)
+            );
+            assert_eq!(
+                (card.part.0, card.year, card.shade, card.fading),
+                (want.part as u8, want.year, want.shade, want.fading.into())
+            );
+        });
+        unsafe {
+            flora_mesh_unload(mesh);
+            flora_species_fini(species);
+        }
+        cards.len()
+    }
+
+    #[test]
+    fn flora_gen_gives_the_cards_of_generate() {
+        assert_eq!(
+            assert_cards_cross(FloraClass::CONIFER, Class::Conifer),
+            7309
+        );
+        assert!(assert_cards_cross(FloraClass::HERB, Class::Herb) > 0);
+    }
+
+    #[test]
+    fn a_species_without_foliage_has_no_cards() {
+        let herb = Herb::new();
+        assert_eq!(herb.set(FloraField::FOLIAGE_PER_TIP, 0.0), FloraStatus::OK);
+        let mesh = unsafe { flora_gen(herb.0) };
+        assert!(mesh.vertex_count > 0);
+        assert_eq!(mesh.card_count, 0);
+        unsafe { flora_mesh_unload(mesh) };
+    }
+
     #[test]
     fn every_index_names_a_vertex() {
         let herb = Herb::new();
@@ -535,15 +630,30 @@ mod tests {
     #[test]
     fn part_ids_follow_the_core_parts() {
         assert_eq!(
-            [Part::Stem as u8, Part::Head as u8],
-            [FloraPart::STEM.0, FloraPart::HEAD.0]
+            [
+                Part::Stem as u8,
+                Part::Head as u8,
+                Part::Needle as u8,
+                Part::Leaf as u8,
+                Part::Bud as u8
+            ],
+            [
+                FloraPart::STEM.0,
+                FloraPart::HEAD.0,
+                FloraPart::NEEDLE.0,
+                FloraPart::LEAF.0,
+                FloraPart::BUD.0
+            ]
         );
     }
 
     #[test]
     fn a_null_species_gives_the_empty_mesh_and_unloading_it_is_fine() {
         let mesh = unsafe { flora_gen(ptr::null()) };
-        assert_eq!((mesh.vertex_count, mesh.index_count), (0, 0));
+        assert_eq!(
+            (mesh.vertex_count, mesh.index_count, mesh.card_count),
+            (0, 0, 0)
+        );
         assert!(mesh.owner.is_null());
         unsafe { flora_mesh_unload(mesh) };
     }

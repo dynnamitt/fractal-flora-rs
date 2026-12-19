@@ -105,6 +105,32 @@ typedef uint8_t FloraPart;
 #define FloraPart_STEM 0
 // The flower head.
 #define FloraPart_HEAD 1
+// A needle.
+#define FloraPart_NEEDLE 2
+// A leaf.
+#define FloraPart_LEAF 3
+// A resting bud at a needle shoot's tip.
+#define FloraPart_BUD 4
+
+// One needle, leaf or bud: a line with a width, 32 bytes without padding, so an array of them can
+// be a vertex buffer as it is. Widen each one toward the camera; none knows which way its flat side
+// faces.
+typedef struct {
+  // Where it grows from: x, y, z.
+  float base[3];
+  // Where it ends.
+  float tip[3];
+  // How wide it is at its widest.
+  float width;
+  // What it is.
+  FloraPart part;
+  // A needle's age in years; 0 for the rest.
+  uint8_t year;
+  // A random number of its own, to tell neighbours apart by; 128 for buds.
+  uint8_t shade;
+  // 1 for an old needle about to drop, which yellows first; else 0.
+  uint8_t fading;
+} FloraCard;
 
 // A triangle mesh, as plain arrays: `f32`, Y up, centimetres, counter-clockwise front faces.
 // Every three `indices` make a triangle. Give it back with `flora_mesh_unload`; new fields only
@@ -124,6 +150,10 @@ typedef struct {
   uint32_t index_count;
   // Private: what `flora_mesh_unload` gives back.
   void *owner;
+  // The foliage, beside the triangles: no triangle above belongs to it.
+  const FloraCard *cards;
+  // The number of cards.
+  uint32_t card_count;
 } FloraMesh;
 
 // A new species of `class` that sets nothing of its own; give it back with `flora_species_fini`.
