@@ -19,7 +19,7 @@ pub struct Frame {
 impl Frame {
     /// The trunk's frame where it leaves the ground: straight up, facing the viewer.
     pub const UPRIGHT: Frame = Frame {
-        tangent: Vec3::new(0.0, 1.0, 0.0),
+        tangent: Vec3::UP,
         normal: Vec3::new(0.0, 0.0, 1.0),
     };
 
@@ -66,7 +66,7 @@ pub struct Joint {
 mod tests {
     use super::*;
 
-    const UP: Vec3 = Frame::UPRIGHT.tangent;
+    const UP: Vec3 = Vec3::UP;
 
     #[test]
     fn a_normal_loses_what_runs_along_the_tangent() {

@@ -1,0 +1,5 @@
+{
+  "class": "conifer",
+  "form": { "depth": 11 },
+  "foliage": { "years": 5, "fascicle": 5, "density": 20 }
+}

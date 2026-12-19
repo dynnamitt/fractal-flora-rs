@@ -15,6 +15,10 @@ pub const Status = Ids(c.FloraStatus, "FloraStatus_", .nonexhaustive);
 /// What a vertex belongs to. Non-exhaustive: later parts of the library add parts.
 pub const Part = Ids(c.FloraPart, "FloraPart_", .nonexhaustive);
 
+/// One needle, leaf or bud: a line with a width, for a shader to turn toward the camera.
+/// Its array is a vertex buffer as it is; `part` holds the byte of a `Part`.
+pub const Card = c.FloraCard;
+
 /// Why a set was refused; `Species.errorText` says it in a full sentence.
 pub const Error = error{ OutOfRange, NotInKind, WrongType, BadId, UnknownStatus };
 
@@ -77,6 +81,11 @@ pub const Mesh = struct {
     /// Three vertex indices per triangle.
     pub fn indices(mesh: Mesh) []const u32 {
         return items(u32, mesh.raw.indices, mesh.raw.index_count);
+    }
+
+    /// The needles, leaves and buds, which no triangle belongs to.
+    pub fn cards(mesh: Mesh) []const Card {
+        return items(Card, mesh.raw.cards, mesh.raw.card_count);
     }
 
     /// Gives the mesh back to the library; its slices are not read after.
@@ -161,6 +170,31 @@ test "the mesh crosses whole" {
     try std.testing.expectEqual(vertex_count, mesh.parts().len);
     for (mesh.indices()) |index| try std.testing.expect(index < vertex_count);
     for (mesh.parts()) |part| try std.testing.expect(part == .stem or part == .head);
+}
+
+test "a card is 32 bytes, laid out as the card shader reads it" {
+    try std.testing.expectEqual(32, @sizeOf(Card));
+    // `cards.zig` reads the four bytes from `part` on as one attribute, so their order counts.
+    const bytes = [_]usize{ @offsetOf(Card, "part"), @offsetOf(Card, "year"), @offsetOf(Card, "shade"), @offsetOf(Card, "fading") };
+    try std.testing.expectEqualSlices(usize, &.{ 28, 29, 30, 31 }, &bytes);
+}
+
+test "a conifer's cards are needles and buds, a herb's are leaves" {
+    const conifer = Species.init(.conifer);
+    defer conifer.deinit();
+    const needled = conifer.generate();
+    defer needled.deinit();
+    try std.testing.expectEqual(7309, needled.cards().len);
+    for (needled.cards()) |card| {
+        const part: Part = @fromBackingInt(card.part);
+        try std.testing.expect(part == .needle or part == .bud);
+    }
+    const herb = Species.init(.herb);
+    defer herb.deinit();
+    const leafy = herb.generate();
+    defer leafy.deinit();
+    try std.testing.expect(leafy.cards().len > 0);
+    for (leafy.cards()) |card| try std.testing.expectEqual(Part.leaf, @as(Part, @fromBackingInt(card.part)));
 }
 
 test "a status this build doesn't know is an error, not a crash" {

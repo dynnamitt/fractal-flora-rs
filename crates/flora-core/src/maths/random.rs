@@ -29,6 +29,11 @@ impl Mulberry32 {
     pub const fn new(seed: u32) -> Mulberry32 {
         Mulberry32 { state: seed }
     }
+
+    /// The next draw, in `[0, 1)`: `next`, for a stream that never ends.
+    pub fn draw(&mut self) -> f64 {
+        self.next().expect("a stream never ends")
+    }
 }
 
 impl Iterator for Mulberry32 {

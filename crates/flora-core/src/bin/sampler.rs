@@ -1,11 +1,12 @@
 //! `sampler`: reads one species file, prints it resolved, says what is wrong with it, and
 //! writes its mesh as `.obj` beside it.
 
+use flora_core::foliage::MAX_CARDS;
 use flora_core::growth::{MAX_NODES, grow};
 use flora_core::mesh::obj::to_obj;
 use flora_core::mesh::tree::of_tree;
 use flora_core::species::classes::advise;
-use flora_core::species::load;
+use flora_core::species::{Foliage, load};
 use std::ffi::OsString;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -70,7 +71,15 @@ fn run(args: &[OsString]) -> Result<Sampled, (u8, String)> {
     let resolved = load(&json).map_err(|e| (EXIT_INVALID, e.to_string()))?;
     let advice = advise(&resolved);
     let tree = grow(&resolved);
-    let mesh = of_tree(&tree, &resolved);
+    let grown = of_tree(&tree, &resolved);
+    let foliage_cut_off = (grown.cards.len() == MAX_CARDS).then(|| {
+        format!(
+            "The foliage was cut off at {MAX_CARDS} cards; a lower {} or form.depth lets it finish.",
+            fields_that_thin(&resolved.foliage)
+        )
+    });
+    // A file can't hold a shader to turn the cards.
+    let mesh = grown.with_flat_cards();
     let (code, wrote) = match write_in_place(&mesh_path, &to_obj(&mesh)) {
         Ok(()) => (
             EXIT_OK,
@@ -88,7 +97,7 @@ fn run(args: &[OsString]) -> Result<Sampled, (u8, String)> {
     };
     let out =
         serde_json::to_string_pretty(&resolved).expect("a resolved species serializes") + "\n";
-    let cut_off = tree.capped.then(|| {
+    let tree_cut_off = tree.capped.then(|| {
         format!(
             "The tree was cut off at {MAX_NODES} branches; a lower form.depth or form.kids lets it finish."
         )
@@ -96,7 +105,8 @@ fn run(args: &[OsString]) -> Result<Sampled, (u8, String)> {
     let err = advice
         .warnings
         .iter()
-        .chain(&cut_off)
+        .chain(&tree_cut_off)
+        .chain(&foliage_cut_off)
         .map(|warning| format!("warning: {warning}\n"))
         .chain(
             advice
@@ -107,6 +117,15 @@ fn run(args: &[OsString]) -> Result<Sampled, (u8, String)> {
         .chain(std::iter::once(wrote))
         .collect();
     Ok(Sampled { out, err, code })
+}
+
+/// The fields that set how many cards this kind of foliage has; another kind's would be refused.
+fn fields_that_thin(foliage: &Foliage) -> &'static str {
+    match foliage {
+        Foliage::Needles(_) => "foliage.density",
+        Foliage::Leaves(_) => "foliage.perTip",
+        Foliage::Mixed { .. } | Foliage::None => "foliage.density, foliage.perTip",
+    }
 }
 
 /// Puts `text` at `path` by writing a new file beside it, syncing it to disk and renaming that over

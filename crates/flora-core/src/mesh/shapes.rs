@@ -84,6 +84,7 @@ pub fn sweep(rings: impl IntoIterator<Item = (Joint, f64)>, part: Part) -> Mesh 
         indices: (0..gaps * SIDES)
             .flat_map(|face| quad(ring(face / SIDES), ring(face / SIDES + 1), face % SIDES))
             .collect(),
+        ..Mesh::default()
     }
 }
 
@@ -106,6 +107,7 @@ pub fn cap(joint: Joint, radius: f64, part: Part) -> Mesh {
         indices: (1..SIDES - 1)
             .flat_map(|side| [vertex_index(side), 0, vertex_index(side + 1)])
             .collect(),
+        ..Mesh::default()
     }
 }
 
@@ -124,7 +126,7 @@ pub fn ball(center: Vec3, radius: f64, part: Part) -> Mesh {
             .iter()
             .map(move |&around| Vec3::new(0.0, cos, 0.0) + around * sin)
     });
-    let (positions, normals): (Vec<_>, Vec<_>) = std::iter::once(Vec3::new(0.0, 1.0, 0.0))
+    let (positions, normals): (Vec<_>, Vec<_>) = std::iter::once(Vec3::UP)
         .chain(rings)
         .chain(std::iter::once(Vec3::new(0.0, -1.0, 0.0)))
         .map(|direction| ((center + direction * radius).to_f32(), direction.to_f32()))
@@ -150,6 +152,7 @@ pub fn ball(center: Vec3, radius: f64, part: Part) -> Mesh {
         positions,
         normals,
         indices: caps.chain(bands).collect(),
+        ..Mesh::default()
     }
 }
 

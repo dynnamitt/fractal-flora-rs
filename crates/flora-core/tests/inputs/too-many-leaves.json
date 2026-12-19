@@ -1,0 +1,6 @@
+{
+  "class": "broadleaf",
+  "form": { "depth": 12, "kids": 3, "baseR": 8, "minR": 0.02, "radSide": 0.5 },
+  "noise": { "death": 0 },
+  "foliage": { "perTip": 16 }
+}

@@ -8,6 +8,7 @@ const SAMPLER: &str = env!("CARGO_BIN_EXE_sampler");
 const SUNFLOWER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/sunflower.json");
 const INPUTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/inputs");
 const SEEKER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/species/seeker.json");
+const PINE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/species/pine.json");
 
 /// Runs `sampler` and returns its exit code, stdout and stderr.
 fn run<A: AsRef<OsStr>>(args: &[A]) -> (i32, String, String) {
@@ -110,6 +111,28 @@ fn a_tree_cut_off_at_the_cap_is_a_warning() {
 }
 
 #[test]
+fn foliage_cut_off_at_the_cap_is_a_warning() {
+    let species = copy_to_tmp("cards", &input("too-many-cards.json"), "cards.json");
+    let (code, _, err) = run(&[&species]);
+    assert_eq!(code, 0, "{err}");
+    assert!(
+        err.contains("warning: The foliage was cut off at 160000 cards; a lower foliage.density or form.depth lets it finish.\n"),
+        "{err}"
+    );
+}
+
+#[test]
+fn a_leaf_plant_cut_off_at_the_cap_is_told_of_a_field_it_has() {
+    let species = copy_to_tmp("leaves", &input("too-many-leaves.json"), "leaves.json");
+    let (code, _, err) = run(&[&species]);
+    assert_eq!(code, 0, "{err}");
+    assert!(
+        err.contains("warning: The foliage was cut off at 160000 cards; a lower foliage.perTip or form.depth lets it finish.\n"),
+        "{err}"
+    );
+}
+
+#[test]
 fn missing_file_names_it() {
     let (code, _, err) = run(&["nope.json"]);
     assert_eq!(code, 1);
@@ -145,6 +168,22 @@ fn sampler_writes_the_obj_beside_the_input() {
             "wrote {}: {vertices} vertices, {triangles} triangles\n",
             mesh_path.display()
         )
+    );
+}
+
+#[test]
+fn a_pines_needles_and_buds_are_flat_in_its_obj() {
+    let species = copy_to_tmp("needles", PINE, "pine.json");
+    let (code, _, err) = run(&[&species]);
+    assert_eq!(code, 0, "{err}");
+    let obj = std::fs::read_to_string(species.with_extension("obj")).unwrap();
+    ["g stem", "g needle", "g bud"]
+        .iter()
+        .for_each(|group| assert!(obj.lines().any(|line| line == *group), "{group}"));
+    // The wood's 7872 vertices and 8804 triangles, then 4 and 2 for each of 7309 cards.
+    assert!(
+        err.ends_with(": 37108 vertices, 23422 triangles\n"),
+        "{err}"
     );
 }
 

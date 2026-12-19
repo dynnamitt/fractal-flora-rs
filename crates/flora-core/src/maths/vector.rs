@@ -16,6 +16,9 @@ pub struct Vec3 {
 }
 
 impl Vec3 {
+    /// Straight up, 1 cm.
+    pub const UP: Vec3 = Vec3::new(0.0, 1.0, 0.0);
+
     /// The vector `(x, y, z)`.
     pub const fn new(x: f64, y: f64, z: f64) -> Vec3 {
         Vec3 { x, y, z }
