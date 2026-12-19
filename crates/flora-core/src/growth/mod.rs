@@ -31,6 +31,8 @@ pub struct NodeId(usize);
 pub struct Node {
     /// The branch it grew from; `None` for the trunk.
     pub parent: Option<NodeId>,
+    /// Its place in the streams: what grows on it draws from here.
+    pub(crate) key: BranchKey,
     /// How many forks lie between it and the ground.
     pub generation: u32,
     /// Its length, in centimetres.
@@ -56,6 +58,20 @@ impl Node {
     /// How many steps its axis takes: one fewer than its joints.
     pub fn steps(&self) -> usize {
         self.joints.len() - 1
+    }
+
+    /// A point on its axis, with the frame of the step it lies in.
+    ///
+    /// - `share`: how far along, 0 at its start and 1 at its end.
+    pub fn at(&self, share: f64) -> Joint {
+        let steps = share * self.steps() as f64;
+        let step = (steps as usize).min(self.steps() - 1);
+        let (from, to) = (self.joints[step], self.joints[step + 1]);
+        Joint {
+            position: from.position + (to.position - from.position) * (steps - step as f64),
+            // A joint's tangent is the way the step that ends there went.
+            frame: to.frame,
+        }
     }
 }
 
@@ -234,6 +250,7 @@ pub fn grow(resolved: &Resolved) -> Tree {
         shoots.extend(habit.shoots_from(shoot, id, end).take(room));
         nodes.push(Node {
             parent: shoot.parent,
+            key: shoot.key,
             generation: shoot.generation,
             length: shoot.length,
             start_radius: shoot.radius,

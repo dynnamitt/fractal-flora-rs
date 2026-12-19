@@ -17,7 +17,7 @@ const LEADER_DEATH: f64 = 0.35;
 /// How much of the angle jitter reaches a leader.
 const LEADER_JITTER: f64 = 0.5;
 /// The turn between leaves and branches that never line up: a whole turn over φ², 137.5°.
-const GOLDEN_ANGLE: f64 = 2.399_963_229_728_653;
+pub(crate) const GOLDEN_ANGLE: f64 = 2.399_963_229_728_653;
 
 /// The leader never drops below this share of its parent's radius; a thinner one would stop the
 /// plant after a few forks.

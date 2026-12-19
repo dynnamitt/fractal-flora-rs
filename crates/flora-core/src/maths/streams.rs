@@ -55,7 +55,7 @@ impl BranchKey {
     ///
     /// Returns a number in `[0, 1)`, the same every time.
     pub fn draw(self, stream: Stream) -> f64 {
-        self.stream(stream).next().expect("a stream never ends")
+        self.stream(stream).draw()
     }
 }
 

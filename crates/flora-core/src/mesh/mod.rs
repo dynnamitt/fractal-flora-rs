@@ -8,6 +8,7 @@ use crate::species::Resolved;
 use crate::species::kinds::Choice;
 use serde::Serialize;
 
+pub mod card;
 pub mod obj;
 pub mod shapes;
 pub mod tree;
@@ -21,6 +22,12 @@ pub enum Part {
     Stem,
     /// A flower head. No species grows one yet; the id stays, as C knows it.
     Head,
+    /// A needle.
+    Needle,
+    /// A leaf.
+    Leaf,
+    /// A resting bud at a needle shoot's tip.
+    Bud,
 }
 
 impl Choice for Part {}
