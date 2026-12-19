@@ -345,3 +345,7 @@ stem's `positions.len()` before the head was appended.
 
 The joining works on any meshes, so it's time to make one. [Chapter 11](ch11-six-sides.md) builds the
 stem: a tube with six sides, every face looking outward.
+
+---
+
+Next: [Chapter 11, Six sides](ch11-six-sides.md)

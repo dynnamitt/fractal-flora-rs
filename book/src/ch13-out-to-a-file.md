@@ -515,3 +515,7 @@ hexagonal stalk 40 cm tall with a faceted ball on top, shaded smooth by the norm
 chapters, in whatever colours the viewer picks. A species goes in, and a plant you can turn around
 comes out. Part III draws the same mesh in a window of its own, straight from the library, with no
 file in between.
+
+---
+
+Next: [Chapter 14, One field at a time](ch14-one-field-at-a-time.md)

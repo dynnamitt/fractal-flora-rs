@@ -629,3 +629,7 @@ test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 53 filtered out; fin
 
 The library now has a species you can hold and change one field at a time, and that never stops being
 valid. The next chapter hands it to C behind an opaque pointer.
+
+---
+
+Next: [Chapter 15, A handle across the C ABI](ch15-a-handle-across-the-c-abi.md)

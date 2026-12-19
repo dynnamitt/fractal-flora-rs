@@ -436,3 +436,7 @@ Six mistakes from three modules, each said once. `name` and `view` aren't among 
 lines are a different breed: `years` is a real field, just not for leaves, and `"many"` is a type
 mistake that somehow didn't stop serde. Both come from foliage keeping its fields untyped until it
 knows its kind, which is the [next chapter](ch06-fields-that-depend-on-a-kind.md).
+
+---
+
+Next: [Chapter 6, Fields that depend on a kind](ch06-fields-that-depend-on-a-kind.md)

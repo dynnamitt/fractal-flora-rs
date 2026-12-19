@@ -356,3 +356,7 @@ angle.
 A tube is the easy round shape: every corner sits at the same distance from a line. The head needs
 every corner at the same distance from a point, with poles that don't fit the pattern.
 [Chapter 12](ch12-a-low-poly-ball.md) builds the ball.
+
+---
+
+Next: [Chapter 12, A low-poly ball](ch12-a-low-poly-ball.md)

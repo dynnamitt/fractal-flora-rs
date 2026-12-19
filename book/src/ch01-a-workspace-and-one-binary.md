@@ -444,3 +444,7 @@ Every one of those fields has a type, a default and a range, and the rest of Par
 they come from. It starts with the words in that output that aren't numbers:
 `herb`, `golden`, `continuous`, `leaves`. Each is a choice from a fixed list, and the next chapter
 makes each list an enum.
+
+---
+
+Next: [Chapter 2, Named choices](ch02-named-choices.md)

@@ -32,38 +32,38 @@ more) are read and dropped. Every field has a
 hard range and a default. Classes (conifer, broadleaf, shrub, herb, experimental, reference) add
 defaults and natural ranges. Leaving a natural range is advice, never an error.
 
-1. **A workspace and one binary.** *Goal:* a workspace, an allowed-crates list (serde, serde_json, insta), a named-const block, and a binary you can test.
+1. **[A workspace and one binary](src/ch01-a-workspace-and-one-binary.md).** *Goal:* a workspace, an allowed-crates list (serde, serde_json, insta), a named-const block, and a binary you can test.
    *First test:* `sampler` with no argument exits 2 with `usage: sampler <species.json>`.
    *Shows:* `fn main() -> ExitCode`, one exit path, `env!("CARGO_BIN_EXE_sampler")`.
    [RPL 7.2](https://doc.rust-lang.org/book/ch07-02-defining-modules-to-control-scope-and-privacy.html), [RPL 11.3](https://doc.rust-lang.org/book/ch11-03-test-organization.html), [RPL 14.3](https://doc.rust-lang.org/book/ch14-03-cargo-workspaces.html)
-2. **Named choices.** *Goal:* every choice (`Phyllo`, `Taper`, `FoliageKind`, `Class`) is an enum that serde reads and writes by name.
+2. **[Named choices](src/ch02-named-choices.md).** *Goal:* every choice (`Phyllo`, `Taper`, `FoliageKind`, `Class`) is an enum that serde reads and writes by name.
    *First test:* `"spiral"` is refused with `unknown variant `spiral`, expected one of …`.
    *Shows:* `#[derive(Deserialize, Serialize)]`, `#[serde(rename_all = "lowercase")]`, what derive writes for you.
    [RPL 6.1](https://doc.rust-lang.org/book/ch06-01-defining-an-enum.html), [RPL 20.5](https://doc.rust-lang.org/book/ch20-05-macros.html) (derive)
-3. **Say each field once.** *Goal:* one line per field (Rust name, JSON name, type, default, hard range) makes both the resolved struct and its sparse twin.
+3. **[Say each field once](src/ch03-say-each-field-once.md).** *Goal:* one line per field (Rust name, JSON name, type, default, hard range) makes both the resolved struct and its sparse twin.
    *First test:* `Form::default()` has depth 8, kids 2, golden phyllo, angle 55.
    *Shows:* `Form` vs `SparseForm` (all `Option`), the `fields!` macro [P15], `#[serde(rename = "lenSide")]` and `deny_unknown_fields`.
    [RPL 5.1](https://doc.rust-lang.org/book/ch05-01-defining-structs.html), [RPL 20.5](https://doc.rust-lang.org/book/ch20-05-macros.html)
-4. **Every error at once.** *Goal:* hard-range checks report every bad field, not just the first.
+4. **[Every error at once](src/ch04-every-error-at-once.md).** *Goal:* hard-range checks report every bad field, not just the first.
    *First test:* `{"depth":14,"angle":-1}` gives two lines, `form.depth = 14 is outside the hard range 1–12.` first.
    *Shows:* `fn with(&self, &SparseForm) -> Result<Form, Vec<String>>`; collecting errors vs `?` stopping at the first [P5].
    [RPL 9.2](https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html), [RPL 9.3](https://doc.rust-lang.org/book/ch09-03-to-panic-or-not-to-panic.html)
-5. **A species file.** *Goal:* parse the whole file; a shape mistake says where it is; range mistakes from every module come together.
+5. **[A species file](src/ch05-a-species-file.md).** *Goal:* parse the whole file; a shape mistake says where it is; range mistakes from every module come together.
    *First test:* `"dept"` on line 2 → `unknown field `dept` … line 2`.
    *Shows:* `SparseSpec` (keys it reads and drops as `IgnoredAny`), `enum SpecError { Json, Invalid }` with `Display`, parse (serde, stops at the first) vs validate (ours, collects all).
    [RPL 9.2](https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html)
-6. **Fields that depend on a kind.** *Goal:* foliage carries only the fields of its kind; a field of another kind gets a message that names its home.
+6. **[Fields that depend on a kind](src/ch06-fields-that-depend-on-a-kind.md).** *Goal:* foliage carries only the fields of its kind; a field of another kind gets a message that names its home.
    *First test:* leaves with `years` → `foliage.years only exists for foliage kind needles or mixed, and this one is leaves.`
    *Shows:* `enum Foliage { Needles(Needles), Leaves(Leaves), Mixed { … }, None }`, `#[serde(tag = "kind")]`, why the sparse foliage keeps a `Map` until the kind is known.
    [RPL 6.2](https://doc.rust-lang.org/book/ch06-02-match.html), [RPL 19](https://doc.rust-lang.org/book/ch19-00-patterns.html)
-7. **Layers.** *Goal:* core → class → species, each layer only saying what differs.
+7. **[Layers](src/ch07-layers.md).** *Goal:* core → class → species, each layer only saying what differs.
    *First test:* a herb with no fields of its own has domes and 3 leaves per tip; switching foliage to needles drops them.
    *Shows:* class defaults as JSON read by the same parser, resolving as a `try_fold` over the layers.
    [RPL 13.2](https://doc.rust-lang.org/book/ch13-02-iterators.html)
-8. **Advice.** *Goal:* natural ranges warn, traits no natural class has are alien, and one rule reads two fields at once.
+8. **[Advice](src/ch08-advice.md).** *Goal:* natural ranges warn, traits no natural class has are alien, and one rule reads two fields at once.
    *First test:* seeker is alien on `form.curl` and `world.light`.
    *Shows:* `ClassRules` as const data [P2], `advise(&Resolved) -> Advice`, the side-ratio cap from Leonardo's rule.
-9. **The sampler.** *Goal:* `sampler species.json` prints the resolved species on stdout, advice on stderr, and exits 0, 1 or 2.
+9. **[The sampler](src/ch09-the-sampler.md).** *Goal:* `sampler species.json` prints the resolved species on stdout, advice on stderr, and exits 0, 1 or 2.
    *First test:* the sunflower resolves with no advice; two bad fields give two lines and exit 1.
    *Shows:* stdout for data, stderr for people; `serde_json::to_string_pretty`.
 
@@ -74,15 +74,15 @@ defaults and natural ranges. Leaving a natural range is advice, never an error.
 **Part goal:** `sampler` also writes `species.obj`: a low-poly sunflower made from the species
 (a stem and its head), before any growth exists. Every tube and ball has six sides around.
 
-10. **A mesh is a few arrays.** *Goal:* positions, normals, a part id per vertex and triangle indices, joined without copying the logic twice. Colour is the viewer's choice, by part.
+10. **[A mesh is a few arrays](src/ch10-a-mesh-is-a-few-arrays.md).** *Goal:* positions, normals, a part id per vertex and triangle indices, joined without copying the logic twice. Colour is the viewer's choice, by part.
     *First test:* two meshes joined: the second one's indices are offset by the first one's vertex count.
     *Shows:* `struct Mesh`, `Mesh::concat` as a `fold`, `enum Part` (every shape takes the part it makes), `[f32; 3]` helpers.
     [RPL 8.1](https://doc.rust-lang.org/book/ch08-01-vectors.html), [RPL 13.2](https://doc.rust-lang.org/book/ch13-02-iterators.html)
-11. **Six sides.** *Goal:* a tube with six sides, normals pointing out, triangles wound counter-clockwise.
+11. **[Six sides](src/ch11-six-sides.md).** *Goal:* a tube with six sides, normals pointing out, triangles wound counter-clockwise.
     *First test:* 12 vertices, 12 triangles, every face looks away from the axis.
-12. **A low-poly ball.** *Goal:* the head: six around, four bands, no triangle without area.
+12. **[A low-poly ball](src/ch12-a-low-poly-ball.md).** *Goal:* the head: six around, four bands, no triangle without area.
     *First test:* every vertex sits on the sphere; every face points outward.
-13. **Out to a file.** *Goal:* the sunflower, a stem and its head, as `.obj` text beside the input, never over it.
+13. **[Out to a file](src/ch13-out-to-a-file.md).** *Goal:* the sunflower, a stem and its head, as `.obj` text beside the input, never over it.
     *First test:* one triangle writes exactly nine known lines; an input named `plant.obj` is refused and left untouched.
     *Shows:* `sunflower(&Resolved) -> Mesh`, `to_obj(&Mesh) -> String` as a `fold` into one `String`, OBJ `g <part>` groups, `Path::with_extension`, `insta` snapshots for a whole mesh [P6].
 
@@ -94,39 +94,39 @@ defaults and natural ranges. Leaving a natural range is advice, never an error.
 species in code through a C API shaped like raylib's and flecs', asks the library for its mesh and
 draws it, with no JSON and no `.obj` in between.
 
-14. **One field at a time.** *Goal:* a species can be built in code, field by field, and every check from Part I still applies.
+14. **[One field at a time](src/ch14-one-field-at-a-time.md).** *Goal:* a species can be built in code, field by field, and every check from Part I still applies.
     *First test:* `Species::new(Class::Herb).with_number("form.depth", 14.0)` is refused with `form.depth = 14 is outside the hard range 1–12.`; `form.dept` is not a field; `foliage.years` on a herb's leaves gets ch06's kind message.
     *Shows:* `Species` keeping its layer as the same JSON tree a file gives, with the resolved species beside it; `fn with_field(&self, path, Value) -> Result<Species, FieldError>`; an error enum whose variants say why, so a caller can act on it.
     *JS:* `{ ...layer, form: { ...layer.form, depth: 14 } }` next to a method that returns a new `Species`.
     [RPL 5.3](https://doc.rust-lang.org/book/ch05-03-method-syntax.html), [RPL 9.2](https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html)
-15. **A handle across the C ABI.** *Goal:* `flora-ffi` gives C an opaque `FloraSpecies` with init and fini, a number setter that answers with a status and keeps the old value when it refuses, a getter, and the last error's text.
+15. **[A handle across the C ABI](src/ch15-a-handle-across-the-c-abi.md).** *Goal:* `flora-ffi` gives C an opaque `FloraSpecies` with init and fini, a number setter that answers with a status and keeps the old value when it refuses, a getter, and the last error's text.
     *First test:* a herb set to depth 14 answers `FloraStatus::OUT_OF_RANGE`, its error text is the Part I message, and the depth reads back unchanged; an id past the last field answers `BAD_ID`; `wood.domes` answers `WRONG_TYPE`; finishing a null species is fine.
     *Shows:* `staticlib`, `#[unsafe(no_mangle)] extern "C"`, `Box::into_raw` / `from_raw`, ids as `#[repr(transparent)]` newtypes (any `u32` from C is safe to receive, and a `match` decides what it means), `CString` and how long its pointer lives, `&mut` only at the boundary, why a panic can't cross (edition 2024 aborts). A test keeps `FloraField` in step with the core's fields.
     [RPL 15.1](https://doc.rust-lang.org/book/ch15-01-box.html), [RPL 20.1](https://doc.rust-lang.org/book/ch20-01-unsafe-rust.html)
-16. **One generator.** *Goal:* `flora_gen` is the only way a mesh leaves the library. For now it makes the sunflower; later parts change what grows, not the header.
+16. **[One generator](src/ch16-one-generator.md).** *Goal:* `flora_gen` is the only way a mesh leaves the library. For now it makes the sunflower; later parts change what grows, not the header.
     *First test:* `flora_gen` on a herb gives the same arrays as `mesh::generate(&resolved)`; every part id is a `FloraPart`; unloading a zeroed mesh is fine.
     *Shows:* a `#[repr(C)]` struct returned by value, as raylib's `GenMeshCube` does; an `owner` pointer that carries the `Box<Mesh>` back to Rust; `[f32; 3]` arrays read as flat floats; `sampler` calling `generate` too.
     [RPL 15.3](https://doc.rust-lang.org/book/ch15-03-drop.html)
-17. **Beginning cbindgen.** *Goal:* `include/flora.h` is generated from `flora-ffi`'s own declarations and committed, and it only grows.
+17. **[Beginning cbindgen](src/ch17-beginning-cbindgen.md).** *Goal:* `include/flora.h` is generated from `flora-ffi`'s own declarations and committed, and it only grows.
     *First test:* the committed header equals what cbindgen writes now; a changed declaration fails until `FLORA_BLESS=1 cargo test` writes it again.
     *Shows:* `cbindgen.toml`, the `Builder` in a test, opaque types from structs without `repr(C)`, newtypes with associated consts as `typedef` and `#define`, what cbindgen can't see (macro output), and the rules that keep a header forward compatible: signatures never change, ids and struct fields are only appended, names say exactly what they cover.
     [RPL 11.3](https://doc.rust-lang.org/book/ch11-03-test-organization.html)
-18. **A Zig app from a template.** *Goal:* copy zig-rayflecs, rename it, and let `build.zig` run cargo, translate `flora.h` and link the Rust library; a Zig wrapper turns statuses into errors.
+18. **[A Zig app from a template](src/ch18-a-zig-app-from-a-template.md).** *Goal:* copy zig-rayflecs, rename it, and let `build.zig` run cargo, translate `flora.h` and link the Rust library; a Zig wrapper turns statuses into errors.
     *First test (Zig):* a herb built in Zig reads back the stem length it was given; a refused set comes back as `error.OutOfRange` with its message.
     *Shows:* `addTranslateC`, an `opaque {}` wrapper with `init` / `deinit` and `defer`, error unions over status codes, the native libraries a Rust staticlib needs.
-19. **The plant in raylib and flecs.** *Goal:* copy the mesh into raylib, spin it with one flecs system, and let the up and down arrows change `form.trunkLen` and grow the mesh again.
+19. **[The plant in raylib and flecs](src/ch19-the-plant-in-raylib-and-flecs.md).** *Goal:* copy the mesh into raylib, spin it with one flecs system, and let the up and down arrows change `form.trunkLen` and grow the mesh again.
     *First test (Zig):* the spin system turns the plant 30° in a second and wraps at 360°.
 
 - *Learn more (placeholder):* [Rustonomicon FFI](https://doc.rust-lang.org/nomicon/ffi.html) · [cbindgen docs](https://github.com/mozilla/cbindgen/blob/master/docs.md) · `repr(C)` structs vs byte buffers · safer_ffi and diplomat · Zig's C interop
 
 ## Part IV: Numbers you can trust
 
-20. **`Vec3` without allocation.** A `Copy` type with operator traits replaces Part II's `[f32; 3]` helpers; `f64` for growth, `f32` only in the mesh.
+20. **[`Vec3` without allocation](src/ch20-vec3-without-allocation.md).** A `Copy` type with operator traits replaces Part II's `[f32; 3]` helpers; `f64` for growth, `f32` only in the mesh.
     [RPL 20.2](https://doc.rust-lang.org/book/ch20-02-advanced-traits.html)
-21. **mulberry32 and `hash_pair`.** Wrapping integer maths; mulberry as an `Iterator`; known-answer tests.
+21. **[mulberry32 and `hash_pair`](src/ch21-mulberry32-and-hash-pair.md).** Wrapping integer maths; mulberry as an `Iterator`; known-answer tests.
     [RPL 3.2](https://doc.rust-lang.org/book/ch03-02-data-types.html) (integer overflow), [RPL 13.2](https://doc.rust-lang.org/book/ch13-02-iterators.html)
-22. **One stream per branch.** Keys are paths; new randomness gets its own salted stream [P7]; `random` phyllotaxis gets its own stream.
-23. **Platform maths.** `libm` vs std `sin`/`pow`; fixtures written once, read by `cargo test` [P11]
+22. **[One stream per branch](src/ch22-one-stream-per-branch.md).** Keys are paths; new randomness gets its own salted stream [P7]; `random` phyllotaxis gets its own stream.
+23. **[Platform maths](src/ch23-platform-maths.md).** `libm` vs std `sin`/`pow`; fixtures written once, read by `cargo test` [P11]
 
 - *Learn more (placeholder):* IEEE 754 and FMA contraction · counter-based RNGs (Salmon 2011) · SIMD
 

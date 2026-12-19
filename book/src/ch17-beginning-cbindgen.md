@@ -312,3 +312,7 @@ one in the repository: 187 lines, with 42 ids among its `#define`s.
 
 That file is all a C compiler needs to know about the library. In the next chapter a Zig app hands
 it to Zig's C translator and builds a species through it, without a line of Rust in sight.
+
+---
+
+Next: [Chapter 18, A Zig app from a template](ch18-a-zig-app-from-a-template.md)

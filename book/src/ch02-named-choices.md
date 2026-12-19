@@ -384,3 +384,7 @@ A conifer in leaves is allowed. It's just not a conifer anyone has met.
 
 A named choice is one kind of field. The next chapter gives every field, numbers included, one line
 of its own: its name, its type, its default and its range.
+
+---
+
+Next: [Chapter 3, Say each field once](ch03-say-each-field-once.md)

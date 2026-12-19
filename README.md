@@ -107,15 +107,15 @@ readers who have finished [The Rust Programming Language](https://doc.rust-lang.
 
 | Part | Chapters | |
 |---|---|---|
-| I. The input | [1](book/src/ch01-a-workspace-and-one-binary.md)–9 | a species, read and checked |
-| II. A first mesh | [10](book/src/ch10-a-mesh-is-a-few-arrays.md)–13 | tubes, balls and an `.obj` file |
-| III. A client | [14](book/src/ch14-one-field-at-a-time.md)–19 | a C API, and a window in Zig |
-| IV. Numbers you can trust | [20](book/src/ch20-vec3-without-allocation.md)–23 | vectors, random streams, platform maths |
+| I. The input | [1](book/src/ch01-a-workspace-and-one-binary.md) [2](book/src/ch02-named-choices.md) [3](book/src/ch03-say-each-field-once.md) [4](book/src/ch04-every-error-at-once.md) [5](book/src/ch05-a-species-file.md) [6](book/src/ch06-fields-that-depend-on-a-kind.md) [7](book/src/ch07-layers.md) [8](book/src/ch08-advice.md) [9](book/src/ch09-the-sampler.md) | a species, read and checked |
+| II. A first mesh | [10](book/src/ch10-a-mesh-is-a-few-arrays.md) [11](book/src/ch11-six-sides.md) [12](book/src/ch12-a-low-poly-ball.md) [13](book/src/ch13-out-to-a-file.md) | tubes, balls and an `.obj` file |
+| III. A client | [14](book/src/ch14-one-field-at-a-time.md) [15](book/src/ch15-a-handle-across-the-c-abi.md) [16](book/src/ch16-one-generator.md) [17](book/src/ch17-beginning-cbindgen.md) [18](book/src/ch18-a-zig-app-from-a-template.md) [19](book/src/ch19-the-plant-in-raylib-and-flecs.md) | a C API, and a window in Zig |
+| IV. Numbers you can trust | [20](book/src/ch20-vec3-without-allocation.md) [21](book/src/ch21-mulberry32-and-hash-pair.md) [22](book/src/ch22-one-stream-per-branch.md) [23](book/src/ch23-platform-maths.md) | vectors, random streams, platform maths |
 | V. Growing the tree | 24–31 | the code is here, the chapters are not written yet |
 | VI. Foliage | 32–36 | the code is here, the chapters are not written yet |
 
-Start with [chapter 1](book/src/ch01-a-workspace-and-one-binary.md), or see the
-[full plan](book/TOC.md).
+Start with [chapter 1](book/src/ch01-a-workspace-and-one-binary.md); each chapter links to the next. The
+[contents](book/TOC.md) say what every chapter covers, the unwritten ones too.
 
 ## The client demo
 
@@ -147,7 +147,17 @@ writes the mesh as an `.obj` beside it:
 cargo run --bin sampler -- examples/sunflower.json
 ```
 
-A file with mistakes gets all its range and kind errors at once. Try `examples/mistakes.json`.
+It warns when a value is unusual for the species' class, or when the plant was cut off at a cap, and still
+writes the mesh. A file with mistakes gets all its range and kind errors at once, and no mesh. Try
+`examples/mistakes.json`.
+
+## Tests
+
+```sh
+cargo test                                # the library, the C API and the sampler
+cargo clippy --all-targets -- -D warnings
+cd client && zig build test               # the client, without opening a window
+```
 
 ## Licence
 

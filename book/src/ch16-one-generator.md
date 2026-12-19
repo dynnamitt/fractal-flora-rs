@@ -364,3 +364,7 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; fini
 The last one sets a herb's stem to 30 cm through `flora_species_set_number`, generates it, and reads
 every position, normal, index and part back through the pointers. Float for float, they're what
 `generate` gives for the same species.
+
+---
+
+Next: [Chapter 17, Beginning cbindgen](ch17-beginning-cbindgen.md)

@@ -299,3 +299,7 @@ recipe, not in a bug.
 A stream and a hash are the parts. [Chapter 22](ch22-one-stream-per-branch.md) puts them together:
 a key for every branch, built from its path through the tree, and a stream of its own for each kind
 of decision a branch makes.
+
+---
+
+Next: [Chapter 22, One stream per branch](ch22-one-stream-per-branch.md)

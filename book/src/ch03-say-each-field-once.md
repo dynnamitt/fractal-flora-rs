@@ -431,3 +431,7 @@ invalid type: string "six", expected f64 at line 3 column 26
 A string isn't a number of any width, so serde stops at it with a line and column. Note the `f64`:
 that's the twin's type showing through, not the field's, so the message can't say a `depth` is a
 whole number. A fair trade for every other number mistake being ours.
+
+---
+
+Next: [Chapter 4, Every error at once](ch04-every-error-at-once.md)
