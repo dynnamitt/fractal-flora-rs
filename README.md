@@ -105,7 +105,7 @@ readers who have finished [The Rust Programming Language](https://doc.rust-lang.
 | III. A client | [14](book/src/ch14-one-field-at-a-time.md)–19 | a C API, and a window in Zig |
 | IV. Numbers you can trust | [20](book/src/ch20-vec3-without-allocation.md)–23 | vectors, random streams, platform maths |
 | V. Growing the tree | 24–31 | the code is here, the chapters are not written yet |
-| VI. Foliage | 32–34 | planned |
+| VI. Foliage | 32–36 | planned |
 
 Start with [chapter 1](book/src/ch01-a-workspace-and-one-binary.md), or see the
 [full plan](book/TOC.md).

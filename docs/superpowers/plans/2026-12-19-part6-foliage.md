@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** draft, 2026-12-19. Three decisions marked **(proposed)** wait for approval; nothing is built.
+**Status:** approved 2026-12-19, the five chapters and all the decisions below.
 
 **Goal:** the bare tree gets its needles, leaves and buds. The library places each one as a *card* (a base
 point, a tip point, a width); `flora_gen` hands the cards over beside the wood's mesh; the client's shader
@@ -42,11 +42,11 @@ How foliage crosses to the client, for white pine at seed 7 (17,004 vertices of 
 
 ## Decisions
 
-- **(proposed) A: cards beside the mesh.** The array Rust builds is the array the GPU reads, 32 bytes a card,
+- **A: cards beside the mesh.** The array Rust builds is the array the GPU reads, 32 bytes a card,
   with no conversion between. B survives as what the `.obj` gets.
-- **(proposed) The `.obj` gets flat kites.** A file can't hold a shader, so `sampler` bakes each card as four
+- **The `.obj` gets flat kites.** A file can't hold a shader, so `sampler` bakes each card as four
   vertices and two triangles that face the sky. They are single-sided.
-- **(proposed) The shader belongs to this part**, as ch36, so the part ends with needles on screen. Part VI
+- **The shader belongs to this part**, as ch36, so the part ends with needles on screen. Part VI
   becomes ch32–36.
 - **The library places, the shader only turns.** Base, tip and width are fixed when the plant grows and turn
   with it; which way the flat side faces is worked out per frame. So no card stores an angle.

@@ -150,10 +150,22 @@ A species carries a `seed`, so one file is one plant.
 
 ## Part VI: Foliage
 
-32. **Needle fascicles.** Golden-angle spirals and needle years; a labelled block break where a loop would need a flag.
-    [RPL 3.5](https://doc.rust-lang.org/book/ch03-05-control-flow.html)
-33. **Leaves, buds and colour modes.** Leaves at the tips as cards that the client's shader turns toward the camera (which part this chapter belongs to is still open).
-34. **`MAXF` and iterators that stop.** `take`, and `scan` with `?` [P14]
+**Part goal:** the bare tree gets its needles, leaves and buds. The library places each one as a card (a base
+point, a tip point and a width), and the client's shader turns every card to the camera.
+
+32. **Needle fascicles.** Bundles at the golden angle round the youngest shoots, one generation a year; a
+    function that returns no cards does the job of a flag. One random stream passed on by `&mut`, through closures that own it.
+    [RPL 4.2](https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html), [RPL 13.1](https://doc.rust-lang.org/book/ch13-01-closures.html)
+33. **Leaves and buds.** Cards at the tips; `Mesh` carries a list of cards beside its triangles; the `.obj`, which
+    can't hold a shader, gets each card as a flat kite that faces the sky.
+34. **An iterator that stops.** At most 160,000 cards: `take` over a lazy `flat_map` never visits the branches past
+    the cap; golden foliage [P6].
+    [RPL 13.2](https://doc.rust-lang.org/book/ch13-02-iterators.html)
+35. **Cards across the C ABI.** `FloraCard` in 32 bytes, the same layout in Rust, C, Zig and GLSL; `FloraMesh` grows
+    at its end; a `const` assertion beside the pointer cast.
+    [RPL 20.1](https://doc.rust-lang.org/book/ch20-01-unsafe-rust.html)
+36. **The card shader.** One instance buffer, six corners a card, and a vertex shader that widens every card on the
+    screen; P switches between the sunflower and a pine.
 
 - *Learn more (placeholder):* phyllotaxis (Vogel 1979) · alpha-to-coverage · impostors
 
@@ -161,4 +173,4 @@ A species carries a `seed`, so one file is one plant.
 
 - A. Index of Rust patterns: bonsai's list, plus where each is used here
 - B. Decisions carried over from `start-fractal-growth-lab.md`
-- C. Drawing it with raylib: instancing, shaders across 330 / ES2 / ES3, LOD by distance
+- C. Drawing it with raylib: shaders across 330 / ES2 / ES3, LOD by distance
