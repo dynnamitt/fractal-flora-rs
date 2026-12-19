@@ -1,0 +1,44 @@
+---
+source: crates/flora-core/tests/golden_trees.rs
+expression: foliage_summary(&species(name))
+---
+FoliageSummary {
+    needles: 0,
+    leaves: 3228,
+    buds: 0,
+    fading: 0,
+    first: Card {
+        base: [
+            -44.962288,
+            80.53528,
+            -8.428521,
+        ],
+        tip: [
+            -44.340084,
+            80.37484,
+            -8.717379,
+        ],
+        width: 0.38747305,
+        part: Leaf,
+        year: 0,
+        shade: 180,
+        fading: false,
+    },
+    last: Card {
+        base: [
+            4.756714,
+            98.51083,
+            -5.097825,
+        ],
+        tip: [
+            5.3178616,
+            98.93079,
+            -4.697082,
+        ],
+        width: 0.44405407,
+        part: Leaf,
+        year: 0,
+        shade: 51,
+        fading: false,
+    },
+}

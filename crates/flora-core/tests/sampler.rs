@@ -111,6 +111,17 @@ fn a_tree_cut_off_at_the_cap_is_a_warning() {
 }
 
 #[test]
+fn foliage_cut_off_at_the_cap_is_a_warning() {
+    let species = copy_to_tmp("cards", &input("too-many-cards.json"), "cards.json");
+    let (code, _, err) = run(&[&species]);
+    assert_eq!(code, 0, "{err}");
+    assert!(
+        err.contains("warning: The foliage was cut off at 160000 cards; a lower foliage.density or form.depth lets it finish.\n"),
+        "{err}"
+    );
+}
+
+#[test]
 fn missing_file_names_it() {
     let (code, _, err) = run(&["nope.json"]);
     assert_eq!(code, 1);

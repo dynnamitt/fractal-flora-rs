@@ -12,15 +12,26 @@ use crate::species::{Foliage, Resolved};
 use leaves::leaves_on;
 use needles::{buds_on, needles_on};
 
+/// The most cards a plant gets; the hard ranges of the foliage fields allow far more.
+pub const MAX_CARDS: usize = 160_000;
+
 /// The cards of a tree, branch by branch in the order of [`Tree::nodes`].
 ///
 /// - `tree`: the tree.
 /// - `species`: the species it grew from.
+///
+/// Returns at most [`MAX_CARDS`]; a plant with that many was cut off.
 pub fn cards_of(tree: &Tree, species: &Resolved) -> Vec<Card> {
+    cards_up_to(MAX_CARDS, tree, species)
+}
+
+/// [`cards_of`] with a cap of its own. Lazy up to `take`, so no branch past the cap is visited.
+fn cards_up_to(cap: usize, tree: &Tree, species: &Resolved) -> Vec<Card> {
     tree.nodes
         .iter()
         .zip(tree.ranks())
         .flat_map(|(node, rank)| cards_on(node, rank, species))
+        .take(cap)
         .collect()
 }
 
@@ -155,6 +166,17 @@ mod tests {
         }));
         assert_eq!(parts[parts.len() - 6..][..3], [Part::Bud; 3]);
         assert_eq!(parts[parts.len() - 3..], [Part::Leaf; 3]);
+    }
+
+    #[test]
+    fn foliage_past_the_cap_is_cut_off() {
+        let species = load(include_str!("../../tests/inputs/too-many-cards.json")).unwrap();
+        let tree = grow(&species);
+        let capped = cards_of(&tree, &species);
+        let whole = cards_up_to(usize::MAX, &tree, &species);
+        assert_eq!(capped.len(), 160_000);
+        assert!(whole.len() > MAX_CARDS);
+        assert!(capped == whole[..MAX_CARDS]);
     }
 
     #[test]

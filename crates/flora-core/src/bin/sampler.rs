@@ -1,6 +1,7 @@
 //! `sampler`: reads one species file, prints it resolved, says what is wrong with it, and
 //! writes its mesh as `.obj` beside it.
 
+use flora_core::foliage::MAX_CARDS;
 use flora_core::growth::{MAX_NODES, grow};
 use flora_core::mesh::obj::to_obj;
 use flora_core::mesh::tree::of_tree;
@@ -71,7 +72,9 @@ fn run(args: &[OsString]) -> Result<Sampled, (u8, String)> {
     let advice = advise(&resolved);
     let tree = grow(&resolved);
     // A file can't hold a shader to turn the cards.
-    let mesh = of_tree(&tree, &resolved).with_flat_cards();
+    let turning = of_tree(&tree, &resolved);
+    let cards_cut_off = turning.cards.len() == MAX_CARDS;
+    let mesh = turning.with_flat_cards();
     let (code, wrote) = match write_in_place(&mesh_path, &to_obj(&mesh)) {
         Ok(()) => (
             EXIT_OK,
@@ -94,10 +97,16 @@ fn run(args: &[OsString]) -> Result<Sampled, (u8, String)> {
             "The tree was cut off at {MAX_NODES} branches; a lower form.depth or form.kids lets it finish."
         )
     });
+    let thinned = cards_cut_off.then(|| {
+        format!(
+            "The foliage was cut off at {MAX_CARDS} cards; a lower foliage.density or form.depth lets it finish."
+        )
+    });
     let err = advice
         .warnings
         .iter()
         .chain(&cut_off)
+        .chain(&thinned)
         .map(|warning| format!("warning: {warning}\n"))
         .chain(
             advice
