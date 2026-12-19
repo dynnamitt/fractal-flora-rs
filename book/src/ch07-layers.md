@@ -287,3 +287,7 @@ same
 
 The herb layer still applies underneath, and it changes nothing, because the top layer now says
 everything. A resolved species is just the layer that leaves the layers below with nothing to add.
+
+---
+
+Next: [Chapter 8, Advice](ch08-advice.md)

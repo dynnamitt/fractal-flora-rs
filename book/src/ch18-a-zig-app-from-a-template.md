@@ -485,3 +485,7 @@ passed
 There's no window in any of it, and no GL either: neither test module imports raylib, so this runs
 on a machine without a screen. A species was built in Zig, refused in Rust and explained in Part I's
 words, through a header nobody wrote by hand. The next chapter puts its mesh on screen and turns it.
+
+---
+
+Next: [Chapter 19, The plant in raylib and flecs](ch19-the-plant-in-raylib-and-flecs.md)

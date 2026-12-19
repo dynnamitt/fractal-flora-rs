@@ -555,3 +555,7 @@ client calls.
 
 The species C builds is still checked by the same code that checks a species file. C just never
 gets to hold it.
+
+---
+
+Next: [Chapter 16, One generator](ch16-one-generator.md)

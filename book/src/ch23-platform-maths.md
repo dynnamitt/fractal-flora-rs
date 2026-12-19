@@ -366,3 +366,7 @@ That's Part IV: vectors that live on the stack and round once, random streams th
 out of each other's way, and maths that gives the same bits on every machine. Part V grows a real
 tree on top of them, and every bend and branch it computes will be one you can reproduce anywhere
 from its seed.
+
+---
+
+Next: Chapter 24 isn't written yet. The [contents](../TOC.md) say what it will cover.

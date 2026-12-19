@@ -556,3 +556,7 @@ alien: foliage mixed (no natural class has it)
 One flat object, and it reads back as a species file, `kind` and all. The line on stderr is advice, not an error, and it exits 0. Where that comes from is
 [Chapter 8](ch08-advice.md). First, the layers that let a sunflower leave out its kind are
 [Chapter 7](ch07-layers.md)'s subject.
+
+---
+
+Next: [Chapter 7, Layers](ch07-layers.md)

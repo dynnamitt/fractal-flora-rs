@@ -237,3 +237,7 @@ there's nothing in it to mistake for a species.
 That's Part I. A species goes in as JSON, gets checked, layered and advised on, and comes back out
 whole. Part II gives `sampler` one more output, a mesh written beside the input as `species.obj`.
 stdout and stderr keep the jobs they have now.
+
+---
+
+Next: [Chapter 10, A mesh is a few arrays](ch10-a-mesh-is-a-few-arrays.md)

@@ -264,3 +264,7 @@ turns for the first twelve faces, and the bands follow.
 The library now makes both shapes of the sunflower, and Chapter 10's `concat` already joins them.
 What's left is deciding how big the head should be and writing the result somewhere a viewer can open
 it. [Chapter 13](ch13-out-to-a-file.md) does both.
+
+---
+
+Next: [Chapter 13, Out to a file](ch13-out-to-a-file.md)

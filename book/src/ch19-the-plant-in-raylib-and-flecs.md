@@ -416,3 +416,7 @@ stub. One more press, and the red line says `form.trunkLen = 0 is outside the ha
 Every frame of that came from the library's own checks and its own mesh, with no JSON and no `.obj`
 anywhere. The plant is still only a stem and a head. Part IV makes the numbers behind it
 something you can trust, and Part V grows a tree on top of them.
+
+---
+
+Next: [Chapter 20, `Vec3` without allocation](ch20-vec3-without-allocation.md)

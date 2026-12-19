@@ -381,3 +381,7 @@ $ echo $?
 One value, two messages: curl 12 is wrong for a herb, and the herb's range is the widest there is, so
 it's wrong for every class. The cap reads `kids` and `radSide` together. The species still resolves,
 and stdout still gets all of it.
+
+---
+
+Next: [Chapter 9, The sampler](ch09-the-sampler.md)

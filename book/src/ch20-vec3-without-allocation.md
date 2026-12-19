@@ -377,3 +377,7 @@ coordinate is now the `f32` closest to the true value, and nothing upstream of t
 The next thing growth needs is
 randomness that comes out the same every time, and
 [Chapter 21](ch21-mulberry32-and-hash-pair.md) builds it from a few lines of wrapping integer maths.
+
+---
+
+Next: [Chapter 21, mulberry32 and `hash_pair`](ch21-mulberry32-and-hash-pair.md)

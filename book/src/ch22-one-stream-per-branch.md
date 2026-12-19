@@ -266,3 +266,7 @@ Keys and streams settle which numbers a branch gets, and they're the same number
 because they're integer maths. What growth computes from them is another matter: a branch's bend
 goes through `sin` and `pow`, and those aren't integer maths at all.
 [Chapter 23](ch23-platform-maths.md) makes them give the same bits everywhere too.
+
+---
+
+Next: [Chapter 23, Platform maths](ch23-platform-maths.md)

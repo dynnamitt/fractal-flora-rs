@@ -44,7 +44,7 @@ The chapter number (NN), its path and the checkout to work in come at the top of
    - An aside on an idea an earlier chapter already explains becomes one sentence that links back.
      Geometry inside a review lesson's quote moves out to an aside before it.
 7. **The rest of author.md:** every code block names its file, the excerpt labels, the tag line under
-   the title, no bare SHAs, the chapter ends with the binary running, about 1,500–2,500 words (up to 2,800 with geometry asides).
+   the title, no bare SHAs, the chapter ends with the binary running and then the `Next:` link, about 1,500–2,500 words (up to 2,800 with geometry asides).
 
 Shorter is usually better; never cut a code block the chapter needs, or the binary run at the end.
 Don't rewrite paragraphs that already work.

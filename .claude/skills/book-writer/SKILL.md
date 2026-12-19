@@ -7,7 +7,7 @@ allowed-tools: Read, Grep, Glob, Agent, Bash(git log:*), Bash(git show:*), Bash(
 ---
 
 You run the chapter, and two fresh subagents write it: an **author** and an **editor**. You write no
-prose yourself and change nothing outside `book/`.
+prose yourself, and nothing outside `book/` changes but the chapter links in `README.md`.
 
 Arguments: **$ARGUMENTS**. NN is the chapter number with two digits (e.g. 05). `--edit` skips the author.
 
@@ -30,8 +30,8 @@ Pass the part number N in both prompts.
 ## 1. Author (skipped with `--edit`)
 
 Dispatch a general-purpose subagent. Its prompt: `Chapter NN, part N. Read code in <worktree path>; write the chapter in <current checkout>/book/src/.`, followed by
-the full text of [author.md](author.md). It writes `book/src/chNN-<slug>.md` in a single Write call and
-reports the file, its word count and any code concerns.
+the full text of [author.md](author.md). It writes `book/src/chNN-<slug>.md` in a single Write call, links
+it from the chapter before it, `book/TOC.md` and `README.md`, and reports the file, its word count and any code concerns.
 
 ## 2. Editor
 

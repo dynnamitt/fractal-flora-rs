@@ -276,3 +276,7 @@ $ echo $?
 `12.5` is both fractional and too big, and the first arm of the `match` wins: it's out of range. `9`
 is whole but one child too many. `curl` sits exactly on its lower bound, and since `..=` includes
 both ends, it passes without a word. Three fields, two messages, one run.
+
+---
+
+Next: [Chapter 5, A species file](ch05-a-species-file.md)
