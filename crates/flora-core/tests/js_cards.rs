@@ -60,10 +60,10 @@ fn difference(js: &JsFoliage) -> Option<String> {
     let count = |part| cards.iter().filter(|card| card.part == part).count();
     let counts = [Part::Needle, Part::Leaf, Part::Bud].map(count);
     let tips: Vec3 = cards.iter().map(|card| Vec3::from(card.tip)).sum();
-    let (first, last) = (cards.first()?, cards.last()?);
+    let (first, last) = (cards.first(), cards.last());
     let same = counts == [js.needles, js.leaves, js.buds]
-        && same(first, &js.first)
-        && same(last, &js.last)
+        && first.is_some_and(|card| same(card, &js.first))
+        && last.is_some_and(|card| same(card, &js.last))
         && near(tips * (1.0 / cards.len() as f64), js.mean_tip);
     (!same).then(|| format!("{counts:?}, {first:?} to {last:?}, want {js:?}"))
 }

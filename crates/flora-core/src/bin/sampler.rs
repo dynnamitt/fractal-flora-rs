@@ -6,7 +6,7 @@ use flora_core::growth::{MAX_NODES, grow};
 use flora_core::mesh::obj::to_obj;
 use flora_core::mesh::tree::of_tree;
 use flora_core::species::classes::advise;
-use flora_core::species::load;
+use flora_core::species::{Foliage, load};
 use std::ffi::OsString;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -74,7 +74,8 @@ fn run(args: &[OsString]) -> Result<Sampled, (u8, String)> {
     let grown = of_tree(&tree, &resolved);
     let foliage_cut_off = (grown.cards.len() == MAX_CARDS).then(|| {
         format!(
-            "The foliage was cut off at {MAX_CARDS} cards; a lower foliage.density or form.depth lets it finish."
+            "The foliage was cut off at {MAX_CARDS} cards; a lower {} or form.depth lets it finish.",
+            fields_that_thin(&resolved.foliage)
         )
     });
     // A file can't hold a shader to turn the cards.
@@ -116,6 +117,15 @@ fn run(args: &[OsString]) -> Result<Sampled, (u8, String)> {
         .chain(std::iter::once(wrote))
         .collect();
     Ok(Sampled { out, err, code })
+}
+
+/// The fields that set how many cards this kind of foliage has; another kind's would be refused.
+fn fields_that_thin(foliage: &Foliage) -> &'static str {
+    match foliage {
+        Foliage::Needles(_) => "foliage.density",
+        Foliage::Leaves(_) => "foliage.perTip",
+        Foliage::Mixed { .. } | Foliage::None => "foliage.density, foliage.perTip",
+    }
 }
 
 /// Puts `text` at `path` by writing a new file beside it, syncing it to disk and renaming that over

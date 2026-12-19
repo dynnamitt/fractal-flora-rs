@@ -12,7 +12,7 @@ use flora_core::mesh::tree::of_tree;
 use flora_core::mesh::{Mesh, Part};
 use flora_core::species::fields::{Form, Leaves, Needles, Noise, World};
 use flora_core::species::kinds::Class;
-use flora_core::species::{Resolved, Species};
+use flora_core::species::{Resolved, Species, load};
 use std::fs;
 
 const SPECIES_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/species");
@@ -157,6 +157,13 @@ fn golden_foliage() {
     GOLDEN.iter().for_each(|&name| {
         insta::assert_debug_snapshot!(format!("foliage_{name}"), foliage_summary(&species(name)));
     });
+}
+
+#[test]
+fn a_tree_cut_off_at_the_cap_is_sound_with_its_foliage() {
+    let species = load(include_str!("inputs/too-many-leaves.json")).unwrap();
+    assert!(grow(&species).capped);
+    assert_sound(&species, "too-many-leaves");
 }
 
 #[test]

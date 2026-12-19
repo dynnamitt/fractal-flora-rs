@@ -122,6 +122,17 @@ fn foliage_cut_off_at_the_cap_is_a_warning() {
 }
 
 #[test]
+fn a_leaf_plant_cut_off_at_the_cap_is_told_of_a_field_it_has() {
+    let species = copy_to_tmp("leaves", &input("too-many-leaves.json"), "leaves.json");
+    let (code, _, err) = run(&[&species]);
+    assert_eq!(code, 0, "{err}");
+    assert!(
+        err.contains("warning: The foliage was cut off at 160000 cards; a lower foliage.perTip or form.depth lets it finish.\n"),
+        "{err}"
+    );
+}
+
+#[test]
 fn missing_file_names_it() {
     let (code, _, err) = run(&["nope.json"]);
     assert_eq!(code, 1);
