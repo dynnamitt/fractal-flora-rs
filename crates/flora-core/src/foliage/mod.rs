@@ -1,6 +1,7 @@
 //! Foliage: where every needle, leaf and bud of a tree sits. Each is a [`Card`]; nothing here
 //! knows a camera.
 
+mod leaves;
 mod needles;
 
 use crate::growth::rank::Rank;
@@ -8,7 +9,8 @@ use crate::growth::{Node, Tree};
 use crate::maths::streams::Stream;
 use crate::mesh::card::Card;
 use crate::species::{Foliage, Resolved};
-use needles::needles_on;
+use leaves::leaves_on;
+use needles::{buds_on, needles_on};
 
 /// The cards of a tree, branch by branch in the order of [`Tree::nodes`].
 ///
@@ -28,17 +30,32 @@ pub fn cards_of(tree: &Tree, species: &Resolved) -> Vec<Card> {
 /// - `rank`: its rank, which holds its age as a shoot.
 /// - `species`: the species.
 fn cards_on(node: &Node, rank: Rank, species: &Resolved) -> Vec<Card> {
-    let needles = match &species.foliage {
-        Foliage::Needles(needles) | Foliage::Mixed { needles, .. } => Some(needles),
-        Foliage::Leaves(_) | Foliage::None => None,
+    // A dead stub has no age, nor has wood that carries only stubs: both are bare.
+    let Some(year) = rank.shoot_age else {
+        return Vec::new();
     };
+    let (needles, leaves) = match &species.foliage {
+        Foliage::Needles(needles) => (Some(needles), None),
+        Foliage::Leaves(leaves) => (None, Some(leaves)),
+        Foliage::Mixed { needles, leaves } => (Some(needles), Some(leaves)),
+        Foliage::None => (None, None),
+    };
+    let needles = needles.filter(|needles| year < needles.years);
+    let is_tip = year == 0;
+    // One stream, passed on: the order here is the order of the draws.
     let mut draws = node.key.stream(Stream::Foliage);
-    needles
-        // A dead stub has no age, nor has wood that carries only stubs: both are bare.
-        .zip(rank.shoot_age)
-        .filter(|(needles, year)| *year < needles.years)
-        .map(|(needles, year)| needles_on(node, year, needles, &mut draws))
-        .unwrap_or_default()
+    let needles_here = needles.map(|needles| needles_on(node, year, needles, &mut draws));
+    let buds_here = needles
+        .filter(|needles| is_tip && needles.buds)
+        .map(|needles| buds_on(node, needles, &mut draws));
+    let leaves_here = leaves
+        .filter(|_| is_tip)
+        .map(|leaves| leaves_on(node, leaves, species.form.phyllo, &mut draws));
+    [needles_here, buds_here, leaves_here]
+        .into_iter()
+        .flatten()
+        .flatten()
+        .collect()
 }
 
 #[cfg(test)]
@@ -104,6 +121,40 @@ mod tests {
             bare.clone()
                 .all(|(node, rank)| cards_on(node, rank, &species).is_empty())
         );
+    }
+
+    #[test]
+    fn a_conifer_has_three_buds_at_every_living_tip() {
+        assert_eq!(count(&cards(r#"{"class":"conifer"}"#), Part::Bud), 441);
+        let budless = r#"{"class":"conifer","foliage":{"buds":false}}"#;
+        assert_eq!(count(&cards(budless), Part::Bud), 0);
+    }
+
+    #[test]
+    fn a_sunflower_has_leaves_and_nothing_else() {
+        let cards = cards(include_str!("../../../../examples/sunflower.json"));
+        assert_eq!((cards.len(), count(&cards, Part::Leaf)), (272, 272));
+    }
+
+    #[test]
+    fn a_mixed_tip_has_needles_then_buds_then_leaves() {
+        let species = load(include_str!("../../tests/species/chimera.json")).unwrap();
+        let tree = grow(&species);
+        let cards = cards_of(&tree, &species);
+        let counts = [Part::Needle, Part::Bud, Part::Leaf].map(|part| count(&cards, part));
+        assert_eq!(counts, [32536, 4848, 4848]);
+        let last = tree.nodes.len() - 1;
+        let parts: Vec<Part> = cards_on(&tree.nodes[last], tree.ranks()[last], &species)
+            .iter()
+            .map(|card| card.part)
+            .collect();
+        assert!(parts.is_sorted_by_key(|part| match part {
+            Part::Needle => 0,
+            Part::Bud => 1,
+            _ => 2,
+        }));
+        assert_eq!(parts[parts.len() - 6..][..3], [Part::Bud; 3]);
+        assert_eq!(parts[parts.len() - 3..], [Part::Leaf; 3]);
     }
 
     #[test]

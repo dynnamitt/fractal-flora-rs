@@ -11,7 +11,7 @@ const LINE_BYTES: usize = 32;
 
 /// The mesh as OBJ text: `v` lines, `vn` lines, then the faces, with a `g <part>` line wherever
 /// the part changes. A face's part is its first vertex's; indices are 1-based, each vertex
-/// using its own normal.
+/// using its own normal. Cards have no triangles, so none is written: see [`Mesh::with_flat_cards`].
 ///
 /// - `mesh`: the mesh.
 ///

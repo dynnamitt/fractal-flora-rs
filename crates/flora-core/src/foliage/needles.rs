@@ -40,6 +40,17 @@ const WANDER: f64 = 0.04;
 /// How wide a needle is, in centimetres.
 const WIDTH: f64 = 0.07;
 
+/// The buds at a tip: each one's length and width, as a share of the largest bud's.
+const BUDS: [(f64, f64); 3] = [(1.0, 1.0), (0.65, 0.7), (0.65, 0.7)];
+/// The largest bud's length, over `foliage.len`.
+const BUD_LENGTH: f64 = 0.22;
+/// The largest bud's width, in centimetres.
+const BUD_WIDTH: f64 = 0.28;
+/// How far a bud leans off its shoot's line, over its length.
+const BUD_SWAY: f64 = 0.18;
+/// How far every bud turns up, over its length.
+const BUD_LIFT: f64 = 0.1;
+
 /// What the needles of one bundle share.
 struct Bundle {
     /// Where they grow from.
@@ -158,6 +169,29 @@ fn fan(bundle: &Bundle, year: u32, count: u32, draws: &mut Mulberry32) -> Vec<Ca
         .collect()
 }
 
+/// The buds at a needle shoot's tip, the middle one largest.
+///
+/// - `node`: the shoot.
+/// - `needles`: the species' needle fields.
+/// - `draws`: the shoot's foliage stream.
+///
+/// Returns one card per row of [`BUDS`].
+pub(super) fn buds_on(node: &Node, needles: &Needles, draws: &mut Mulberry32) -> Vec<Card> {
+    let Joint { position, frame } = node.end();
+    BUDS.iter()
+        .map(|&(length, width)| {
+            let sway = Vec3::new(
+                near_gaussian(draws) * BUD_SWAY,
+                BUD_LIFT,
+                near_gaussian(draws) * BUD_SWAY,
+            );
+            let direction = (frame.tangent + sway).normalized().unwrap_or(frame.tangent);
+            let tip = position + direction * (needles.len * BUD_LENGTH * length);
+            Card::between(position, tip, BUD_WIDTH * width, Part::Bud)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -269,6 +303,31 @@ mod tests {
         let oldest = fading(2, 3);
         // Whole bundles yellow, about one in six.
         assert!(oldest % 5 == 0 && (5..=75).contains(&oldest), "{oldest}");
+    }
+
+    #[test]
+    fn a_tip_has_three_buds_the_first_largest() {
+        let tree = still_tree_of(r#""form":{"depth":1}"#);
+        let shoot = &tree.nodes[1];
+        let mut draws = shoot.key.stream(Stream::Foliage);
+        let buds = buds_on(shoot, &FOUR_PER_CM, &mut draws);
+        let sizes: Vec<(f64, f32)> = buds
+            .iter()
+            .map(|bud| {
+                assert_eq!((bud.part, bud.year, bud.fading), (Part::Bud, 0, false));
+                assert_eq!(bud.base, shoot.end().position.to_f32());
+                let axis = Vec3::from(bud.tip) - Vec3::from(bud.base);
+                assert!(axis.dot(shoot.end().frame.tangent) > 0.0, "{axis:?}");
+                (axis.length(), bud.width)
+            })
+            .collect();
+        // 0.22 of the needles' 2 cm, and 0.65 of that for the two beside it.
+        let want = [(0.44, 0.28), (0.286, 0.196), (0.286, 0.196)];
+        assert_eq!(sizes.len(), want.len());
+        sizes.iter().zip(want).for_each(|(got, want)| {
+            assert!((got.0 - want.0).abs() < 1e-5, "{got:?}");
+            assert!((got.1 - want.1).abs() < 1e-6, "{got:?}");
+        });
     }
 
     #[test]

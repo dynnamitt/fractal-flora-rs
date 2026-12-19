@@ -1,7 +1,8 @@
-//! A grown tree as a mesh: one swept tube per branch.
+//! A grown tree as a mesh: one swept tube per branch, and its foliage as cards.
 
 use super::shapes::{ball, cap, sweep};
 use super::{Mesh, Part};
+use crate::foliage::cards_of;
 use crate::growth::{Node, Tree};
 use crate::maths::frame::Joint;
 use crate::species::Resolved;
@@ -18,14 +19,17 @@ const OVERLAP: f64 = 0.45;
 /// - `tree`: the tree.
 /// - `resolved`: the species it grew from.
 ///
-/// Returns every branch as one mesh, all of it [`Part::Stem`].
+/// Returns every branch as one mesh, all of it [`Part::Stem`], with the tree's foliage as its cards.
 pub fn of_tree(tree: &Tree, resolved: &Resolved) -> Mesh {
     let (overlap, end): (f64, fn(&Node) -> Mesh) = match resolved.wood.domes {
         true => (0.0, dome),
         false => (OVERLAP, flat_end),
     };
     let tubes = tree.nodes.iter().map(|node| tube(node, overlap));
-    Mesh::concat(tubes.chain(tree.nodes.iter().map(end)))
+    Mesh {
+        cards: cards_of(tree, resolved),
+        ..Mesh::concat(tubes.chain(tree.nodes.iter().map(end)))
+    }
 }
 
 /// A branch's tube.

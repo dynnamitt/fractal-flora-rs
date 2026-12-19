@@ -44,6 +44,9 @@ pub struct Mesh {
     pub parts: Vec<Part>,
     /// Three vertex indices per triangle.
     pub indices: Vec<u32>,
+    /// Needles, leaves and buds, beside the triangles: a viewer widens each toward its camera, or
+    /// [`Mesh::with_flat_cards`] makes triangles of them.
+    pub cards: Vec<card::Card>,
 }
 
 impl Mesh {
@@ -60,6 +63,7 @@ impl Mesh {
                 normals: extended(joined.normals, mesh.normals),
                 parts: extended(joined.parts, mesh.parts),
                 indices: extended(joined.indices, mesh.indices.iter().map(|i| i + offset)),
+                cards: extended(joined.cards, mesh.cards),
             }
         })
     }
@@ -102,6 +106,8 @@ pub(crate) mod tests {
 
     /// Lengths and coordinates agree within this.
     pub(crate) const TOLERANCE: f64 = 1e-5;
+    /// Straight up, 1 cm.
+    const UP: Vec3 = Vec3::new(0.0, 1.0, 0.0);
     /// The sunflower example species.
     const SUNFLOWER: &str = include_str!("../../../../examples/sunflower.json");
 
@@ -155,6 +161,7 @@ pub(crate) mod tests {
             normals: vec![[0.0, 0.0, 1.0]; 3],
             parts: vec![part; 3],
             indices: vec![0, 1, 2],
+            cards: Vec::new(),
         }
     }
 
@@ -168,6 +175,24 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn concat_joins_the_cards_in_order() {
+        let of = |part| Mesh {
+            cards: vec![card::Card::between(Vec3::default(), UP, 1.0, part)],
+            ..Mesh::default()
+        };
+        let joined = Mesh::concat([of(Part::Leaf), triangle(Part::Stem), of(Part::Bud)]);
+        let parts: Vec<Part> = joined.cards.iter().map(|card| card.part).collect();
+        assert_eq!(parts, [Part::Leaf, Part::Bud]);
+    }
+
+    #[test]
+    fn generate_gives_a_plant_its_foliage() {
+        let mesh = generate(&crate::species::load(SUNFLOWER).unwrap());
+        assert_eq!(mesh.cards.len(), 272);
+        assert!(mesh.parts.iter().all(|&part| part == Part::Stem));
+    }
+
+    #[test]
     fn concat_of_nothing_is_empty() {
         assert_eq!(Mesh::concat([]), Mesh::default());
     }
@@ -175,7 +200,11 @@ pub(crate) mod tests {
     #[test]
     fn parts_have_the_names_the_viewer_reads() {
         use crate::species::kinds::name_of;
-        assert_eq!([Part::Stem, Part::Head].map(name_of), ["stem", "head"]);
+        let parts = [Part::Stem, Part::Head, Part::Needle, Part::Leaf, Part::Bud];
+        assert_eq!(
+            parts.map(name_of),
+            ["stem", "head", "needle", "leaf", "bud"]
+        );
     }
 
     #[test]

@@ -84,6 +84,7 @@ pub fn sweep(rings: impl IntoIterator<Item = (Joint, f64)>, part: Part) -> Mesh 
         indices: (0..gaps * SIDES)
             .flat_map(|face| quad(ring(face / SIDES), ring(face / SIDES + 1), face % SIDES))
             .collect(),
+        cards: Vec::new(),
     }
 }
 
@@ -106,6 +107,7 @@ pub fn cap(joint: Joint, radius: f64, part: Part) -> Mesh {
         indices: (1..SIDES - 1)
             .flat_map(|side| [vertex_index(side), 0, vertex_index(side + 1)])
             .collect(),
+        cards: Vec::new(),
     }
 }
 
@@ -150,6 +152,7 @@ pub fn ball(center: Vec3, radius: f64, part: Part) -> Mesh {
         positions,
         normals,
         indices: caps.chain(bands).collect(),
+        cards: Vec::new(),
     }
 }
 
