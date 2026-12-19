@@ -3,6 +3,7 @@ const rl = @import("raylib");
 const ecs = @import("zflecs");
 const sim = @import("sim");
 const flora = @import("flora");
+const cards = @import("cards.zig");
 
 /// The size the window opens with, and the smallest it can be made: the text fits from here up.
 const width = 800;
@@ -10,6 +11,7 @@ const height = 450;
 // Render-only colours (0xRRGGBBAA): the mesh carries part ids, the client picks the colours.
 const background = 0x0E1414FF; // near-black teal
 const stem_rgba = 0x5E8C31FF; // green
+const bark_rgba = 0x785C40FF; // brown
 const head_rgba = 0xE8B21CFF; // sunflower yellow
 const unknown_part_rgba = 0xC8A878FF; // sand, for a part a newer library adds
 const wire_rgba = 0x0E141466;
@@ -24,6 +26,10 @@ const sunflower = [_]struct { flora.Field, f64 }{
     .{ .foliage_per_tip, 8 },
     .{ .foliage_size, 5 },
 };
+
+/// A plant to show: its species, and what colour its stems are.
+const Plant = struct { species: *flora.Species, stem_rgba: u32 };
+
 /// How far one press of up or down changes `form.trunkLen`, in centimetres: steps of 2 from the
 /// sunflower's 40 reach every even length down to the hard range's 2.
 const trunk_step = 2;
@@ -52,14 +58,20 @@ pub fn main() !void {
     rl.setWindowMinSize(width, height);
     rl.setTargetFPS(60);
 
-    const species = flora.Species.init(.herb);
-    defer species.deinit();
-    for (sunflower) |field| try species.setNumber(field[0], field[1]);
+    const herb = flora.Species.init(.herb);
+    defer herb.deinit();
+    for (sunflower) |field| try herb.setNumber(field[0], field[1]);
+    // A conifer with nothing of its own is a pine.
+    const pine = flora.Species.init(.conifer);
+    defer pine.deinit();
+    const plants = [_]Plant{ .{ .species = herb, .stem_rgba = stem_rgba }, .{ .species = pine, .stem_rgba = bark_rgba } };
+    var on_show: usize = 0;
 
-    const first = species.generate();
-    const camera = cameraFor(first);
-    var model = try modelOf(first);
-    defer rl.unloadModel(model);
+    const card_shader = try cards.CardShader.init();
+    defer card_shader.deinit();
+    var drawing = try Drawing.of(plants[on_show]);
+    defer drawing.deinit();
+    var camera = drawing.camera;
 
     const world = ecs.init();
     defer _ = ecs.fini(world);
@@ -69,8 +81,13 @@ pub fn main() !void {
     while (!rl.windowShouldClose()) {
         // Not toggleBorderlessWindowed: under GNOME it never gives the window its old size back.
         if (rl.isKeyPressed(.f)) rl.toggleFullscreen();
-        // One growing key per frame: up, down or S.
-        const grew = if (pressed(.up))
+        const species = plants[on_show].species;
+        // One growing key per frame: up, down, S or P.
+        const switched = rl.isKeyPressed(.p);
+        if (switched) on_show = (on_show + 1) % plants.len;
+        const grew = if (switched)
+            true
+        else if (pressed(.up))
             stepped(species, .form_trunk_len, trunk_step)
         else if (pressed(.down))
             stepped(species, .form_trunk_len, -trunk_step)
@@ -79,16 +96,19 @@ pub fn main() !void {
         else
             false;
         if (grew) {
-            rl.unloadModel(model);
-            model = try modelOf(species.generate());
+            const next = try Drawing.of(plants[on_show]);
+            drawing.deinit();
+            drawing = next;
+            // Only another plant gets another view: one that grows should look bigger.
+            if (switched) camera = drawing.camera;
         }
         _ = ecs.progress(world, rl.getFrameTime());
 
         rl.beginDrawing();
         defer rl.endDrawing();
         rl.clearBackground(rl.getColor(background));
-        drawPlant(camera, model, ecs.get(world, plant, sim.Plant).?.yaw);
-        drawText(species);
+        drawPlant(camera, drawing, card_shader, ecs.get(world, plant, sim.Plant).?.yaw);
+        drawText(plants[on_show].species);
     }
 }
 
@@ -104,22 +124,45 @@ fn stepped(species: *flora.Species, field: flora.Field, step: f64) bool {
     return true;
 }
 
-/// The plant turned `yaw` degrees around +Y, with its wires and a grid on the ground.
-fn drawPlant(camera: rl.Camera3D, model: rl.Model, yaw: f32) void {
+/// A grown plant on the graphics card: its wood, its foliage, and the camera that frames it.
+const Drawing = struct {
+    wood: rl.Model,
+    foliage: cards.CardBatch,
+    camera: rl.Camera3D,
+
+    fn of(plant: Plant) !Drawing {
+        const mesh = plant.species.generate();
+        defer mesh.deinit();
+        return .{
+            .wood = try modelOf(mesh, plant.stem_rgba),
+            .foliage = .init(mesh.cards()),
+            .camera = cameraFor(mesh),
+        };
+    }
+
+    fn deinit(drawing: Drawing) void {
+        rl.unloadModel(drawing.wood);
+        drawing.foliage.deinit();
+    }
+};
+
+/// The plant turned `yaw` degrees around +Y, with its wires, its foliage and a grid on the ground.
+fn drawPlant(camera: rl.Camera3D, drawing: Drawing, card_shader: cards.CardShader, yaw: f32) void {
     rl.beginMode3D(camera);
     defer rl.endMode3D();
     const origin: rl.Vector3 = .{ .x = 0, .y = 0, .z = 0 };
     const one: rl.Vector3 = .{ .x = 1, .y = 1, .z = 1 };
-    rl.drawModelEx(model, origin, up_axis, yaw, one, .white);
-    rl.drawModelWiresEx(model, origin, up_axis, yaw, one, rl.getColor(wire_rgba));
+    rl.drawModelEx(drawing.wood, origin, up_axis, yaw, one, .white);
+    rl.drawModelWiresEx(drawing.wood, origin, up_axis, yaw, one, rl.getColor(wire_rgba));
     rl.drawGrid(grid_slices, grid_spacing);
+    drawing.foliage.draw(card_shader, rl.math.matrixRotate(up_axis, std.math.degreesToRadians(yaw)));
 }
 
-/// The stem length, the seed and the keys that change them, the fullscreen key, and the last
-/// refusal's message along the bottom of the window, whatever its size.
+/// The stem length, the seed and the keys that change them, the keys for the other plant and
+/// fullscreen, and the last refusal's message along the bottom of the window, whatever its size.
 fn drawText(species: *const flora.Species) void {
     var line_buffer: [line_buffer_length]u8 = undefined;
-    const line = std.fmt.bufPrintSentinel(&line_buffer, "form.trunkLen = {d} cm (up / down)   seed = {d} (S)   fullscreen (F)", .{
+    const line = std.fmt.bufPrintSentinel(&line_buffer, "form.trunkLen = {d} cm (up/down)  seed = {d} (S)  plant (P)  fullscreen (F)", .{
         species.getNumber(.form_trunk_len),
         species.getNumber(.seed),
     }, 0) catch "form.trunkLen";
@@ -139,6 +182,7 @@ fn cameraFor(mesh: flora.Mesh) rl.Camera3D {
     const positions = mesh.positions();
     var top: f32 = 0;
     for (0..positions.len / 3) |vertex| top = @max(top, positions[vertex * 3 + 1]);
+    for (mesh.cards()) |card| top = @max(top, card.tip[1]);
     return .{
         .position = .{ .x = top * camera_back, .y = top * camera_up, .z = top * camera_back },
         .target = .{ .x = 0, .y = top / 2, .z = 0 },
@@ -148,9 +192,8 @@ fn cameraFor(mesh: flora.Mesh) rl.Camera3D {
     };
 }
 
-/// Copies `mesh` into raylib's own memory, uploads it, and gives `mesh` back to the library.
-fn modelOf(mesh: flora.Mesh) !rl.Model {
-    defer mesh.deinit();
+/// Copies the triangles of `mesh` into raylib's own memory and uploads them, the stems in `stems_rgba`.
+fn modelOf(mesh: flora.Mesh, stems_rgba: u32) !rl.Model {
     const positions = mesh.positions();
     const parts = mesh.parts();
     const indices = mesh.indices();
@@ -162,7 +205,7 @@ fn modelOf(mesh: flora.Mesh) !rl.Model {
     const normals = raylibArray(f32, positions.len);
     @memcpy(normals, mesh.normals());
     const colors = raylibArray(u8, parts.len * 4);
-    for (parts, 0..) |part, vertex| std.mem.writeInt(u32, colors[vertex * 4 ..][0..4], partRgba(part), .big);
+    for (parts, 0..) |part, vertex| std.mem.writeInt(u32, colors[vertex * 4 ..][0..4], partRgba(part, stems_rgba), .big);
     const narrow = raylibArray(c_ushort, indices.len);
     for (narrow, indices) |*to, from| to.* = @intCast(from);
 
@@ -178,12 +221,12 @@ fn modelOf(mesh: flora.Mesh) !rl.Model {
     return rl.loadModelFromMesh(raylib_mesh);
 }
 
-/// The colour of a part; a part this build doesn't know gets `unknown_part_rgba`.
-fn partRgba(part: flora.Part) u32 {
+/// The colour of a part that has triangles; a part this build doesn't know gets `unknown_part_rgba`.
+fn partRgba(part: flora.Part, stems_rgba: u32) u32 {
     return switch (part) {
-        .stem => stem_rgba,
+        .stem => stems_rgba,
         .head => head_rgba,
-        _ => unknown_part_rgba,
+        else => unknown_part_rgba,
     };
 }
 
