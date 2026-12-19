@@ -129,6 +129,7 @@ cd client && zig build run
 | Key | |
 |---|---|
 | Up / down | a longer or shorter trunk |
+| Left / right | one generation of branches fewer or more |
 | S | the next seed: another plant of the same species |
 | P | the other plant |
 | F | fullscreen on and off |

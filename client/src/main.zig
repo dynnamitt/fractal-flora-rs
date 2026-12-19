@@ -33,6 +33,8 @@ const Exhibit = struct { species: *flora.Species, stem_rgba: u32 };
 /// How far one press of up or down changes `form.trunkLen`, in centimetres: steps of 2 from the
 /// sunflower's 40 reach every even length down to the hard range's 2.
 const trunk_step = 2;
+/// How far one press of left or right changes `form.depth`: one generation of branches.
+const generation_step = 1;
 /// How far one press of S moves `seed`: the next plant of the same species.
 const seed_step = 1;
 
@@ -49,7 +51,7 @@ const font_size_min = 20;
 /// The window's shorter side is this many times the text's height, so the text stays readable on a big screen.
 const lines_per_side = 45;
 const margin = 16;
-const line_buffer_length = 128;
+const line_buffer_length = 160;
 
 pub fn main() !void {
     rl.setConfigFlags(.{ .msaa_4x_hint = true, .window_resizable = true });
@@ -87,11 +89,15 @@ pub fn main() !void {
         const switched = rl.isKeyPressed(.p);
         if (switched) on_show = (on_show + 1) % exhibits.len;
         const shown = exhibits[on_show];
-        // One growing key per frame: up, down or S.
+        // One growing key per frame: up, down, left, right or S.
         const grew = if (pressed(.up))
             stepped(shown.species, .form_trunk_len, trunk_step)
         else if (pressed(.down))
             stepped(shown.species, .form_trunk_len, -trunk_step)
+        else if (pressed(.right))
+            stepped(shown.species, .form_depth, generation_step)
+        else if (pressed(.left))
+            stepped(shown.species, .form_depth, -generation_step)
         else if (pressed(.s))
             stepped(shown.species, .seed, seed_step)
         else
@@ -159,16 +165,17 @@ fn drawPlant(camera: rl.Camera3D, drawing: Drawing, card_shader: cards.CardShade
     drawing.foliage.draw(card_shader, rl.math.matrixRotate(up_axis, std.math.degreesToRadians(yaw)));
 }
 
-/// The stem length, the seed and the keys that change them, the keys for the other plant and
-/// fullscreen, and the last refusal's message along the bottom of the window, whatever its size.
+/// The stem length, the generations, the seed and the keys that change them, the keys for the other
+/// plant and fullscreen, and the last refusal's message along the bottom of the window, whatever its size.
 fn drawText(species: *const flora.Species) void {
     var line_buffer: [line_buffer_length]u8 = undefined;
-    const line = std.fmt.bufPrintSentinel(&line_buffer, "form.trunkLen = {d} cm (up/down)  seed = {d} (S)  plant (P)  fullscreen (F)", .{
+    const lines = std.fmt.bufPrintSentinel(&line_buffer, "form.trunkLen = {d} cm (up/down)  form.depth = {d} (left/right)\nseed = {d} (S)  plant (P)  fullscreen (F)", .{
         species.getNumber(.form_trunk_len),
+        species.getNumber(.form_depth),
         species.getNumber(.seed),
     }, 0) catch "form.trunkLen";
     const font_size = fontSize();
-    rl.drawText(line, margin, margin, font_size, rl.getColor(text_rgba));
+    rl.drawText(lines, margin, margin, font_size, rl.getColor(text_rgba));
     if (species.errorText()) |refused| rl.drawText(refused, margin, rl.getScreenHeight() - margin - font_size, font_size, rl.getColor(refused_rgba));
 }
 
@@ -199,29 +206,27 @@ fn cameraFor(plant_height: f32) rl.Camera3D {
 }
 
 /// Copies the triangles of `mesh` into raylib's own memory and uploads them, the stems in `stem_rgba`.
+/// Every triangle gets three vertices of its own: raylib's indices are u16, and a big plant has more
+/// vertices than they can name.
 fn modelOf(mesh: flora.Mesh, stem_rgba: u32) !rl.Model {
     const positions = mesh.positions();
     const parts = mesh.parts();
     const indices = mesh.indices();
-    // raylib's indices are u16: a bigger mesh is an error in every build mode, never a truncation.
-    if (parts.len > std.math.maxInt(u16) + 1) return error.TooManyVerticesForU16Indices;
-
-    const vertices = raylibArray(f32, positions.len);
-    @memcpy(vertices, positions);
-    const normals = raylibArray(f32, positions.len);
-    @memcpy(normals, mesh.normals());
-    const colors = raylibArray(u8, parts.len * 4);
-    for (parts, 0..) |part, vertex| std.mem.writeInt(u32, colors[vertex * 4 ..][0..4], partRgba(part, stem_rgba), .big);
-    const narrow = raylibArray(c_ushort, indices.len);
-    for (narrow, indices) |*to, from| to.* = @intCast(from);
+    const vertices = raylibArray(f32, indices.len * 3);
+    const normals = raylibArray(f32, indices.len * 3);
+    const colors = raylibArray(u8, indices.len * 4);
+    for (indices, 0..) |from, to| {
+        vertices[to * 3 ..][0..3].* = positions[from * 3 ..][0..3].*;
+        normals[to * 3 ..][0..3].* = mesh.normals()[from * 3 ..][0..3].*;
+        std.mem.writeInt(u32, colors[to * 4 ..][0..4], partRgba(parts[from], stem_rgba), .big);
+    }
 
     var raylib_mesh = std.mem.zeroInit(rl.Mesh, .{
-        .vertexCount = @as(c_int, @intCast(parts.len)),
+        .vertexCount = @as(c_int, @intCast(indices.len)),
         .triangleCount = @as(c_int, @intCast(indices.len / 3)),
         .vertices = vertices.ptr,
         .normals = normals.ptr,
         .colors = colors.ptr,
-        .indices = narrow.ptr,
     });
     rl.uploadMesh(&raylib_mesh, false);
     return rl.loadModelFromMesh(raylib_mesh);
