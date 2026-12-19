@@ -25,8 +25,10 @@ const LIFT: f64 = 0.22;
 const LIFT_LOST_PER_YEAR: f64 = 0.08;
 /// This year's needles haven't grown out: their length as a share of `foliage.len`.
 const YOUNG_LENGTH: f64 = 0.7;
-/// How much shorter needles get toward the tip of a shoot, this year's and older ones.
-const TIP_SHORTENING: (f64, f64) = (0.4, 0.15);
+/// How much shorter this year's needles get toward the tip of their shoot.
+const YOUNG_TIP_SHORTENING: f64 = 0.4;
+/// How much shorter older ones do.
+const OLD_TIP_SHORTENING: f64 = 0.15;
 /// How far a needle's length strays: a bell curve in its exponent.
 const LENGTH_NOISE: f64 = 0.1;
 /// The fewest years a species keeps its needles for the oldest to yellow before they drop.
@@ -59,6 +61,8 @@ struct Bundle {
     aim: Frame,
     /// How far round the bundle its first needle lies, in radians.
     azimuth: f64,
+    /// Their age in years.
+    year: u32,
     /// Their length, before each strays.
     length: f64,
     /// Whether they are old and about to drop.
@@ -87,7 +91,7 @@ pub(super) fn needles_on(
             let share = BARE_SHARE + (1.0 - BARE_SHARE) * along;
             let azimuth = start + f64::from(index) * GOLDEN_ANGLE;
             let bundle = bundle_at(node.at(share), share, azimuth, year, needles, draws);
-            fan(&bundle, year, needles.fascicle, draws)
+            fan(&bundle, needles.fascicle, draws)
         })
         .collect()
 }
@@ -107,19 +111,19 @@ fn bundle_at(
     draws: &mut Mulberry32,
 ) -> Bundle {
     let tangent = joint.frame.tangent;
-    let around = Frame::along(tangent, Frame::UPRIGHT.tangent);
-    let out = around.normal * portable::cos(azimuth) + around.binormal() * portable::sin(azimuth);
+    let out = Frame::along(tangent, Vec3::UP)
+        .normal
+        .rotated(tangent, azimuth);
     let age = f64::from(year);
-    let (young_shortening, old_shortening) = TIP_SHORTENING;
     let toward_tip = share * share;
     let (opening, length) = match year {
         0 => (
             YOUNG_SPREAD,
-            YOUNG_LENGTH * (1.0 - young_shortening * toward_tip),
+            YOUNG_LENGTH * (1.0 - YOUNG_TIP_SHORTENING * toward_tip),
         ),
         _ => (
             1.0 + SPREAD_PER_YEAR * (age - 1.0),
-            1.0 - old_shortening * toward_tip,
+            1.0 - OLD_TIP_SHORTENING * toward_tip,
         ),
     };
     let angle =
@@ -132,6 +136,7 @@ fn bundle_at(
         base: joint.position,
         aim: Frame::along(direction.normalized().unwrap_or(tangent), tangent),
         azimuth,
+        year,
         length: needles.len * length,
         fading: oldest && draws.draw() < FADING_SHARE,
     }
@@ -140,10 +145,9 @@ fn bundle_at(
 /// The needles of a bundle, spread evenly round the way it points.
 ///
 /// - `bundle`: the bundle.
-/// - `year`: its age in years.
 /// - `count`: how many needles it has; a single one doesn't lean.
 /// - `draws`: the shoot's foliage stream.
-fn fan(bundle: &Bundle, year: u32, count: u32, draws: &mut Mulberry32) -> Vec<Card> {
+fn fan(bundle: &Bundle, count: u32, draws: &mut Mulberry32) -> Vec<Card> {
     let Frame { tangent, normal } = bundle.aim;
     let split = match count {
         1 => 0.0,
@@ -160,7 +164,7 @@ fn fan(bundle: &Bundle, year: u32, count: u32, draws: &mut Mulberry32) -> Vec<Ca
             let tip = bundle.base + direction * length;
             Card {
                 // The hard range of `foliage.years` ends at 5.
-                year: year as u8,
+                year: bundle.year as u8,
                 shade: shade(draws.draw()),
                 fading: bundle.fading,
                 ..Card::between(bundle.base, tip, WIDTH, Part::Needle)
@@ -196,10 +200,7 @@ pub(super) fn buds_on(node: &Node, needles: &Needles, draws: &mut Mulberry32) ->
 mod tests {
     use super::*;
     use crate::growth::tests::still_tree_of;
-    use crate::maths::portable;
     use crate::maths::streams::Stream;
-    use crate::maths::vector::Vec3;
-    use crate::mesh::Part;
 
     /// The needles of a straight, upright shoot without forces on it.
     fn on_a_shoot(length: f64, year: u32, needles: &Needles) -> Vec<Card> {
@@ -263,7 +264,7 @@ mod tests {
         let outward: Vec<Vec3> = on_a_shoot(9.0, 1, &single)
             .iter()
             .map(|card| {
-                let out = Vec3::from(card.tip) - Vec3::from(card.base);
+                let out = card.axis();
                 let level = Vec3::new(out.x, 0.0, out.z);
                 level.normalized().unwrap()
             })
@@ -281,7 +282,7 @@ mod tests {
         let rise = |year| -> f64 {
             let cards = on_a_shoot(9.0, year, &FOUR_PER_CM);
             let rises = cards.iter().map(|card| {
-                let out = Vec3::from(card.tip) - Vec3::from(card.base);
+                let out = card.axis();
                 out.y / out.length()
             });
             rises.sum::<f64>() / cards.len() as f64
@@ -316,7 +317,7 @@ mod tests {
             .map(|bud| {
                 assert_eq!((bud.part, bud.year, bud.fading), (Part::Bud, 0, false));
                 assert_eq!(bud.base, shoot.end().position.to_f32());
-                let axis = Vec3::from(bud.tip) - Vec3::from(bud.base);
+                let axis = bud.axis();
                 assert!(axis.dot(shoot.end().frame.tangent) > 0.0, "{axis:?}");
                 (axis.length(), bud.width)
             })

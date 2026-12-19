@@ -174,8 +174,9 @@ test "the mesh crosses whole" {
 
 test "a card is 32 bytes, laid out as the card shader reads it" {
     try std.testing.expectEqual(32, @sizeOf(Card));
-    const offsets = [_]usize{ @offsetOf(Card, "base"), @offsetOf(Card, "tip"), @offsetOf(Card, "width"), @offsetOf(Card, "part") };
-    try std.testing.expectEqualSlices(usize, &.{ 0, 12, 24, 28 }, &offsets);
+    // `cards.zig` reads the four bytes from `part` on as one attribute, so their order counts.
+    const bytes = [_]usize{ @offsetOf(Card, "part"), @offsetOf(Card, "year"), @offsetOf(Card, "shade"), @offsetOf(Card, "fading") };
+    try std.testing.expectEqualSlices(usize, &.{ 28, 29, 30, 31 }, &bytes);
 }
 
 test "a conifer's cards are needles and buds, a herb's are leaves" {

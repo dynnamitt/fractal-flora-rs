@@ -48,6 +48,11 @@ impl Card {
             fading: false,
         }
     }
+
+    /// The way from its base to its tip, as long as the card is.
+    pub(crate) fn axis(&self) -> Vec3 {
+        Vec3::from(self.tip) - Vec3::from(self.base)
+    }
 }
 
 impl Mesh {
@@ -56,40 +61,40 @@ impl Mesh {
     ///
     /// Returns a mesh without cards, 4 vertices and 2 triangles larger for each.
     pub fn with_flat_cards(self) -> Mesh {
-        let kites: Vec<Mesh> = self.cards.iter().map(flat).collect();
         let wood = Mesh {
             cards: Vec::new(),
             ..self
         };
+        // `..self` moved every field but the cards.
+        let kites = self.cards.iter().map(flat);
         Mesh::concat(std::iter::once(wood).chain(kites))
     }
 }
 
 /// A card as a flat kite that faces the sky: its base, right, tip and left corners.
 fn flat(card: &Card) -> Mesh {
-    let [base, tip] = [card.base, card.tip].map(Vec3::from);
-    let axis = tip - base;
-    let up = Frame::UPRIGHT.tangent;
-    let frame = Frame::along(axis.normalized().unwrap_or(up), up);
+    let (base, axis) = (Vec3::from(card.base), card.axis());
+    let frame = Frame::along(axis.normalized().unwrap_or(Vec3::UP), Vec3::UP);
     let middle = base + axis * widest(card.part);
     let aside = frame.binormal() * (f64::from(card.width) / 2.0);
     Mesh {
-        positions: [base, middle + aside, tip, middle - aside]
+        positions: [base, middle + aside, base + axis, middle - aside]
             .map(Vec3::to_f32)
             .to_vec(),
         normals: vec![frame.normal.to_f32(); 4],
         parts: vec![card.part; 4],
         indices: vec![0, 1, 2, 0, 2, 3],
-        cards: Vec::new(),
+        ..Mesh::default()
     }
 }
 
-/// How far along a kite of this part is widest, from 0 at its base to 1 at its tip.
+/// How far along a kite of this part is widest, from 0 at its base to 1 at its tip. The card shader
+/// of a viewer uses the same: `flora.h` gives them with the part ids.
 fn widest(part: Part) -> f64 {
     match part {
         Part::Leaf => 0.4,
         Part::Bud => 0.3,
-        _ => 0.0,
+        Part::Needle | Part::Stem | Part::Head => 0.0,
     }
 }
 
@@ -120,8 +125,6 @@ mod tests {
             [0, 12, 24, 28, 29, 30, 31]
         );
     }
-
-    const UP: Vec3 = Vec3::new(0.0, 1.0, 0.0);
 
     /// The kite of one card from the origin to `tip`, 1 cm wide.
     fn kite(tip: Vec3, part: Part) -> Mesh {
@@ -156,7 +159,7 @@ mod tests {
 
     #[test]
     fn an_upright_kite_still_has_area() {
-        let mesh = kite(UP * 10.0, Part::Leaf);
+        let mesh = kite(Vec3::UP * 10.0, Part::Leaf);
         triangles(&mesh).for_each(|t| assert!(face_normal(t).length() > 1.0, "{t:?}"));
     }
 

@@ -10,8 +10,8 @@ const width = 800;
 const height = 450;
 // Render-only colours (0xRRGGBBAA): the mesh carries part ids, the client picks the colours.
 const background = 0x0E1414FF; // near-black teal
-const stem_rgba = 0x5E8C31FF; // green
-const bark_rgba = 0x785C40FF; // brown
+const herb_stem_rgba = 0x5E8C31FF; // green
+const pine_stem_rgba = 0x785C40FF; // brown
 const head_rgba = 0xE8B21CFF; // sunflower yellow
 const unknown_part_rgba = 0xC8A878FF; // sand, for a part a newer library adds
 const wire_rgba = 0x0E141466;
@@ -27,8 +27,8 @@ const sunflower = [_]struct { flora.Field, f64 }{
     .{ .foliage_size, 5 },
 };
 
-/// A plant to show: its species, and what colour its stems are.
-const Plant = struct { species: *flora.Species, stem_rgba: u32 };
+/// One of the plants to show: its species, and what colour its stems are.
+const Exhibit = struct { species: *flora.Species, stem_rgba: u32 };
 
 /// How far one press of up or down changes `form.trunkLen`, in centimetres: steps of 2 from the
 /// sunflower's 40 reach every even length down to the hard range's 2.
@@ -38,7 +38,7 @@ const seed_step = 1;
 
 /// Up: meshes are Y up, and the plant turns around this axis.
 const up_axis: rl.Vector3 = .{ .x = 0, .y = 1, .z = 0 };
-// The camera looks at half the first mesh's height, from `camera_back` of its height
+// The camera looks at half the height of the plant it was set for, from `camera_back` of its height
 // out on x and z and `camera_up` of it up.
 const camera_back = 1.25;
 const camera_up = 0.6;
@@ -64,14 +64,17 @@ pub fn main() !void {
     // A conifer with nothing of its own is a pine.
     const pine = flora.Species.init(.conifer);
     defer pine.deinit();
-    const plants = [_]Plant{ .{ .species = herb, .stem_rgba = stem_rgba }, .{ .species = pine, .stem_rgba = bark_rgba } };
+    const exhibits = [_]Exhibit{
+        .{ .species = herb, .stem_rgba = herb_stem_rgba },
+        .{ .species = pine, .stem_rgba = pine_stem_rgba },
+    };
     var on_show: usize = 0;
 
     const card_shader = try cards.CardShader.init();
     defer card_shader.deinit();
-    var drawing = try Drawing.of(plants[on_show]);
+    var drawing = try Drawing.of(exhibits[on_show]);
     defer drawing.deinit();
-    var camera = drawing.camera;
+    var camera = cameraFor(drawing.height);
 
     const world = ecs.init();
     defer _ = ecs.fini(world);
@@ -81,34 +84,32 @@ pub fn main() !void {
     while (!rl.windowShouldClose()) {
         // Not toggleBorderlessWindowed: under GNOME it never gives the window its old size back.
         if (rl.isKeyPressed(.f)) rl.toggleFullscreen();
-        const species = plants[on_show].species;
-        // One growing key per frame: up, down, S or P.
         const switched = rl.isKeyPressed(.p);
-        if (switched) on_show = (on_show + 1) % plants.len;
-        const grew = if (switched)
-            true
-        else if (pressed(.up))
-            stepped(species, .form_trunk_len, trunk_step)
+        if (switched) on_show = (on_show + 1) % exhibits.len;
+        const shown = exhibits[on_show];
+        // One growing key per frame: up, down or S.
+        const grew = if (pressed(.up))
+            stepped(shown.species, .form_trunk_len, trunk_step)
         else if (pressed(.down))
-            stepped(species, .form_trunk_len, -trunk_step)
+            stepped(shown.species, .form_trunk_len, -trunk_step)
         else if (pressed(.s))
-            stepped(species, .seed, seed_step)
+            stepped(shown.species, .seed, seed_step)
         else
             false;
-        if (grew) {
-            const next = try Drawing.of(plants[on_show]);
+        if (switched or grew) {
+            const next = try Drawing.of(shown);
             drawing.deinit();
             drawing = next;
-            // Only another plant gets another view: one that grows should look bigger.
-            if (switched) camera = drawing.camera;
         }
+        // Only another plant gets another view: one that grows should look bigger.
+        if (switched) camera = cameraFor(drawing.height);
         _ = ecs.progress(world, rl.getFrameTime());
 
         rl.beginDrawing();
         defer rl.endDrawing();
         rl.clearBackground(rl.getColor(background));
         drawPlant(camera, drawing, card_shader, ecs.get(world, plant, sim.Plant).?.yaw);
-        drawText(plants[on_show].species);
+        drawText(shown.species);
     }
 }
 
@@ -124,19 +125,19 @@ fn stepped(species: *flora.Species, field: flora.Field, step: f64) bool {
     return true;
 }
 
-/// A grown plant on the graphics card: its wood, its foliage, and the camera that frames it.
+/// A grown plant on the graphics card: its wood, its foliage, and how high it reaches.
 const Drawing = struct {
     wood: rl.Model,
     foliage: cards.CardBatch,
-    camera: rl.Camera3D,
+    height: f32,
 
-    fn of(plant: Plant) !Drawing {
-        const mesh = plant.species.generate();
+    fn of(exhibit: Exhibit) !Drawing {
+        const mesh = exhibit.species.generate();
         defer mesh.deinit();
         return .{
-            .wood = try modelOf(mesh, plant.stem_rgba),
+            .wood = try modelOf(mesh, exhibit.stem_rgba),
             .foliage = .init(mesh.cards()),
-            .camera = cameraFor(mesh),
+            .height = heightOf(mesh),
         };
     }
 
@@ -177,23 +178,28 @@ fn fontSize() i32 {
     return @max(font_size_min, @divTrunc(shorter_side, lines_per_side));
 }
 
-/// A camera that frames `mesh`: it looks at half its height from out on the diagonal.
-fn cameraFor(mesh: flora.Mesh) rl.Camera3D {
+/// How high `mesh` reaches, wood and foliage.
+fn heightOf(mesh: flora.Mesh) f32 {
     const positions = mesh.positions();
     var top: f32 = 0;
     for (0..positions.len / 3) |vertex| top = @max(top, positions[vertex * 3 + 1]);
     for (mesh.cards()) |card| top = @max(top, card.tip[1]);
+    return top;
+}
+
+/// A camera that frames a plant this high: it looks at half its height from out on the diagonal.
+fn cameraFor(plant_height: f32) rl.Camera3D {
     return .{
-        .position = .{ .x = top * camera_back, .y = top * camera_up, .z = top * camera_back },
-        .target = .{ .x = 0, .y = top / 2, .z = 0 },
+        .position = .{ .x = plant_height * camera_back, .y = plant_height * camera_up, .z = plant_height * camera_back },
+        .target = .{ .x = 0, .y = plant_height / 2, .z = 0 },
         .up = up_axis,
         .fovy = camera_fovy,
         .projection = .perspective,
     };
 }
 
-/// Copies the triangles of `mesh` into raylib's own memory and uploads them, the stems in `stems_rgba`.
-fn modelOf(mesh: flora.Mesh, stems_rgba: u32) !rl.Model {
+/// Copies the triangles of `mesh` into raylib's own memory and uploads them, the stems in `stem_rgba`.
+fn modelOf(mesh: flora.Mesh, stem_rgba: u32) !rl.Model {
     const positions = mesh.positions();
     const parts = mesh.parts();
     const indices = mesh.indices();
@@ -205,7 +211,7 @@ fn modelOf(mesh: flora.Mesh, stems_rgba: u32) !rl.Model {
     const normals = raylibArray(f32, positions.len);
     @memcpy(normals, mesh.normals());
     const colors = raylibArray(u8, parts.len * 4);
-    for (parts, 0..) |part, vertex| std.mem.writeInt(u32, colors[vertex * 4 ..][0..4], partRgba(part, stems_rgba), .big);
+    for (parts, 0..) |part, vertex| std.mem.writeInt(u32, colors[vertex * 4 ..][0..4], partRgba(part, stem_rgba), .big);
     const narrow = raylibArray(c_ushort, indices.len);
     for (narrow, indices) |*to, from| to.* = @intCast(from);
 
@@ -222,11 +228,13 @@ fn modelOf(mesh: flora.Mesh, stems_rgba: u32) !rl.Model {
 }
 
 /// The colour of a part that has triangles; a part this build doesn't know gets `unknown_part_rgba`.
-fn partRgba(part: flora.Part, stems_rgba: u32) u32 {
+fn partRgba(part: flora.Part, stem_rgba: u32) u32 {
     return switch (part) {
-        .stem => stems_rgba,
+        .stem => stem_rgba,
         .head => head_rgba,
-        else => unknown_part_rgba,
+        // Cards: no triangle is one.
+        .needle, .leaf, .bud => unknown_part_rgba,
+        _ => unknown_part_rgba,
     };
 }
 

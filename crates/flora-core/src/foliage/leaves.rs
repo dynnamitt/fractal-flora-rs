@@ -1,7 +1,6 @@
 //! Leaves: a few at every tip, each its own way.
 
 use crate::growth::Node;
-use crate::maths::frame::Frame;
 use crate::maths::random::{Mulberry32, near_gaussian};
 use crate::maths::vector::Vec3;
 use crate::mesh::Part;
@@ -52,7 +51,7 @@ pub(super) fn leaves_on(
                 near_gaussian(draws) * depth,
             )
             .normalized()
-            .unwrap_or(Frame::UPRIGHT.tangent);
+            .unwrap_or(Vec3::UP);
             let base = end + direction * (leaves.size * FARTHEST_BASE * draws.draw());
             let length = leaves.size * (SHORTEST + LENGTH_RANGE * draws.draw());
             let tip = base + direction * length;
@@ -86,11 +85,6 @@ mod tests {
         (cards, node.end().position)
     }
 
-    /// A card's way from its base to its tip.
-    fn axis(card: &Card) -> Vec3 {
-        Vec3::from(card.tip) - Vec3::from(card.base)
-    }
-
     #[test]
     fn a_tip_has_its_leaves_and_no_more() {
         let (cards, _) = at_a_tip(7, Phyllo::Golden);
@@ -102,20 +96,20 @@ mod tests {
     fn leaves_start_near_the_tip_and_are_about_their_size() {
         let (cards, tip) = at_a_tip(200, Phyllo::Golden);
         cards.iter().for_each(|card| {
-            let length = axis(card).length();
+            let length = card.axis().length();
             assert!((0.8 * SIZE..1.2 * SIZE).contains(&length), "{length}");
             assert!((f64::from(card.width) - 0.55 * length).abs() < 1e-5);
             let from_tip = Vec3::from(card.base) - tip;
             assert!(from_tip.length() < 0.4 * SIZE);
             // Each starts a little way out along its own line.
-            assert!(from_tip.cross(axis(card)).length() < 1e-4);
+            assert!(from_tip.cross(card.axis()).length() < 1e-4);
         });
     }
 
     #[test]
     fn more_leaves_point_up_than_down() {
         let (cards, _) = at_a_tip(200, Phyllo::Golden);
-        let up = cards.iter().filter(|card| axis(card).y > 0.0).count();
+        let up = cards.iter().filter(|card| card.axis().y > 0.0).count();
         assert!(up > 150, "{up}");
     }
 
@@ -123,7 +117,7 @@ mod tests {
     fn a_planar_plants_leaves_stay_near_its_plane() {
         let depth = |phyllo| -> f64 {
             let (cards, _) = at_a_tip(200, phyllo);
-            cards.iter().map(|card| axis(card).z.abs()).sum()
+            cards.iter().map(|card| card.axis().z.abs()).sum()
         };
         assert!(depth(Phyllo::Planar) < 0.4 * depth(Phyllo::Golden));
     }

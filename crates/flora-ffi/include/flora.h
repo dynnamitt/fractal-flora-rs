@@ -105,11 +105,11 @@ typedef uint8_t FloraPart;
 #define FloraPart_STEM 0
 // The flower head.
 #define FloraPart_HEAD 1
-// A needle.
+// A needle: a card that is widest at its base.
 #define FloraPart_NEEDLE 2
-// A leaf.
+// A leaf: a card that is widest 0.4 of the way to its tip.
 #define FloraPart_LEAF 3
-// A resting bud at a needle shoot's tip.
+// A resting bud at a needle shoot's tip: a card that is widest 0.3 of the way along.
 #define FloraPart_BUD 4
 
 // One needle, leaf or bud: a line with a width, 32 bytes without padding, so an array of them can

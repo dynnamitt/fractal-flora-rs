@@ -1,9 +1,12 @@
 //! Repo-only parity: every species of the JS reference grows here the tree it grows there.
 //! `js_trees.json` holds what the reference's own `build` gives for each, at three seeds.
 
+mod common;
+
+use common::species;
 use flora_core::growth::{Node, grow};
 use flora_core::maths::vector::Vec3;
-use flora_core::species::{Resolved, load};
+use flora_core::species::Resolved;
 use serde::Deserialize;
 use std::fs;
 
@@ -28,10 +31,9 @@ struct JsTree {
 
 /// What differs between the reference's tree and ours, if anything.
 fn difference(js: &JsTree) -> Option<String> {
-    let file = fs::read_to_string(format!("{TESTS}/species/{}.json", js.species)).unwrap();
     let tree = grow(&Resolved {
         seed: js.seed,
-        ..load(&file).unwrap()
+        ..species(&js.species)
     });
     let (ranks, bounds) = (tree.ranks(), tree.bounds());
     let ours = (

@@ -1,5 +1,8 @@
 //! Whole trees: five pinned by a snapshot, and every species swept over many seeds.
 
+mod common;
+
+use common::species;
 use flora_core::foliage::{MAX_CARDS, cards_of};
 use flora_core::growth::bounds::Bounds;
 use flora_core::growth::{MAX_NODES, Node, Tree, grow};
@@ -9,9 +12,8 @@ use flora_core::mesh::tree::of_tree;
 use flora_core::mesh::{Mesh, Part};
 use flora_core::species::fields::{Form, Leaves, Needles, Noise, World};
 use flora_core::species::kinds::Class;
-use flora_core::species::{Resolved, Species, load};
+use flora_core::species::{Resolved, Species};
 use std::fs;
-use std::path::Path;
 
 const SPECIES_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/species");
 /// The species pinned by a snapshot.
@@ -38,12 +40,6 @@ struct Summary {
     last_branch_ends: Joint,
     vertices: usize,
     triangles: usize,
-}
-
-/// A species of the test folder, by its file's name.
-fn species(name: &str) -> Resolved {
-    let path = Path::new(SPECIES_DIR).join(name).with_extension("json");
-    load(&fs::read_to_string(path).unwrap()).unwrap()
 }
 
 /// A tree and its mesh.

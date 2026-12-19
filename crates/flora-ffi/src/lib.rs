@@ -197,11 +197,11 @@ impl FloraPart {
     pub const STEM: FloraPart = FloraPart(0);
     /// The flower head.
     pub const HEAD: FloraPart = FloraPart(1);
-    /// A needle.
+    /// A needle: a card that is widest at its base.
     pub const NEEDLE: FloraPart = FloraPart(2);
-    /// A leaf.
+    /// A leaf: a card that is widest 0.4 of the way to its tip.
     pub const LEAF: FloraPart = FloraPart(3);
-    /// A resting bud at a needle shoot's tip.
+    /// A resting bud at a needle shoot's tip: a card that is widest 0.3 of the way along.
     pub const BUD: FloraPart = FloraPart(4);
 }
 
@@ -294,11 +294,11 @@ impl FloraMesh {
             vertex_count: length(mesh.positions.len()),
             indices: mesh.indices.as_ptr(),
             index_count: length(mesh.indices.len()),
-            // Last, after the arrays are read: moving the box moves no array, so the pointers
-            // above stay good until `flora_mesh_unload`.
             // `FloraCard` lies in memory as `Card` does: asserted under its declaration.
             cards: mesh.cards.as_ptr().cast(),
             card_count: length(mesh.cards.len()),
+            // Last, after the arrays are read: moving the box moves no array, so the pointers
+            // above stay good until `flora_mesh_unload`.
             owner: Box::into_raw(mesh).cast(),
         }
     }
@@ -446,12 +446,12 @@ mod tests {
     use std::collections::BTreeSet;
     use std::ffi::CStr;
 
-    /// A herb's species, given back when the test ends.
-    struct Herb(*mut FloraSpecies);
+    /// A species, given back when the test ends.
+    struct TestSpecies(*mut FloraSpecies);
 
-    impl Herb {
-        fn new() -> Herb {
-            Herb(flora_species_init(FloraClass::HERB))
+    impl TestSpecies {
+        fn of(class: FloraClass) -> TestSpecies {
+            TestSpecies(flora_species_init(class))
         }
         fn set(&self, field: FloraField, value: f64) -> FloraStatus {
             unsafe { flora_species_set_number(self.0, field, value) }
@@ -469,7 +469,7 @@ mod tests {
         }
     }
 
-    impl Drop for Herb {
+    impl Drop for TestSpecies {
         fn drop(&mut self) {
             unsafe { flora_species_fini(self.0) }
         }
@@ -477,7 +477,7 @@ mod tests {
 
     #[test]
     fn a_refused_set_keeps_the_old_value_and_says_why() {
-        let herb = Herb::new();
+        let herb = TestSpecies::of(FloraClass::HERB);
         let depth = herb.get(FloraField::FORM_DEPTH);
         assert_eq!(
             herb.set(FloraField::FORM_DEPTH, 14.0),
@@ -492,7 +492,7 @@ mod tests {
 
     #[test]
     fn an_accepted_set_reads_back_and_clears_the_error() {
-        let herb = Herb::new();
+        let herb = TestSpecies::of(FloraClass::HERB);
         assert_eq!(
             herb.set(FloraField::FORM_DEPTH, 14.0),
             FloraStatus::OUT_OF_RANGE
@@ -504,7 +504,7 @@ mod tests {
 
     #[test]
     fn the_seed_is_a_number_field() {
-        let herb = Herb::new();
+        let herb = TestSpecies::of(FloraClass::HERB);
         assert_eq!(herb.get(FloraField::SEED), 7.0);
         assert_eq!(herb.set(FloraField::SEED, 9.0), FloraStatus::OK);
         assert_eq!(herb.get(FloraField::SEED), 9.0);
@@ -513,7 +513,7 @@ mod tests {
 
     #[test]
     fn each_refusal_has_its_status() {
-        let herb = Herb::new();
+        let herb = TestSpecies::of(FloraClass::HERB);
         assert_eq!(herb.set(FloraField(9999), 1.0), FloraStatus::BAD_ID);
         assert_eq!(herb.error().as_deref(), Some("9999 is not a field id."));
         assert_eq!(
@@ -552,7 +552,7 @@ mod tests {
 
     #[test]
     fn flora_gen_gives_the_arrays_of_generate() {
-        let herb = Herb::new();
+        let herb = TestSpecies::of(FloraClass::HERB);
         assert_eq!(herb.set(FloraField::FORM_TRUNK_LEN, 30.0), FloraStatus::OK);
         let mesh = unsafe { flora_gen(herb.0) };
         let want = generate(
@@ -576,8 +576,8 @@ mod tests {
 
     /// Checks that a species' cards cross as the core made them, and returns how many there are.
     fn assert_cards_cross(class: FloraClass, core: Class) -> usize {
-        let species = flora_species_init(class);
-        let mesh = unsafe { flora_gen(species) };
+        let species = TestSpecies::of(class);
+        let mesh = unsafe { flora_gen(species.0) };
         let cards = read(mesh.cards, mesh.card_count as usize);
         let want = generate(Species::new(core).resolved()).cards;
         assert_eq!(cards.len(), want.len());
@@ -591,11 +591,9 @@ mod tests {
                 (want.part as u8, want.year, want.shade, want.fading.into())
             );
         });
-        unsafe {
-            flora_mesh_unload(mesh);
-            flora_species_fini(species);
-        }
-        cards.len()
+        let count = cards.len();
+        unsafe { flora_mesh_unload(mesh) };
+        count
     }
 
     #[test]
@@ -609,7 +607,7 @@ mod tests {
 
     #[test]
     fn a_species_without_foliage_has_no_cards() {
-        let herb = Herb::new();
+        let herb = TestSpecies::of(FloraClass::HERB);
         assert_eq!(herb.set(FloraField::FOLIAGE_PER_TIP, 0.0), FloraStatus::OK);
         let mesh = unsafe { flora_gen(herb.0) };
         assert!(mesh.vertex_count > 0);
@@ -619,7 +617,7 @@ mod tests {
 
     #[test]
     fn every_index_names_a_vertex() {
-        let herb = Herb::new();
+        let herb = TestSpecies::of(FloraClass::HERB);
         let mesh = unsafe { flora_gen(herb.0) };
         assert!(mesh.vertex_count > 0 && mesh.index_count % 3 == 0);
         let indices = read(mesh.indices, mesh.index_count as usize);

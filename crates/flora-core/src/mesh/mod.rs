@@ -106,8 +106,6 @@ pub(crate) mod tests {
 
     /// Lengths and coordinates agree within this.
     pub(crate) const TOLERANCE: f64 = 1e-5;
-    /// Straight up, 1 cm.
-    const UP: Vec3 = Vec3::new(0.0, 1.0, 0.0);
     /// The sunflower example species.
     const SUNFLOWER: &str = include_str!("../../../../examples/sunflower.json");
 
@@ -177,7 +175,7 @@ pub(crate) mod tests {
     #[test]
     fn concat_joins_the_cards_in_order() {
         let of = |part| Mesh {
-            cards: vec![card::Card::between(Vec3::default(), UP, 1.0, part)],
+            cards: vec![card::Card::between(Vec3::default(), Vec3::UP, 1.0, part)],
             ..Mesh::default()
         };
         let joined = Mesh::concat([of(Part::Leaf), triangle(Part::Stem), of(Part::Bud)]);

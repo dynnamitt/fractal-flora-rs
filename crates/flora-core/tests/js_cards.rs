@@ -1,12 +1,15 @@
 //! Repo-only parity: every species of the JS reference gets the same needles, leaves and buds here.
 //! `js_cards.json` holds what the reference's own `build` places for each, at three seeds.
 
+mod common;
+
+use common::species;
 use flora_core::foliage::cards_of;
 use flora_core::growth::grow;
 use flora_core::maths::vector::Vec3;
 use flora_core::mesh::Part;
 use flora_core::mesh::card::Card;
-use flora_core::species::{Resolved, load};
+use flora_core::species::Resolved;
 use serde::Deserialize;
 use std::fs;
 
@@ -49,10 +52,9 @@ fn same(ours: &Card, js: &JsCard) -> bool {
 
 /// What differs between the reference's foliage and ours, if anything.
 fn difference(js: &JsFoliage) -> Option<String> {
-    let file = fs::read_to_string(format!("{TESTS}/species/{}.json", js.species)).unwrap();
     let species = Resolved {
         seed: js.seed,
-        ..load(&file).unwrap()
+        ..species(&js.species)
     };
     let cards = cards_of(&grow(&species), &species);
     let count = |part| cards.iter().filter(|card| card.part == part).count();

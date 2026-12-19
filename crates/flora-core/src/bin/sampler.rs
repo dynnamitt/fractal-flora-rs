@@ -71,10 +71,14 @@ fn run(args: &[OsString]) -> Result<Sampled, (u8, String)> {
     let resolved = load(&json).map_err(|e| (EXIT_INVALID, e.to_string()))?;
     let advice = advise(&resolved);
     let tree = grow(&resolved);
+    let grown = of_tree(&tree, &resolved);
+    let foliage_cut_off = (grown.cards.len() == MAX_CARDS).then(|| {
+        format!(
+            "The foliage was cut off at {MAX_CARDS} cards; a lower foliage.density or form.depth lets it finish."
+        )
+    });
     // A file can't hold a shader to turn the cards.
-    let turning = of_tree(&tree, &resolved);
-    let cards_cut_off = turning.cards.len() == MAX_CARDS;
-    let mesh = turning.with_flat_cards();
+    let mesh = grown.with_flat_cards();
     let (code, wrote) = match write_in_place(&mesh_path, &to_obj(&mesh)) {
         Ok(()) => (
             EXIT_OK,
@@ -92,21 +96,16 @@ fn run(args: &[OsString]) -> Result<Sampled, (u8, String)> {
     };
     let out =
         serde_json::to_string_pretty(&resolved).expect("a resolved species serializes") + "\n";
-    let cut_off = tree.capped.then(|| {
+    let tree_cut_off = tree.capped.then(|| {
         format!(
             "The tree was cut off at {MAX_NODES} branches; a lower form.depth or form.kids lets it finish."
-        )
-    });
-    let thinned = cards_cut_off.then(|| {
-        format!(
-            "The foliage was cut off at {MAX_CARDS} cards; a lower foliage.density or form.depth lets it finish."
         )
     });
     let err = advice
         .warnings
         .iter()
-        .chain(&cut_off)
-        .chain(&thinned)
+        .chain(&tree_cut_off)
+        .chain(&foliage_cut_off)
         .map(|warning| format!("warning: {warning}\n"))
         .chain(
             advice

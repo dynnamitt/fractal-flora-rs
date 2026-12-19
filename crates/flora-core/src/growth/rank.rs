@@ -1,7 +1,7 @@
 //! What a branch is worth, told from its tips down: its Strahler order, as rivers are ranked, and
 //! how long ago it was a young shoot.
 
-use super::Tree;
+use super::{Node, Tree};
 
 /// A branch's rank.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,6 +60,11 @@ impl Tree {
                 });
         from_the_tips.into_iter().rev().collect()
     }
+
+    /// Every branch with its rank, in the order of [`Tree::nodes`].
+    pub(crate) fn ranked(&self) -> impl Iterator<Item = (&Node, Rank)> {
+        self.nodes.iter().zip(self.ranks())
+    }
 }
 
 /// `ranks` with `rank` at the end: the owned accumulator of [`Tree::ranks`]' fold.
@@ -71,19 +76,13 @@ fn pushed(mut ranks: Vec<Rank>, rank: Rank) -> Vec<Rank> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::growth::Node;
     use crate::growth::tests::{still_tree_of, tree_of};
-
-    /// Each branch of a tree with its rank.
-    fn ranked(tree: &Tree) -> impl Iterator<Item = (&Node, Rank)> {
-        tree.nodes.iter().zip(tree.ranks())
-    }
 
     #[test]
     fn a_whole_binary_tree_counts_its_generations() {
         let tree = still_tree_of(r#""form":{"depth":3}"#);
         assert_eq!(tree.ranks().len(), 15);
-        ranked(&tree).for_each(|(node, rank)| {
+        tree.ranked().for_each(|(node, rank)| {
             assert_eq!(rank.order, 4 - node.generation, "{node:?}");
             assert_eq!(rank.shoot_age, Some(3 - node.generation), "{node:?}");
         });
@@ -111,8 +110,8 @@ mod tests {
         let tree = tree_of(
             r#""form":{"depth":8,"kids":3,"trunkLen":16},"world":{"prune":0.6},"noise":{"death":0.5}"#,
         );
-        assert!(ranked(&tree).any(|(node, _)| node.stub));
-        ranked(&tree)
+        assert!(tree.ranked().any(|(node, _)| node.stub));
+        tree.ranked()
             .filter(|(node, _)| node.stub)
             .for_each(|(_, rank)| {
                 assert_eq!(

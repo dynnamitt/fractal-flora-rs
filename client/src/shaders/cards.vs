@@ -27,7 +27,7 @@ vec3 colourOf(float part, float year, float shade, bool fading) {
 }
 
 void main() {
-    // How far along the kite is widest; a needle at its base.
+    // How far along the kite is widest: flora.h gives it with the part ids.
     float part = cardTraits.x;
     float widest = part == LEAF ? 0.4 : part == BUD ? 0.3 : 0.0;
     along = mix(corner.x, widest, abs(corner.y));

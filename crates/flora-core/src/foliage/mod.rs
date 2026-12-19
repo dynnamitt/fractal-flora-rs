@@ -8,7 +8,7 @@ use crate::growth::rank::Rank;
 use crate::growth::{Node, Tree};
 use crate::maths::streams::Stream;
 use crate::mesh::card::Card;
-use crate::species::{Foliage, Resolved};
+use crate::species::Resolved;
 use leaves::leaves_on;
 use needles::{buds_on, needles_on};
 
@@ -27,9 +27,7 @@ pub fn cards_of(tree: &Tree, species: &Resolved) -> Vec<Card> {
 
 /// [`cards_of`] with a cap of its own. Lazy up to `take`, so no branch past the cap is visited.
 fn cards_up_to(cap: usize, tree: &Tree, species: &Resolved) -> Vec<Card> {
-    tree.nodes
-        .iter()
-        .zip(tree.ranks())
+    tree.ranked()
         .flat_map(|(node, rank)| cards_on(node, rank, species))
         .take(cap)
         .collect()
@@ -45,17 +43,13 @@ fn cards_on(node: &Node, rank: Rank, species: &Resolved) -> Vec<Card> {
     let Some(year) = rank.shoot_age else {
         return Vec::new();
     };
-    let (needles, leaves) = match &species.foliage {
-        Foliage::Needles(needles) => (Some(needles), None),
-        Foliage::Leaves(leaves) => (None, Some(leaves)),
-        Foliage::Mixed { needles, leaves } => (Some(needles), Some(leaves)),
-        Foliage::None => (None, None),
-    };
-    let needles = needles.filter(|needles| year < needles.years);
+    let (needles, leaves) = (species.foliage.needles(), species.foliage.leaves());
     let is_tip = year == 0;
     // One stream, passed on: the order here is the order of the draws.
     let mut draws = node.key.stream(Stream::Foliage);
-    let needles_here = needles.map(|needles| needles_on(node, year, needles, &mut draws));
+    let needles_here = needles
+        .filter(|needles| year < needles.years)
+        .map(|needles| needles_on(node, year, needles, &mut draws));
     let buds_here = needles
         .filter(|needles| is_tip && needles.buds)
         .map(|needles| buds_on(node, needles, &mut draws));
@@ -76,6 +70,7 @@ mod tests {
     use crate::growth::tests::still_tree_of;
     use crate::mesh::Part;
     use crate::species::load;
+    use std::collections::BTreeSet;
 
     /// The cards of a species that is all JSON.
     fn cards(json: &str) -> Vec<Card> {
@@ -88,21 +83,18 @@ mod tests {
         cards.iter().filter(|card| card.part == part).count()
     }
 
-    /// The years of the needles on a still tree with three generations, four years apart.
-    fn years_with(years: u32) -> Vec<u8> {
+    /// The years of the needles on a still tree whose wood is of four ages, 0 to 3.
+    fn years_with(years: u32) -> BTreeSet<u8> {
         let tree = still_tree_of(r#""form":{"depth":3}"#);
         let species = load(&format!(
             r#"{{"class":"conifer","foliage":{{"years":{years}}}}}"#
         ))
         .unwrap();
-        let mut found: Vec<u8> = cards_of(&tree, &species)
+        cards_of(&tree, &species)
             .iter()
             .filter(|card| card.part == Part::Needle)
             .map(|card| card.year)
-            .collect();
-        found.sort_unstable();
-        found.dedup();
-        found
+            .collect()
     }
 
     #[test]
@@ -112,25 +104,24 @@ mod tests {
 
     #[test]
     fn wood_older_than_its_needles_is_bare() {
-        assert_eq!(years_with(1), [0]);
-        assert_eq!(years_with(3), [0, 1, 2]);
+        assert_eq!(years_with(1), BTreeSet::from([0]));
+        assert_eq!(years_with(3), BTreeSet::from([0, 1, 2]));
         // The trunk is three forks from its tips: the oldest wood there is.
-        assert_eq!(years_with(5), [0, 1, 2, 3]);
+        assert_eq!(years_with(5), BTreeSet::from([0, 1, 2, 3]));
     }
 
     #[test]
     fn stubs_and_branches_that_carry_only_stubs_are_bare() {
         let species = load(include_str!("../../tests/species/wildpine.json")).unwrap();
         let tree = grow(&species);
-        let bare = tree
-            .nodes
-            .iter()
-            .zip(tree.ranks())
-            .filter(|(_, rank)| rank.shoot_age.is_none());
-        assert!(bare.clone().count() > 0);
+        let bare: Vec<(&Node, Rank)> = tree
+            .ranked()
+            .filter(|(_, rank)| rank.shoot_age.is_none())
+            .collect();
+        assert!(!bare.is_empty());
         assert!(
-            bare.clone()
-                .all(|(node, rank)| cards_on(node, rank, &species).is_empty())
+            bare.iter()
+                .all(|&(node, rank)| cards_on(node, rank, &species).is_empty())
         );
     }
 
