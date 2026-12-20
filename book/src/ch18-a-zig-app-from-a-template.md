@@ -1,6 +1,6 @@
 # A Zig app from a template
 
-*Code at [`ch18`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch18).*
+*Code at [`ch18`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch18). · [Contents](../TOC.md)*
 
 The library now speaks C. A species is an opaque pointer, a set answers with a status, and
 `flora_gen` hands a mesh back as plain arrays ([Chapter 15](ch15-a-handle-across-the-c-abi.md),
@@ -488,4 +488,4 @@ words, through a header nobody wrote by hand. The next chapter puts its mesh on 
 
 ---
 
-Next: [Chapter 19, The plant in raylib and flecs](ch19-the-plant-in-raylib-and-flecs.md)
+Next: [Chapter 19, The plant in raylib and flecs](ch19-the-plant-in-raylib-and-flecs.md) · [Contents](../TOC.md)

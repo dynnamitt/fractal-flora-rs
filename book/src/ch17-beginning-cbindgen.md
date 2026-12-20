@@ -1,6 +1,6 @@
 # Beginning cbindgen
 
-*Code at [`ch17`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch17).*
+*Code at [`ch17`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch17). · [Contents](../TOC.md)*
 
 The last two chapters built a C API in Rust: an opaque species, a setter that answers with a status,
 a mesh returned by value. C can't read any of that. It needs a header, a file of declarations that
@@ -315,4 +315,4 @@ it to Zig's C translator and builds a species through it, without a line of Rust
 
 ---
 
-Next: [Chapter 18, A Zig app from a template](ch18-a-zig-app-from-a-template.md)
+Next: [Chapter 18, A Zig app from a template](ch18-a-zig-app-from-a-template.md) · [Contents](../TOC.md)

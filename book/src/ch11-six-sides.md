@@ -1,6 +1,6 @@
 # Six sides
 
-*Code at [`ch11`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch11).*
+*Code at [`ch11`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch11). · [Contents](../TOC.md)*
 
 A sunflower's stem is a cylinder, and a mesh can't hold a cylinder. It only knows flat triangles, so
 a round thing gets faked with a ring of flat sides. This book's plants keep the fake plain on
@@ -359,4 +359,4 @@ every corner at the same distance from a point, with poles that don't fit the pa
 
 ---
 
-Next: [Chapter 12, A low-poly ball](ch12-a-low-poly-ball.md)
+Next: [Chapter 12, A low-poly ball](ch12-a-low-poly-ball.md) · [Contents](../TOC.md)

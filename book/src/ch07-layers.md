@@ -1,6 +1,6 @@
 # Layers
 
-*Code at [`ch07`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch07).*
+*Code at [`ch07`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch07). · [Contents](../TOC.md)*
 
 The sunflower file sets five values. `sampler` prints about thirty. The rest has to come from
 somewhere, and it comes from two places: the defaults every plant starts with, and the defaults of
@@ -290,4 +290,4 @@ everything. A resolved species is just the layer that leaves the layers below wi
 
 ---
 
-Next: [Chapter 8, Advice](ch08-advice.md)
+Next: [Chapter 8, Advice](ch08-advice.md) · [Contents](../TOC.md)

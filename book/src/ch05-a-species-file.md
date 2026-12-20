@@ -1,6 +1,6 @@
 # A species file
 
-*Code at [`ch05`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch05).*
+*Code at [`ch05`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch05). · [Contents](../TOC.md)*
 
 [Chapter 4](ch04-every-error-at-once.md) checked one module of one layer and reported every bad value
 in it. A species file is bigger than that. It names a class, has up to five modules, and may carry
@@ -439,4 +439,4 @@ knows its kind, which is the [next chapter](ch06-fields-that-depend-on-a-kind.md
 
 ---
 
-Next: [Chapter 6, Fields that depend on a kind](ch06-fields-that-depend-on-a-kind.md)
+Next: [Chapter 6, Fields that depend on a kind](ch06-fields-that-depend-on-a-kind.md) · [Contents](../TOC.md)

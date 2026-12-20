@@ -1,6 +1,6 @@
 # The plant in raylib and flecs
 
-*Code at [`ch19`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch19).*
+*Code at [`ch19`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch19). · [Contents](../TOC.md)*
 
 [Chapter 18](ch18-a-zig-app-from-a-template.md) left you with a Zig app that builds a species through
 `flora.h` and gets errors back instead of status codes. It has never opened a window. This chapter
@@ -419,4 +419,4 @@ something you can trust, and Part V grows a tree on top of them.
 
 ---
 
-Next: [Chapter 20, `Vec3` without allocation](ch20-vec3-without-allocation.md)
+Next: [Chapter 20, `Vec3` without allocation](ch20-vec3-without-allocation.md) · [Contents](../TOC.md)

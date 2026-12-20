@@ -1,6 +1,6 @@
 # One generator
 
-*Code at [`ch16`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch16).*
+*Code at [`ch16`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch16). · [Contents](../TOC.md)*
 
 [Chapter 15](ch15-a-handle-across-the-c-abi.md) gave C a species it can build field by field. It
 can set a depth, read back a stem length and learn why a value was refused. What it can't do yet is
@@ -367,4 +367,4 @@ every position, normal, index and part back through the pointers. Float for floa
 
 ---
 
-Next: [Chapter 17, Beginning cbindgen](ch17-beginning-cbindgen.md)
+Next: [Chapter 17, Beginning cbindgen](ch17-beginning-cbindgen.md) · [Contents](../TOC.md)

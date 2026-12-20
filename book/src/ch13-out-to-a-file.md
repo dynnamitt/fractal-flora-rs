@@ -1,6 +1,6 @@
 # Out to a file
 
-*Code at [`ch13`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch13).*
+*Code at [`ch13`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch13). · [Contents](../TOC.md)*
 
 Three chapters have made pieces: a mesh that joins, a six-sided stem, a ball. So far they've only
 met inside tests. This chapter puts them together as a sunflower and writes it to a file any 3D
@@ -518,4 +518,4 @@ file in between.
 
 ---
 
-Next: [Chapter 14, One field at a time](ch14-one-field-at-a-time.md)
+Next: [Chapter 14, One field at a time](ch14-one-field-at-a-time.md) · [Contents](../TOC.md)

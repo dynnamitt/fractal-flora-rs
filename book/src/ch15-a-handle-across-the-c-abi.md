@@ -1,6 +1,6 @@
 # A handle across the C ABI
 
-*Code at [`ch15`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch15).*
+*Code at [`ch15`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch15). · [Contents](../TOC.md)*
 
 [Chapter 14](ch14-one-field-at-a-time.md) made a species you can build in code: `Species::new`, then
 `with_number` for each field, every call handing back a new `Species` or a `FieldError` that says
@@ -558,4 +558,4 @@ gets to hold it.
 
 ---
 
-Next: [Chapter 16, One generator](ch16-one-generator.md)
+Next: [Chapter 16, One generator](ch16-one-generator.md) · [Contents](../TOC.md)

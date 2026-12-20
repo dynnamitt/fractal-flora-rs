@@ -1,6 +1,6 @@
 # Cards across the C ABI
 
-*Code at [`ch35`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch35).*
+*Code at [`ch35`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch35). · [Contents](../TOC.md)*
 
 A [card](ch33-leaves-and-buds.md#a-line-with-a-width) is 32 bytes: seven floats and four small facts. So far only Rust
 has seen one. Before a pine can be green on the screen, the same 32 bytes have to make sense to Rust, to C, to Zig and to
@@ -330,4 +330,4 @@ Four columns in a table, and `od` makes five. The one that matters most is still
 
 ---
 
-Next: [Chapter 36, The card shader](ch36-the-card-shader.md)
+Next: [Chapter 36, The card shader](ch36-the-card-shader.md) · [Contents](../TOC.md)

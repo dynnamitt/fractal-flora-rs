@@ -1,6 +1,6 @@
 # Strahler order and shoot age
 
-*Code at [`ch29`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch29).*
+*Code at [`ch29`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch29). · [Contents](../TOC.md)*
 
 Take two branches from the same plant, both three forks up from the ground. One is a limb that carries
 a third of the crown. The other is a twig that never got to fork. A [`Node`](ch24-an-index-arena.md#a-number-with-a-type)
@@ -326,4 +326,4 @@ twelve generations, and it won't be. Somebody has to say stop.
 
 ---
 
-Next: [Chapter 30, Caps and bounds](ch30-caps-and-bounds.md)
+Next: [Chapter 30, Caps and bounds](ch30-caps-and-bounds.md) · [Contents](../TOC.md)

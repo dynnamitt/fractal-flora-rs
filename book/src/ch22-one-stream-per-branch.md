@@ -1,6 +1,6 @@
 # One stream per branch
 
-*Code at [`ch22`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch22).*
+*Code at [`ch22`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch22). · [Contents](../TOC.md)*
 
 [Chapter 21](ch21-mulberry32-and-hash-pair.md) built a random stream and a hash. The obvious way to
 use them is one stream for the whole tree: seed it once, and let every branch take the next number
@@ -269,4 +269,4 @@ goes through `sin` and `pow`, and those aren't integer maths at all.
 
 ---
 
-Next: [Chapter 23, Platform maths](ch23-platform-maths.md)
+Next: [Chapter 23, Platform maths](ch23-platform-maths.md) · [Contents](../TOC.md)

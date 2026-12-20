@@ -1,6 +1,6 @@
 # Relative rules
 
-*Code at [`ch27`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch27).*
+*Code at [`ch27`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch27). · [Contents](../TOC.md)*
 
 Gravity treats every branch alike: down is down. A fork doesn't. "Lean 55° off your parent, and a
 bit further round than the last one did" is measured from the parent, wherever the parent happens to
@@ -471,4 +471,4 @@ be in the shade, and they wouldn't last.
 
 ---
 
-Next: [Chapter 28, Self-pruning stubs](ch28-self-pruning-stubs.md)
+Next: [Chapter 28, Self-pruning stubs](ch28-self-pruning-stubs.md) · [Contents](../TOC.md)

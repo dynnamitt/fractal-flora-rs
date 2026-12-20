@@ -1,6 +1,6 @@
 # Platform maths
 
-*Code at [`ch23`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch23).*
+*Code at [`ch23`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch23). · [Contents](../TOC.md)*
 
 [Chapter 22](ch22-one-stream-per-branch.md) left every branch with numbers of its own, the same on
 every machine, because wrapping multiplies and xor-shifts have one right answer and every CPU
@@ -369,4 +369,4 @@ from its seed.
 
 ---
 
-Next: [Chapter 24, An index arena](ch24-an-index-arena.md)
+Next: [Chapter 24, An index arena](ch24-an-index-arena.md) · [Contents](../TOC.md)

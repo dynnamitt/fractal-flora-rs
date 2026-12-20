@@ -1,6 +1,6 @@
 # Advice
 
-*Code at [`ch08`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch08).*
+*Code at [`ch08`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch08). · [Contents](../TOC.md)*
 
 A conifer with five children per fork is a valid species. Every field sits inside its hard range, so
 `load` has nothing to refuse. It just isn't much of a conifer. And a plant whose branches curl hard
@@ -384,4 +384,4 @@ and stdout still gets all of it.
 
 ---
 
-Next: [Chapter 9, The sampler](ch09-the-sampler.md)
+Next: [Chapter 9, The sampler](ch09-the-sampler.md) · [Contents](../TOC.md)

@@ -1,6 +1,6 @@
 # Leaves and buds
 
-*Code at [`ch33`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch33).*
+*Code at [`ch33`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch33). · [Contents](../TOC.md)*
 
 Needles are orderly. They keep to their spiral, and they know how old they are. A leaf does more or less what it
 likes, as long as it gets some light.
@@ -393,4 +393,4 @@ A chimera already carries 42,232 cards, and the fields allow far more than that.
 
 ---
 
-Next: [Chapter 34, An iterator that stops](ch34-an-iterator-that-stops.md)
+Next: [Chapter 34, An iterator that stops](ch34-an-iterator-that-stops.md) · [Contents](../TOC.md)

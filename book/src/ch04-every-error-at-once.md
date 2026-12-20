@@ -1,6 +1,6 @@
 # Every error at once
 
-*Code at [`ch04`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch04).*
+*Code at [`ch04`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch04). · [Contents](../TOC.md)*
 
 You've written a species by hand and got three numbers wrong. A checker that stops at the first
 mistake tells you about one. You fix it, run again, and meet the second. Then the third. Each round
@@ -279,4 +279,4 @@ both ends, it passes without a word. Three fields, two messages, one run.
 
 ---
 
-Next: [Chapter 5, A species file](ch05-a-species-file.md)
+Next: [Chapter 5, A species file](ch05-a-species-file.md) · [Contents](../TOC.md)

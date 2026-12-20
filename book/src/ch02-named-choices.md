@@ -1,6 +1,6 @@
 # Named choices
 
-*Code at [`ch02`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch02).*
+*Code at [`ch02`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch02). · [Contents](../TOC.md)*
 
 The last chapter ended on a resolved sunflower, and most of what `sampler` printed was numbers. Four
 values weren't: `"class": "herb"`, `"phyllo": "golden"`, `"taper": "continuous"` and
@@ -387,4 +387,4 @@ of its own: its name, its type, its default and its range.
 
 ---
 
-Next: [Chapter 3, Say each field once](ch03-say-each-field-once.md)
+Next: [Chapter 3, Say each field once](ch03-say-each-field-once.md) · [Contents](../TOC.md)

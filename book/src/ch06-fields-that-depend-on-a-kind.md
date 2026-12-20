@@ -1,6 +1,6 @@
 # Fields that depend on a kind
 
-*Code at [`ch06`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch06).*
+*Code at [`ch06`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch06). · [Contents](../TOC.md)*
 
 Every module so far has had one fixed set of fields. A `form` always has a depth and a kids count,
 whatever the plant. Foliage doesn't work like that. Needles have `years`, `fascicle` and `buds`.
@@ -559,4 +559,4 @@ One flat object, and it reads back as a species file, `kind` and all. The line o
 
 ---
 
-Next: [Chapter 7, Layers](ch07-layers.md)
+Next: [Chapter 7, Layers](ch07-layers.md) · [Contents](../TOC.md)

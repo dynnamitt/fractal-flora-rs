@@ -1,6 +1,6 @@
 # The sampler
 
-*Code at [`ch09`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch09).*
+*Code at [`ch09`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch09). · [Contents](../TOC.md)*
 
 Every chapter so far has ended the same way: run `sampler` on a file and read what comes back. You've
 seen it print a resolved species, refuse a misspelt key, list two range mistakes, and grumble about a
@@ -240,4 +240,4 @@ stdout and stderr keep the jobs they have now.
 
 ---
 
-Next: [Chapter 10, A mesh is a few arrays](ch10-a-mesh-is-a-few-arrays.md)
+Next: [Chapter 10, A mesh is a few arrays](ch10-a-mesh-is-a-few-arrays.md) · [Contents](../TOC.md)
