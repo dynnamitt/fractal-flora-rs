@@ -70,7 +70,7 @@ Real edits from earlier chapters.
 ## Working rules
 
 - Run cargo in the worktree with `CARGO_TARGET_DIR` set to a folder under the checkout's `target/`; `/tmp`
-  is small. A scratch copy of the code goes under `target/` too, with a target folder of its own.
+  is small. Never share that folder between worktrees, or `sampler` may be another chapter's build. A scratch copy of the code goes under `target/` too, with a target folder of its own.
 - Don't open a window: `zig build test` is fine, the client only under `xvfb-run` with `WAYLAND_DISPLAY` unset.
 - `tests/js_*.rs` are repo-only and never appear in the book.
 - Delete your scratch files and whatever the closing commands leave behind. Don't commit.
