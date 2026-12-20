@@ -21,10 +21,12 @@ insta::assert_debug_snapshot!(name, summary(&species(name)));
 ## Enough to notice, little enough to read
 
 You've met snapshots: [Chapter 13](ch13-out-to-a-file.md#a-snapshot-of-a-whole-mesh) pinned the sunflower's `.obj`,
-all 115 lines of it. Do the same to a grown tree and nobody will ever read the file. The exact fractal
-is 75,648 vertices. When that snapshot fails, the diff is a wall of numbers, and you'll accept it unread.
+all 115 lines of it, and called the accepted copy the golden. Do the same to a grown tree and nobody will ever read
+the file. The exact fractal is 75,648 vertices. When that snapshot fails, the diff is a wall of numbers, and you'll
+accept it unread.
 
-So a golden tree isn't the tree. It's a summary:
+So a golden tree isn't the tree. It's a summary. (Golden as in testing, not as in
+[the golden angle](ch27-relative-rules.md#which-way-round). The fractal's branches never turn by that.)
 
 **`crates/flora-core/tests/golden_trees.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch31/crates/flora-core/tests/golden_trees.rs))
 
@@ -311,7 +313,7 @@ next. The second is [the fold that stacked the layers](ch07-layers.md#folding-th
 
 "All highest" isn't the wildest plant you can ask for. It has 16 branches. `world.prune` is at its high end
 too, so shade turns every side branch into a stub. So is `form.minR`, and a branch that ends under a centimetre in
-radius doesn't fork. Take those two back down, and the same plant runs into the cap of 24,000. A corner is only a corner.
+radius doesn't fork. Put those two at their low ends, and the same plant runs into the cap of 24,000.
 
 The ranges aren't typed into the test. They come from the lines that declare the fields, which is
 [Chapter 21's rule](ch21-mulberry32-and-hash-pair.md#draws-you-can-check-exactly) with more at stake: a wrong number in a copied table might be
