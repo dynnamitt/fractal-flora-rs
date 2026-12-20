@@ -17,11 +17,15 @@ in. They are the rules for the chapter; this page says where drafts usually brea
    to its heading. The same goes for a lesson whose rule an earlier lesson has, and for a snippet (JS most
    of all) that makes a point an earlier snippet made: cut the block, not just the prose around it. Then
    look for a point this chapter makes twice.
-3. **About the code, not the project.** Cut what a test, commit, review or earlier version did. If there's
+3. **Borrowed words.** List the chapter's terms from other trades (botany, graphics, testing, cryptography) and
+   grep the earlier chapters for each. One that no chapter has explained yet gets a sentence or two where it's
+   first used: what it means, and where the word is from. Look the origin up; don't guess it. One that's
+   explained already gets a link at most.
+4. **About the code, not the project.** Cut what a test, commit, review or earlier version did. If there's
    a fact about the code inside, state that instead.
-4. **Tone.** Cut lead-ins that announce a block, sentences that say the code again in words, and closing
+5. **Tone.** Cut lead-ins that announce a block, sentences that say the code again in words, and closing
    lines that repeat the paragraph. Keep the dry asides.
-5. **Shape.** Go through the three rule files. Script what a script can check: quoted lines exist at their
+6. **Shape.** Go through the three rule files. Script what a script can check: quoted lines exist at their
    label's tag, links and anchors resolve, each lesson's prose fits its hunk's budget. If the code uses a
    3D idea that no chapter explains, add a geometry aside. The word limit counts `wc -w`, code included.
 
