@@ -1,6 +1,6 @@
 # Needle fascicles
 
-*Code at [`ch32`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch32).*
+*Code at [`ch32`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch32). · [Contents](../TOC.md)*
 
 [The last chapter's pine](ch31-golden-trees.md#running-it) has 147 shoots from this year, and it looks
 dead. Time for some needles.
@@ -418,4 +418,4 @@ sunflower is still owed its leaves.
 
 ---
 
-Next: [Chapter 33, Leaves and buds](ch33-leaves-and-buds.md)
+Next: [Chapter 33, Leaves and buds](ch33-leaves-and-buds.md) · [Contents](../TOC.md)

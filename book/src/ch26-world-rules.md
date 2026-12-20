@@ -1,6 +1,6 @@
 # World rules
 
-*Code at [`ch26`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch26).*
+*Code at [`ch26`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch26). · [Contents](../TOC.md)*
 
 Everything a fork hands down so far is a ratio, and ratios don't know how big they are or which way
 is up. Cut a limb off such a plant, scale it up, and you have the plant again. That's a fractal, and
@@ -497,4 +497,4 @@ parent's own frame, and they're next.
 
 ---
 
-Next: [Chapter 27, Relative rules](ch27-relative-rules.md)
+Next: [Chapter 27, Relative rules](ch27-relative-rules.md) · [Contents](../TOC.md)

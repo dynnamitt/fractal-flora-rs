@@ -154,7 +154,7 @@ A species carries a `seed`, so one file is one plant.
 point, a tip point and a width), and the client's shader turns every card to the camera.
 
 32. **[Needle fascicles](src/ch32-needle-fascicles.md).** Bundles at the golden angle round the youngest shoots, one generation a year; a
-    function that returns no cards does the job of a flag. One random stream passed on by `&mut`, through closures that own it.
+    function that returns no cards does the job of a flag. One random stream passed on by `&mut`, through closures that only borrow it.
     [RPL 4.2](https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html), [RPL 13.1](https://doc.rust-lang.org/book/ch13-01-closures.html)
 33. **[Leaves and buds](src/ch33-leaves-and-buds.md).** Cards at the tips; `Mesh` carries a list of cards beside its triangles; the `.obj`, which
     can't hold a shader, gets each card as a flat kite that faces the sky.
@@ -174,3 +174,6 @@ point, a tip point and a width), and the client's shader turns every card to the
 - A. Index of Rust patterns: bonsai's list, plus where each is used here
 - B. Decisions carried over from `start-fractal-growth-lab.md`
 - C. Drawing it with raylib: shaders across 330 / ES2 / ES3, LOD by distance
+- D. Completing the C interface and the client demo. *Goal:* C can set every field of a species, the bools, the named
+  choices and `foliage.kind` too; the client opens a species file when you give it one, and gets a better key menu, with
+  sliders for droop and for how much foliage grows.

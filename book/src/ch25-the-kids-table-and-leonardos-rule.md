@@ -1,6 +1,6 @@
 # The `KIDS` table and Leonardo's rule
 
-*Code at [`ch25`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch25).*
+*Code at [`ch25`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch25). · [Contents](../TOC.md)*
 
 A fork with three children has questions to settle for each of them. How long is it? How thick? Does
 it carry the axis on, or leave to the side?
@@ -348,4 +348,4 @@ weather every plant would be a perfect fractal. Gravity and light come next.
 
 ---
 
-Next: [Chapter 26, World rules](ch26-world-rules.md)
+Next: [Chapter 26, World rules](ch26-world-rules.md) · [Contents](../TOC.md)

@@ -1,6 +1,6 @@
 # A workspace and one binary
 
-*Code at [`ch01`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch01).*
+*Code at [`ch01`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch01). · [Contents](../TOC.md)*
 
 This book grows plants. You write a species as JSON (how deep it branches, how its leaves sit, how
 thick its stem starts) and the library turns it into a low-poly mesh. That's a long way off. Before any of it,
@@ -447,4 +447,4 @@ makes each list an enum.
 
 ---
 
-Next: [Chapter 2, Named choices](ch02-named-choices.md)
+Next: [Chapter 2, Named choices](ch02-named-choices.md) · [Contents](../TOC.md)

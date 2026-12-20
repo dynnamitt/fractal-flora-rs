@@ -1,6 +1,6 @@
 # A mesh is a few arrays
 
-*Code at [`ch10`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch10).*
+*Code at [`ch10`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch10). · [Contents](../TOC.md)*
 
 Part I ended with a species that goes in as JSON and comes back out whole. You still can't look at
 it. This part changes that: by its end, `sampler` writes a low-poly sunflower beside its input, a
@@ -348,4 +348,4 @@ stem: a tube with six sides, every face looking outward.
 
 ---
 
-Next: [Chapter 11, Six sides](ch11-six-sides.md)
+Next: [Chapter 11, Six sides](ch11-six-sides.md) · [Contents](../TOC.md)

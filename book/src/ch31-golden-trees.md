@@ -1,6 +1,6 @@
 # Golden trees
 
-*Code at [`ch31`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch31).*
+*Code at [`ch31`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch31). · [Contents](../TOC.md)*
 
 Open `growth/fork.rs` and change `DEATH_RISE` from 1.5 to 1.6. It's the power that decides
 [how fast bud death rises](ch27-relative-rules.md#a-child-before-it-grows) toward the tips. The crate compiles. All
@@ -414,4 +414,4 @@ has 147 shoots from this year, and not a needle on any of them.
 
 ---
 
-Next: [Chapter 32, Needle fascicles](ch32-needle-fascicles.md)
+Next: [Chapter 32, Needle fascicles](ch32-needle-fascicles.md) · [Contents](../TOC.md)

@@ -1,6 +1,6 @@
 # `Vec3` without allocation
 
-*Code at [`ch20`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch20).*
+*Code at [`ch20`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch20). · [Contents](../TOC.md)*
 
 Part III ended with a sunflower you can stretch with the arrow keys. It's still a stem and a ball,
 and the maths behind it fits in two helpers: `add` and `scale` over `[f32; 3]`, from
@@ -380,4 +380,4 @@ randomness that comes out the same every time, and
 
 ---
 
-Next: [Chapter 21, mulberry32 and `hash_pair`](ch21-mulberry32-and-hash-pair.md)
+Next: [Chapter 21, mulberry32 and `hash_pair`](ch21-mulberry32-and-hash-pair.md) · [Contents](../TOC.md)

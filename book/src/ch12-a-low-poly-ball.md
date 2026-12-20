@@ -1,6 +1,6 @@
 # A low-poly ball
 
-*Code at [`ch12`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch12).*
+*Code at [`ch12`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch12). · [Contents](../TOC.md)*
 
 The stem has a top, and the top needs a flower. For now the sunflower's head is a ball: round enough
 to read as a head from across the room, plain enough to count by hand.
@@ -267,4 +267,4 @@ it. [Chapter 13](ch13-out-to-a-file.md) does both.
 
 ---
 
-Next: [Chapter 13, Out to a file](ch13-out-to-a-file.md)
+Next: [Chapter 13, Out to a file](ch13-out-to-a-file.md) · [Contents](../TOC.md)

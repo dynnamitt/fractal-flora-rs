@@ -1,6 +1,6 @@
 # One field at a time
 
-*Code at [`ch14`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch14).*
+*Code at [`ch14`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch14). · [Contents](../TOC.md)*
 
 So far a species has had one way in: a JSON file, read by `load`. That suits `sampler`. It suits a
 program that draws the plant and lets you change it while you watch much less. Such a program knows
@@ -632,4 +632,4 @@ valid. The next chapter hands it to C behind an opaque pointer.
 
 ---
 
-Next: [Chapter 15, A handle across the C ABI](ch15-a-handle-across-the-c-abi.md)
+Next: [Chapter 15, A handle across the C ABI](ch15-a-handle-across-the-c-abi.md) · [Contents](../TOC.md)

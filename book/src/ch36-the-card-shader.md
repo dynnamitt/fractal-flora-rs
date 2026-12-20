@@ -1,6 +1,6 @@
 # The card shader
 
-*Code at [`ch36`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch36).*
+*Code at [`ch36`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch36). · [Contents](../TOC.md)*
 
 A pine has 7,309 [cards](ch33-leaves-and-buds.md#a-line-with-a-width). To be seen, each has to become a small flat
 shape, turned toward you. The pine is spinning, so a moment later every one of them has to be turned again.

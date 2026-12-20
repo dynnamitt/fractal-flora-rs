@@ -1,6 +1,6 @@
 # Caps and bounds
 
-*Code at [`ch30`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch30).*
+*Code at [`ch30`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch30). · [Contents](../TOC.md)*
 
 Eight children at every fork, and twelve generations of forks. Both numbers are inside their hard ranges, so
 the species loads without a complaint. Multiply it out and you get a plant of 78 billion branches.
@@ -310,4 +310,4 @@ any of it changes behind your back.
 
 ---
 
-Next: [Chapter 31, Golden trees](ch31-golden-trees.md)
+Next: [Chapter 31, Golden trees](ch31-golden-trees.md) · [Contents](../TOC.md)

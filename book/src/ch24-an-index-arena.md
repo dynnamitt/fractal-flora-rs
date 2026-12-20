@@ -1,6 +1,6 @@
 # An index arena
 
-*Code at [`ch24`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch24).*
+*Code at [`ch24`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch24). · [Contents](../TOC.md)*
 
 The sunflower has been one stem and a ball since Part II. It's time it grew branches, and the first
 question isn't about gravity or fork angles. It's where to put them.
@@ -379,4 +379,4 @@ be, is a rule Leonardo da Vinci wrote down, and the next chapter's subject.
 
 ---
 
-Next: [Chapter 25, The `KIDS` table and Leonardo's rule](ch25-the-kids-table-and-leonardos-rule.md)
+Next: [Chapter 25, The `KIDS` table and Leonardo's rule](ch25-the-kids-table-and-leonardos-rule.md) · [Contents](../TOC.md)

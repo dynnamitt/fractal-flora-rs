@@ -1,6 +1,6 @@
 # Say each field once
 
-*Code at [`ch03`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch03).*
+*Code at [`ch03`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch03). · [Contents](../TOC.md)*
 
 The `form` module has twelve fields. Think about where one of them, say the side branch's length
 ratio, has to appear for the program to work.
@@ -434,4 +434,4 @@ whole number. A fair trade for every other number mistake being ours.
 
 ---
 
-Next: [Chapter 4, Every error at once](ch04-every-error-at-once.md)
+Next: [Chapter 4, Every error at once](ch04-every-error-at-once.md) · [Contents](../TOC.md)

@@ -1,6 +1,6 @@
 # mulberry32 and `hash_pair`
 
-*Code at [`ch21`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch21).*
+*Code at [`ch21`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch21). · [Contents](../TOC.md)*
 
 A grown tree is full of small choices: how far this shoot leans, whether that bud opens, how much a
 twig wanders off its line. Make every choice the same way and you get a diagram, not a plant. Make
@@ -302,4 +302,4 @@ of decision a branch makes.
 
 ---
 
-Next: [Chapter 22, One stream per branch](ch22-one-stream-per-branch.md)
+Next: [Chapter 22, One stream per branch](ch22-one-stream-per-branch.md) · [Contents](../TOC.md)

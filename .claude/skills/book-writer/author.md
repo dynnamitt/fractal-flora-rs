@@ -24,7 +24,7 @@ Is a coder who enjoys reading: give them the problem first, then the shape of th
 - **Design over implementation.** Lead with types, traits, signatures and one call that uses them. Show a body when it carries the point.
 - **Real code, named.** Every sample is copied from the repo; never invent an API. Put its path in bold on its own line just above the fence: **`crates/flora-core/src/species/fields.rs`**. Console output needs no label.
 - **Whole code by default.** Show the whole file, or the whole item when the file is long. Hiding code is the exception: a block that trims (`// …`) or quotes a few lines labels itself `(excerpt, [full file](<permalink>))`, a GitHub permalink at the chapter's tag: `https://github.com/dynnamitt/fractal-flora-rs/blob/chNN/<path>`. Only if a permalink is impossible, use a footnote to a closing "Full code" section. Don't explain why a block is shown in full.
-- **Pin the tag.** Under the chapter title, one line: `*Code at [`chNN`](https://github.com/dynnamitt/fractal-flora-rs/tree/chNN).*`. Before/after code names its tag in the label (`at `partN-impl``, `partN-simplify`, `partN-review`) and links `blob/<tag>/<path>`. Never use a bare SHA.
+- **Pin the tag.** Under the chapter title, one line: `*Code at [`chNN`](https://github.com/dynnamitt/fractal-flora-rs/tree/chNN). · [Contents](../TOC.md)*`. Before/after code names its tag in the label (`at `partN-impl``, `partN-simplify`, `partN-review`) and links `blob/<tag>/<path>`. Never use a bare SHA.
 - **Review lessons stand out.** Each before/after from a simplify or review commit is a set-apart lesson in the exact shape of [lesson.md](lesson.md). A chapter with a simplify commit has at least one. Read lesson.md before you write one.
 - **Point out the functional choices.** The code is functional by default (see `CLAUDE.md` § Style). When a sample uses a pipeline, a fold, or returns a new value instead of mutating, say so in a sentence and why it helps. A change that turned a loop or a mutation into one of those makes a good review lesson.
 - **Barely any test code.** At most one line of the first test, to show what "done" meant.
@@ -41,7 +41,7 @@ Is a coder who enjoys reading: give them the problem first, then the shape of th
 ## Output
 
 Write `book/src/chNN-<slug>.md` in one Write call, where the slug comes from the chapter's title. It ends, after the binary run and a `---` line, with the link to the next chapter:
-`Next: [Chapter 2, Named choices](ch02-named-choices.md)`, or, when that one has no file yet,
+`Next: [Chapter 2, Named choices](ch02-named-choices.md) · [Contents](../TOC.md)`, or, when that one has no file yet,
 `Next: Chapter 24 isn't written yet. The [contents](../TOC.md) say what it will cover.`
 
 Then link the new chapter from the three places that lead to it: the `Next:` line of the chapter before it, the title of its

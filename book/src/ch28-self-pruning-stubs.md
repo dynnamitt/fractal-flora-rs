@@ -1,6 +1,6 @@
 # Self-pruning stubs
 
-*Code at [`ch28`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch28).*
+*Code at [`ch28`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch28). · [Contents](../TOC.md)*
 
 A pine in a field keeps its branches down to the grass. A pine in a forest is a bare pole with a tuft on
 top. It's the same species. The difference is the neighbours: they shade its lower branches, and a
@@ -316,4 +316,4 @@ branch has to know what it carries, and that's a question you answer from the ti
 
 ---
 
-Next: [Chapter 29, Strahler order and shoot age](ch29-strahler-order-and-shoot-age.md)
+Next: [Chapter 29, Strahler order and shoot age](ch29-strahler-order-and-shoot-age.md) · [Contents](../TOC.md)

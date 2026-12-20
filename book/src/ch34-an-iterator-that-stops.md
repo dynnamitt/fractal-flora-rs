@@ -1,6 +1,6 @@
 # An iterator that stops
 
-*Code at [`ch34`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch34).*
+*Code at [`ch34`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch34). · [Contents](../TOC.md)*
 
 Remember the crowded species from [Chapter 30](ch30-caps-and-bounds.md)? Eight children at every fork, cut off at
 24,000 branches. Give it foliage, with every number that makes more cards at the top of its range:
@@ -337,4 +337,4 @@ Part III. The cards still need one.
 
 ---
 
-Next: [Chapter 35, Cards across the C ABI](ch35-cards-across-the-c-abi.md)
+Next: [Chapter 35, Cards across the C ABI](ch35-cards-across-the-c-abi.md) · [Contents](../TOC.md)
