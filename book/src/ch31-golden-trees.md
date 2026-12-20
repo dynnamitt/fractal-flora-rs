@@ -414,4 +414,4 @@ has 147 shoots from this year, and not a needle on any of them.
 
 ---
 
-Next: Chapter 32 isn't written yet. The [contents](../TOC.md) say what it will cover.
+Next: [Chapter 32, Needle fascicles](ch32-needle-fascicles.md)
