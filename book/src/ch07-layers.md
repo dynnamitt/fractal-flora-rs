@@ -2,10 +2,12 @@
 
 *Code at [`ch07`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch07). · [Contents](../TOC.md)*
 
-The sunflower file sets five values. `sampler` prints about thirty. The rest has to come from
+The sunflower file sets five values. `sampler` prints about 25. The rest has to come from
 somewhere, and it comes from two places: the defaults every plant starts with, and the defaults of
-its class. A herb has short stems, domes at the joints and a few leaves per tip, so a herb species
-shouldn't have to say any of that. It says only what makes it a sunflower.
+its class. A herb has short stems, a dome on the end of every branch and a few leaves per tip. (A dome
+is a ball as thick as the branch end it closes: it rounds off a tip, and at a fork it fills the notch
+where the next branches bend away.) A herb species shouldn't have to say any of that. It says only
+what makes it a sunflower.
 
 That gives three layers, bottom to top: the core, the class, the species file. Each one says only
 what differs from the layers below it. "Done" was a herb that says nothing at all and still gets the
@@ -207,7 +209,7 @@ again from the new kind's defaults when the kind changes, so everything the clas
 goes with them.
 
 Only foliage is reset. The herb's `wood.domes` and its short trunk stay, because they belong to
-other modules and the layer didn't touch them. The second run below shows both.
+other modules and the layer didn't touch them.
 
 ## Running it
 
