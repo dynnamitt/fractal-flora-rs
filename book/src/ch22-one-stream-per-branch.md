@@ -11,7 +11,7 @@ drawing from the same `Mulberry32`. The fortieth branch to grow gets whatever nu
 first thirty-nine had their turn. Now one bud low on the trunk dies. It grows no children, they draw
 nothing, and every branch after it gets numbers that were meant for somebody else. One dead bud
 reshuffles the whole crown. Adding a draw does the same: give each twig a little wobble, and every
-number after the first twig moves along by one.
+number after the first twig moves along.
 
 The seed still names a tree. It just isn't the one you saw yesterday.
 
@@ -70,10 +70,16 @@ impl BranchKey {
 }
 ```
 
-`root` hashes the seed with `0x5eed`, a salt that spells out what it's for, give or take a letter. `child`
-hashes the parent's key with the child's number. The key of the trunk's third child's first child is
-`BranchKey::root(seed).child(2).child(0)`: a fold over the path, one hash per step, done by whoever
-walks the tree.
+`root` hashes the seed with `0x5eed`, which spells out what it's for, give or take a letter. It's a
+*salt*: an extra number mixed in with an input, so that equal inputs can give different results. The
+word is from password hashing, where each password gets a random salt of its own, and two people who
+picked the same password still end up with different hashes. The salts in this file aren't random.
+They're constants, one per purpose: this one is for making root keys, and each kind of decision
+further down has its own. One key with two different salts starts two different streams.
+
+`child` hashes the parent's key with the child's number. The key of the trunk's third child's first
+child is `BranchKey::root(seed).child(2).child(0)`: a fold over the path, one hash per step, done by
+whoever walks the tree.
 
 The field inside `BranchKey(u32)` is private. Outside this module there's no way to make a key from a
 number, or to read one back, so the only keys that exist are the ones `root` and `child` made. Every
@@ -176,8 +182,9 @@ which number becomes the turn depends on how many children there are. Change `ki
 every random turn in the tree changes.
 
 That's why `Phyllotaxis` has a stream of its own. Its salt is `0x6a09_e667`, the first 32 bits of
-√2's fraction, the same nothing-up-my-sleeve constant SHA-256 starts from: a number nobody could
-have tuned. The enum's doc comment states the general rule. New randomness gets a new variant, never
+√2's fraction, which is also the first constant SHA-256 starts from. Cryptographers call that a
+nothing-up-my-sleeve number, after the magician's line: anyone can work it out, so nobody can have
+tuned it. The enum's doc comment states the general rule. New randomness gets a new variant, never
 a draw added to an old stream. It's bonsai's
 [[P7]](https://github.com/Webstep/bonsai-gen-rs/blob/main/docs/rust-patterns.md#7-one-random-stream-per-node-counter-based-randomness),
 one random stream per node, taken one step further: one per node and decision.
@@ -259,8 +266,8 @@ test maths::streams::tests::every_branch_of_a_big_tree_has_its_own_key ... ok
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 73 filtered out; finished in 0.00s
 ```
 
-The first and third pin known answers. Change a stream's salt, the root's salt or the `+ 1`, and
-they fail.
+The first and third pin known answers. Change the root's salt or the `+ 1`, and both fail. Change a
+stream's salt, and the first one does, unless it's `Phyllotaxis`: no known answer covers that one.
 
 Keys and streams settle which numbers a branch gets, and they're the same numbers on every machine,
 because they're integer maths. What growth computes from them is another matter: a branch's bend
