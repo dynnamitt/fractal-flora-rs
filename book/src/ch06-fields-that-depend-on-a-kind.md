@@ -4,7 +4,10 @@
 
 Every module so far has had one fixed set of fields. A `form` always has a depth and a kids count,
 whatever the plant. Foliage doesn't work like that. Needles have `years`, `fascicle` and `buds`.
-Leaves have `perTip` and `size`. A chimera has both, and bare wood has none.
+(A fascicle is botany's word for a bundle of pine needles, from the Latin for "little bundle". The
+field says how many needles are in one.) Leaves have `perTip` and `size`. A
+[chimera](ch02-named-choices.md#every-value-where-something-needs-them), kind `mixed`, has both, and
+bare wood has none.
 
 You could put all eight fields in one struct and let the mesh code read the ones that matter. Then a
 leafy herb carries a needle count nobody looks at. A species that sets `years` on leaves loads
@@ -53,13 +56,13 @@ nothing else: a `Foliage::Leaves` has a `per_tip` and a `size`, and there's no `
 set or forget. `None` holds nothing. `Mixed` holds both structs.
 
 This is the enum from [RPL 6.1](https://doc.rust-lang.org/book/ch06-01-defining-an-enum.html) with
-data in its variants. The four kinds were already a
-`FoliageKind` in [Chapter 2](ch02-named-choices.md), a plain enum of names. `Foliage` is the same four
-choices, each with its fields attached.
+data in its variants. The four kinds were already a `FoliageKind` in
+[Chapter 2](ch02-named-choices.md), a plain enum of names. `Foliage` is the same four choices, each
+with its fields attached.
 
-`Mixed` is a struct variant, with named fields, rather than `Mixed(Needles, Leaves)`. That's for
-serde: `#[serde(flatten)]` needs a named field to hang on, and it's what lets a chimera's output be one
-flat object. More on that below.
+`Mixed` is a struct variant, with named fields, because serde refuses `Mixed(Needles, Leaves)` in an
+enum tagged like this one. `#[serde(flatten)]` needs a named field to hang on too, and it's what lets a
+chimera's output be one flat object.
 
 The enum is `Copy` because both structs are. `apply` from [Chapter 5](ch05-a-species-file.md#a-module-the-layer-doesnt-mention)
 needs `T: Copy` to hand back the module below untouched, so foliage goes through the same helper as
@@ -119,7 +122,8 @@ wildcard arm, so a fifth kind won't compile until both say what it means, as wit
 variable called `leaves`: from the tuple variant by position, from the struct variant by name, with
 `..` ignoring the needles. Rust allows an or-pattern as long as every side binds the same names with
 the same types ([RPL 19](https://doc.rust-lang.org/book/ch19-00-patterns.html)). One arm answers
-"does this plant have leaves?" for both kinds that do. The mesh in Part II asks exactly that question.
+"does this plant have leaves?" for both kinds that do. The code that places them, in Part VI, asks
+exactly that question.
 
 ### The same idea in JavaScript
 
@@ -141,7 +145,6 @@ That works, but the resolved value is still a bag: `{kind:'leaves', perTip:3, si
 fields lives in a table every reader has to remember to consult.
 
 In Rust the pairing is the type. To reach `years` you have to match `Needles` or `Mixed` first.
-There's no way to hold a leaf plant and read its needles.
 
 ## One flat object out
 
@@ -164,8 +167,8 @@ That's the same shape a species file writes. For `Mixed`, the two `flatten`s pou
 into that one object, so a chimera prints `kind`, the six needle fields and the two leaf fields side
 by side. Without `flatten` you'd get `"needles": {…}, "leaves": {…}`, a shape no species file uses.
 
-Notice what's missing from the derive: `Deserialize`. `Foliage` is written, never read. Input goes
-through a different type.
+The derive has no `Deserialize`. Like [`Form`](ch03-say-each-field-once.md#two-structs-two-directions),
+`Foliage` is written, never read. Input goes through a different type.
 
 ## Why a layer can't know its kind
 
@@ -188,8 +191,8 @@ Its foliage has no `kind`. It doesn't need one: the herb class's defaults say
 Layers say only what differs, so the kind may come from a layer below.
 
 That rules out reading a layer straight into `Foliage`. An internally tagged enum needs its tag to
-pick a variant, so serde would refuse `{"perTip": 8, "size": 5}` outright. And even with a tag,
-reading leaf fields means knowing it's leaves, which this layer may not.
+pick a variant, so serde would refuse `{"perTip": 8, "size": 5}` with
+`` missing field `kind` ``.
 
 So the sparse foliage keeps its fields as JSON until the kind is settled:
 
@@ -211,16 +214,15 @@ pub struct SparseFoliage {
 lands in a `serde_json::Map` through `flatten`: whatever keys the object has besides `kind`, with
 their values as they were written.
 
-This struct has no `deny_unknown_fields`, and it can't have one: a flattened map accepts every key by
-design. The check for keys that don't belong moves out of serde and into our code, and that's a
-gain: serde stops at the first unknown key, while our code collects them alongside the range errors.
-That's how `foliage.years` came back with everything else in
-[Chapter 5's `mistakes.json`](ch05-a-species-file.md#running-it).
+This struct has no `deny_unknown_fields`, and it can't have one: serde counts every key that goes to a
+flattened map as unknown, so it would refuse `perTip` itself. The check for keys that don't belong
+moves out of serde and into our code, and that's a gain: serde stops at the first unknown key, while
+our code collects them alongside the range errors. That's how `foliage.years` came back with everything
+else in [Chapter 5's `mistakes.json`](ch05-a-species-file.md#running-it).
 
 ## Applying a layer
 
-`Foliage::with` has the same signature as `Form::with`: borrow the foliage so far, borrow a layer,
-return new foliage or every message.
+`Foliage::with` has [the same signature as `Form::with`](ch04-every-error-at-once.md#one-signature):
 
 **`crates/flora-core/src/species/mod.rs`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch06/crates/flora-core/src/species/mod.rs))
 
@@ -279,7 +281,7 @@ a `perTip` in the same layer is misplaced.
 **Apply what does.** Two closures, one per field set, each hand `typed` the untyped map and a way to
 apply the result. Then a `match` on `start` that has to cover all four kinds. `Mixed` runs both
 closures and joins them with [`both`](ch05-a-species-file.md#two-results-every-error), so a chimera
-reports its needle and leaf mistakes together. `None` has no fields to apply.
+reports its needle and leaf mistakes together.
 
 **Join the two lists.** `both` again, with the misplaced messages on the left. Misplaced fields come
 first, then type and range errors, all in one `Vec`. The `()` in the closure's pattern is the `Ok`
@@ -298,8 +300,6 @@ fn none(messages: Vec<String>) -> Result<(), Vec<String>> {
     }
 }
 ```
-
-That line used to be written in place, and more cleverly.
 
 > **Review lesson: a branch should read as a branch**
 >
@@ -326,7 +326,7 @@ That line used to be written in place, and more cleverly.
 > The `match` names both outcomes and the value each carries, side by side. It's still one
 > expression with the same type; it just doesn't make you decode it.
 
-A plain branch also lifts out easily: `typed` needs the same one, so it's now `none`.
+`typed`, further down, needs the same branch, so it's a function of its own: `none`.
 
 ### Where a field lives
 
@@ -370,10 +370,8 @@ whatever either of the other two owns, and says so by asking them.
 `misplaced` is where `FoliageKind::ALL` from [Chapter 2](ch02-named-choices.md#every-value-where-something-needs-them)
 earns its place. A pipeline walks every kind and keeps the ones that own the key: its homes. No homes
 means the key is simply wrong, `colour` say. Otherwise the message lists them, `needles or mixed`,
-and names the kind it's in now. Both names come from serde's spelling through `name_of` and
-`names_of`, so the message can't disagree with what the parser accepts. `names_of` exists because
-this list and the class advice both join kinds with ` or `; that change is
-[Chapter 2's lesson](ch02-named-choices.md#a-name-for-messages) on a phrase used in two places.
+and names the kind it's in now. [`name_of` and `names_of`](ch02-named-choices.md#a-name-for-messages)
+spell the kinds as serde does, so the message can't disagree with what the parser accepts.
 
 ## Types, one key at a time
 
@@ -420,17 +418,15 @@ serves needles and leaves. `type_of` is the generated function from
 jobs here: `type_of(key).is_some()` keeps only the keys this field set knows (the misplaced ones were
 already reported), and its answer, `number` or `bool`, goes into the message.
 
-The pipeline ends in `partition`, which splits one iterator into two collections by a test, in one
-pass. The test tries each key alone: a one-entry map, read as `S`. Since every field of a sparse
-struct is an `Option`, a map with one key is a valid `S` exactly when that value has the right type.
-Rights go left, wrongs go right, and both collections are `Map`s because `Map` implements
-`FromIterator` for key-value pairs.
+The pipeline ends in `partition`, which splits one iterator into two collections by a test. The test
+tries each key alone: a one-entry map, read as `S`. Since every field of a sparse struct is an
+`Option`, a map with one key is a valid `S` exactly when that value has the right type. Rights go
+left, wrongs go right. Both sides can be `Map`s because `partition` fills any collection that
+implements `Default` and `Extend`.
 
 The wrongs become messages. The rights are read into `S` together, which can no longer fail on type,
 since each passed alone; the `map_err` is a guard, not a path you'll see. Then `with` runs the range
 checks on what was read, and `both` puts the type messages in front of the range messages.
-
-Reading each key alone wasn't the first version.
 
 > **Review lesson: check untyped values one at a time, so one bad value can't hide the rest**
 >
@@ -524,8 +520,6 @@ foliage.years = "many" is not a number.
 foliage.len = 99 is outside the hard range 0.5–8.
 ```
 
-Two type mistakes and a range mistake, one run, and the layer never named a kind.
-
 Last, a chimera that resolves, to see `Mixed` written flat (the other four modules trimmed):
 
 ```console
@@ -553,9 +547,9 @@ $ cargo run -q --bin sampler -- chimera.json
 alien: foliage mixed (no natural class has it)
 ```
 
-One flat object, and it reads back as a species file, `kind` and all. The line on stderr is advice, not an error, and it exits 0. Where that comes from is
-[Chapter 8](ch08-advice.md). First, the layers that let a sunflower leave out its kind are
-[Chapter 7](ch07-layers.md)'s subject.
+One flat object, and it reads back as a species file, `kind` and all. The line on stderr is advice,
+not an error, and it exits 0. Where that comes from is [Chapter 8](ch08-advice.md). First, the layers
+that let a sunflower leave out its kind are [Chapter 7](ch07-layers.md)'s subject.
 
 ---
 
