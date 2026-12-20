@@ -71,7 +71,7 @@ species.
 > **Review lesson: a size scaled from one measure needs a cap from the others**
 >
 > The head's radius came from the stem's width alone. A herb with `trunkLen` 16 and `baseR` 4 got a
-> head of radius 16 on a 16 cm stem: the ball reached the ground and swallowed the stem whole.
+> head of radius 16 on a 16 cm stem: the ball reached the ground and swallowed nearly the whole stem.
 >
 > **Before:** **`crates/flora-core/src/mesh/sunflower.rs`** at `part2-simplify` (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/part2-simplify/crates/flora-core/src/mesh/sunflower.rs))
 >
@@ -101,9 +101,8 @@ species.
 >         ),
 > ```
 >
-> The radius is now the smaller of two limits, one from each of the stem's measures, and `min` picks
-> whichever bites first. Both are named consts, so the rule reads as a sentence: four times the
-> width, at most half the height.
+> The radius is now the smaller of two limits, one from each of the stem's measures. Both are named
+> consts, so the rule reads as a sentence: four times the width, at most half the height.
 
 The head may still hide the stem's top half, which is what heads do. For the sunflower the cap is 20
 and the head 4.8, so nothing changes there.
@@ -200,8 +199,6 @@ anything, so each line is formatted once, straight into the text.
 group. Times a guessed `LINE_BYTES`, that reserves 5,152 bytes for the sunflower's 2,575. A wrong
 guess costs memory or a reallocation, never a byte of the text.
 
-`to_obj` didn't start out this way.
-
 > **Review lesson: text bound for one `String` is written into one `String`**
 >
 > Every line of the file was a `String` of its own, made by `format!`: 115 small allocations for the
@@ -260,10 +257,9 @@ guess costs memory or a reallocation, never a byte of the text.
 > }
 > ```
 >
-> Now there's one buffer, sized once from the mesh's counts, and every line is formatted straight
-> into it. The parts list became a lazy iterator over the faces, shifted by one, so nothing is
-> collected only to be read once. It's still a pipeline: the `map`s and the `collect` became two
-> `fold`s over the text itself.
+> Now there's one buffer, sized once from the mesh's counts, and the parts list is a lazy iterator,
+> so nothing is collected only to be read once. It's still a pipeline: the `map`s and the `collect`
+> became two `fold`s over the text itself.
 
 ## A snapshot of a whole mesh
 
@@ -290,10 +286,14 @@ fails, and once you've read and accepted it, it becomes the `.snap`. From then o
 line of the sunflower fails the test and shows a diff.
 
 That's pattern [P6](https://github.com/Webstep/bonsai-gen-rs/blob/main/docs/rust-patterns.md#6-golden-snapshot-tests),
-golden tests, and its rule is the one that matters: a changed snapshot gets reviewed, never just
-accepted. A face wound the wrong way is saved as faithfully as a good one; whether faces point out
-is for the shape tests of [Chapter 11](ch11-six-sides.md) and [Chapter 12](ch12-a-low-poly-ball.md).
-The snapshot only makes sure nothing changes without someone looking.
+golden tests. In testing, the golden copy (the golden file, or just the golden) is the accepted,
+known-good one that later output is compared with: here, the `.snap`. It has nothing to do with
+`"phyllo": "golden"`, where the word names [an angle](ch02-named-choices.md#four-enums).
+
+The pattern's rule is the part that matters: a changed snapshot gets reviewed, never just accepted.
+A face wound the wrong way is saved as faithfully as a good one; whether faces point out is for the
+shape tests of [Chapter 11](ch11-six-sides.md) and [Chapter 12](ch12-a-low-poly-ball.md). The
+snapshot only makes sure nothing changes without someone looking.
 
 ## Beside the input, never over it
 
@@ -365,7 +365,7 @@ every byte. The rename stays within one directory, so one file system, and there
 Unix: a viewer that opens the mesh mid-run gets the old mesh or the new one, never half of one.
 
 `create_new(true)` refuses a file that's already there. An unfinished file may belong to another
-`sampler` run halfway through, and taking it over would interleave two meshes.
+`sampler` run halfway through, and taking it over would let two runs write over each other.
 
 The body is a chain of `Result`s, not a sequence of statements. `Write` is implemented for `&File`
 too, because writing goes through the operating system and needs no exclusive borrow, so `file`
@@ -507,8 +507,8 @@ $ wc -c linked.*
 2590 total
 ```
 
-The `.obj` species is refused with exit 1 and left untouched. The link was replaced by a real
-2,526-byte mesh, and `linked.json` still holds its 64 bytes of species.
+The first run exits 1. In the second, a real file took the link's place, and `linked.json` still holds
+its 64 bytes of species.
 
 Open `examples/sunflower.obj` in any 3D viewer. You'll find two objects, `stem` and `head`: a
 hexagonal stalk 40 cm tall with a faceted ball on top, shaded smooth by the normals from the last two
