@@ -3,8 +3,9 @@
 *Code at [`ch01`](https://github.com/dynnamitt/fractal-flora-rs/tree/ch01). · [Contents](../TOC.md)*
 
 This book grows plants. You write a species as JSON (how deep it branches, how its leaves sit, how
-thick its stem starts) and the library turns it into a low-poly mesh. That's a long way off. Before any of it,
-the code needs somewhere to live and a way in from the outside.
+thick its stem starts) and the library turns it into a low-poly mesh, which is game-graphics talk for a
+surface made of as few polygons as you can get away with. That's a long way off. First the code
+needs somewhere to live and a way in from the outside.
 
 The way in is one program, `sampler`. You hand it a species file. It hands back the species with
 every default filled in, or every mistake in it. There are no subcommands and no flags, so the first
@@ -22,8 +23,11 @@ workspace, a library crate with a binary attached, and a test that runs the bina
 
 Cargo can hold several crates in one workspace, sharing one `Cargo.lock` and one `target/`. Here
 there's one crate so far. Part III brings a second, a thin wrapper that hands meshes to a Zig app
-across the C ABI, and it should build against exactly the
-same dependencies. That's what a workspace guarantees ([RPL 14.3](https://doc.rust-lang.org/book/ch14-03-cargo-workspaces.html)).
+across the C ABI. That's short for *application binary interface*, and it is to compiled code what an
+API is to source: the rules for where arguments and return values go, and how a struct is laid out in
+memory ([RPL 20.1](https://doc.rust-lang.org/book/ch20-01-unsafe-rust.html#using-extern-functions-to-call-external-code)).
+Both crates should build against exactly the same dependencies, and that's what a workspace guarantees
+([RPL 14.3](https://doc.rust-lang.org/book/ch14-03-cargo-workspaces.html)).
 
 **`Cargo.toml`**
 
@@ -173,8 +177,6 @@ after the imports, where you'd look for anything you might want to change. A bar
 codes are `u8` because that's what `ExitCode::from` takes, and success doesn't need a name because
 `ExitCode::SUCCESS` already has one.
 
-Each exit code carries its own doc comment. That's not fussiness; it's how `///` works.
-
 > **Review lesson: a doc comment documents one item**
 >
 > Three exit codes shared one line and one doc comment. A `///` comment attaches to the item right
@@ -211,8 +213,8 @@ ends the process on the spot: no destructors run, and whoever reads the code has
 place the program might stop. Here there's exactly one. Every outcome, good or bad, becomes a value
 that `run` returns, and `main` turns that value into output and an exit code in one `match`.
 
-That split gives each function one job. `run` decides; it never prints. `main` prints; it never
-decides. When a later chapter adds a new way to fail, it adds a `map_err` inside `run`, and `main` doesn't change.
+`run` decides; it never prints. `main` prints; it never decides. When a later chapter adds a new way
+to fail, it adds a `map_err` inside `run`, and `main` doesn't change.
 
 The error type is a plain tuple, `(u8, String)`: the exit code and the message, paired at the moment
 the failure happens. `map_err` does the pairing. A file that can't be read becomes
@@ -256,8 +258,7 @@ function (the compiler checks). After that line, `path` is simply there, with no
 `unwrap`.
 
 `main` collects the arguments into a `Vec<String>` and lends `run` a slice of it. Taking `&[String]`
-instead of reading `std::env::args()` itself also keeps `run` free of the process around it: it gets
-its input as a parameter, like any other function.
+instead of reading `std::env::args()` itself also keeps `run` free of the process around it.
 
 ### Data out, a pipeline for the rest
 
@@ -288,9 +289,8 @@ let err = advice
 Two lists turn into lines, `chain` puts one after the other, and `collect` gathers them into one
 `String` (`String` implements `FromIterator<String>`, and `Sampled`'s field type tells `collect`
 which one to build). The imperative version would start with `let mut err = String::new()` and
-`push_str` into it from two loops. Here `err` is never half-built: it exists only once it's
-complete. That habit, values built in one go rather than filled
-in step by step, runs through the whole crate.
+`push_str` into it from two loops. Here `err` is never half-built. That habit, values built in one go
+rather than filled in step by step, runs through the whole crate.
 
 ## Testing a binary from the outside
 
@@ -315,9 +315,9 @@ stale binary: if you rename `sampler`, the test stops compiling instead of quiet
 old.
 
 The first test asks for the usage line with no arguments and with two, and checks
-`assert_eq!(code, 2, "{args:?}");` for both. The file keeps its helpers (`run`, which starts the
-process and captures its output, and `input`, which names a test file) right beside the tests that call
-them. Test helpers have a way of growing ahead of their callers.
+`assert_eq!(code, 2, "{args:?}");` for both.
+
+Test helpers have a way of growing ahead of their callers.
 
 > **Review lesson: don't silence a warning to keep a helper for later**
 >
@@ -376,7 +376,9 @@ $ echo $?
 ```
 
 And hand it a real species. `examples/sunflower.json` is short, because it only says how a sunflower
-differs from a generic herb:
+differs from a generic herb. *Herb* is meant the botanist's way, a plant without a lasting woody stem,
+and not only the kind you cook with. A sunflower can grow taller than you and still be one: the whole
+stem dies at the end of the season.
 
 **`examples/sunflower.json`**
 
