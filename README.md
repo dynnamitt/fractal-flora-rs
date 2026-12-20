@@ -102,7 +102,7 @@ fields can be set from C so far.
 
 ## The book
 
-*Growing Trees in Rust* builds this library from an empty workspace, one failing test at a time. It is for
+*[Growing Trees in Rust](book/TOC.md)* builds this library from an empty workspace, one failing test at a time. It is for
 readers who have finished [The Rust Programming Language](https://doc.rust-lang.org/book/).
 
 | Part | Chapters | |
