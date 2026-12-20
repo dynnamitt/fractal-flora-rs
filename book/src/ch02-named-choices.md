@@ -4,8 +4,10 @@
 
 The last chapter ended on a resolved sunflower, and most of what `sampler` printed was numbers. Four
 values weren't: `"class": "herb"`, `"phyllo": "golden"`, `"taper": "continuous"` and
-`"kind": "leaves"`. Each one is a pick from a short, fixed list. Branches turn around the stem in one
-of four ways. A stem narrows in one of two. A species belongs to one of six classes.
+`"kind": "leaves"`. Each one is a pick from a short, fixed list. `phyllo` is short for *phyllotaxis*,
+botany's word for how leaves and branches are set round a stem, from the Greek for "leaf" and
+"arrangement". (The pastry is the same leaf.) A species picks one of four ways. A stem narrows in one
+of two. A species belongs to one of six classes.
 
 In the file these are strings, because JSON has nothing else to offer. Inside the program they
 shouldn't stay strings. A string can hold `"spiral"`, `"Golden"` or `"golden "`, and every piece of
@@ -19,8 +21,6 @@ spelled out:
 ```console
 unknown variant `spiral`, expected one of `planar`, `golden`, `decussate`, `random` at line 3 column 30
 ```
-
-The interesting part is how little code produces that line.
 
 ## Four enums
 
@@ -56,6 +56,8 @@ four variants, no data. Each variant carries a one-line doc comment, because the
 [denies missing docs](ch01-a-workspace-and-one-binary.md#a-library-with-a-binary-attached) and a
 variant is a public item like any other. The comments double as the only description a reader of the
 species format gets, so they say what the choice does to the plant, not what the word means.
+`Decussate` could use that too. It's botany again: leaves in opposite pairs, each pair crossing the one
+below, from the Latin for marking something with an X.
 
 The other three look the same. `Taper` has two variants (`Continuous`, `Stepped`), `FoliageKind` four
 (`Needles`, `Leaves`, `Mixed`, `None`) and `Class` six (`Conifer`, `Broadleaf`, `Shrub`, `Herb`,
@@ -73,9 +75,8 @@ list was ever consulted.
 
 ## What derive writes for you
 
-The derive line asks for seven traits. Five are about using the value, and a later section gets to
-them. The last two, `Serialize` and `Deserialize`, are serde's, and they're the ones doing this
-chapter's work.
+The derive line asks for seven traits. The last two, `Serialize` and `Deserialize`, are serde's, and
+they do this chapter's work.
 
 `#[derive(Deserialize)]` is a procedural macro
 ([RPL 20.5](https://doc.rust-lang.org/book/ch20-05-macros.html)). At compile time it reads the enum
@@ -100,14 +101,13 @@ So which names? By default serde uses the variant's Rust name, `Golden`. The spe
 name it writes are the same lowercased word. `"lowercase"` rather than `"snake_case"` because every
 variant here is one word, and the two only differ on names like `MixedLeaves`.
 
-The match is exact. `"Golden"` is refused with the same message as `"spiral"`. That's a feature: a
-species file has one spelling for each choice, and whatever reads it, a person or a tool, doesn't have
-to normalise anything.
+The match is exact, capitals included. That's a feature: a species file has one spelling for each
+choice, and whatever reads it, a person or a tool, doesn't have to normalise anything.
 
 ## Once it's a value
 
-After parsing, there's no string left. A `Phyllo` is one of four values and nothing else. That's the
-part a JavaScript reader will find most foreign. Here's the same choice in the JS generator:
+After parsing, there's no string left. A `Phyllo` is one of four values and nothing else. Here's the
+same choice in the JS generator:
 
 **`src/core/tree.js`** (excerpt, [full file](https://github.com/dynnamitt/fractal_flora-js/blob/main/src/core/tree.js))
 
@@ -117,10 +117,9 @@ const D=Math.max(1,P.depth|0),K=P.kids|0,planar=P.phyllo==='planar';
       const roll=planar?0:q.roll+(P.phyllo==='golden'?GA:P.phyllo==='decussate'?Math.PI/2:kr()*2*Math.PI);
 ```
 
-The phyllotaxis is a string, compared against string literals. The last arm of the conditional chain
-is "anything else", which is meant to be `'random'` but also catches every typo. The JS checks names
-against a list when it loads a species, so in practice the chain is safe; the safety just lives in a
-different file from the code that relies on it.
+The last arm of the conditional chain is "anything else", which is meant to be `'random'` but also
+catches every typo. The JS checks names against a list when it loads a species, so in practice the
+chain is safe; the safety just lives in a different file from the code that relies on it.
 
 In Rust the type carries it. A `match` on one of these enums has to name every variant, or say `_`
 out loud, and the compiler checks. Here's the `match` over `Class` that turns a class into its rules
@@ -181,6 +180,9 @@ impl FoliageKind {
 }
 ```
 
+A chimera, in botany, is one plant with tissue from two, as some grafts are. It's named after the Greek
+monster, which was part lion, part goat and part snake.
+
 `ALL` is an associated constant: a fact about the type, read as `FoliageKind::ALL` without a value in
 hand. It's an array, not a `Vec`, so it costs nothing at run time. `Class::ALL` is the same with six
 entries. Only these two have one, because only these two have code that walks every value: a foliage
@@ -228,7 +230,7 @@ enums that's always `Value::String` holding the name, so the first arm takes it 
 would mean a choice stopped being a plain name, which is a bug in the crate, not bad input.
 `unreachable!` says that and panics with what it got.
 
-It allocates a small `Value` on the way, which would matter in a hot loop. Messages aren't one.
+Every call allocates a fresh `String`, which would matter in a hot loop. Messages aren't one.
 
 `Choice` is a marker trait: no methods, only two supertraits and a list of who implements it. An
 empty `impl` block is all it takes to join. What it buys is the bound on `name_of`.
@@ -287,8 +289,7 @@ pub fn names_of<T: Choice>(choices: &[T]) -> String {
 }
 ```
 
-A pipeline, [like `sampler`'s](ch01-a-workspace-and-one-binary.md#data-out-a-pipeline-for-the-rest),
-maps each choice to its name, `collect` builds the `Vec`, and `join` puts `KIND_SEP` between them.
+It's a pipeline, [like `sampler`'s](ch01-a-workspace-and-one-binary.md#data-out-a-pipeline-for-the-rest).
 `|&choice|` destructures the `&T` that `iter` hands out, which works because `Choice` requires `Copy`.
 
 > **Review lesson: a phrase used in two places is a function**
@@ -325,8 +326,7 @@ maps each choice to its name, `collect` builds the `Vec`, and `join` puts `KIND_
 >     })
 > ```
 >
-> The join now lives once, in `kinds.rs`, beside `name_of`, and both messages call it. The closure
-> passed to `then` shrinks to a single `format!` expression with no intermediate binding.
+> The join now lives once, in `kinds.rs`, beside `name_of`, and both messages call it.
 
 ## Running it
 
@@ -344,8 +344,8 @@ $ echo $?
 1
 ```
 
-Every word of that message came from the derive, and the position from `serde_json`, which knows
-where it was in the text when the name failed. The `main` from
+The list in that message came from the derive, the wording from serde, and the position from
+`serde_json`, which knows where it was in the text when the name failed. The `main` from
 [Chapter 1](ch01-a-workspace-and-one-binary.md#one-exit-path) printed it on stderr and
 exited 1, because the error came back from `load` as a value like any other.
 
@@ -356,8 +356,7 @@ $ cargo run -q --bin sampler -- caps.json
 unknown variant `Golden`, expected one of `planar`, `golden`, `decussate`, `random` at line 3 column 30
 ```
 
-The kind names in the library's own messages come from `name_of` and `names_of`. A herb that puts a
-needle field on its leaves gets the error from the start of the last section:
+A herb that puts a needle field on its leaves gets the error from the start of the last section:
 
 ```console
 $ cat years.json
