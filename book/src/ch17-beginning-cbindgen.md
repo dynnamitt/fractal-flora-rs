@@ -54,9 +54,9 @@ sys_includes = ["stdint.h"]
 ```
 
 `header` is the first line of the file, and it tells the next person where edits belong.
-`include_guard` wraps everything in `#ifndef FLORA_H`. `style = "type"` writes
-`typedef struct { … } FloraMesh;`, so C code says `FloraMesh` like Rust does. `c99` turns every
-`///` doc comment into `//` lines. cbindgen includes five standard headers unless told otherwise;
+`include_guard` wraps everything in `#ifndef FLORA_H`, so including the file twice declares it once.
+`style = "type"` writes `typedef struct { … } FloraMesh;`, so C code says `FloraMesh` like Rust does.
+`c99` turns every `///` doc comment into `//` lines. cbindgen includes five standard headers unless told otherwise;
 `no_includes` drops them, and `sys_includes` puts back the only one the declarations use, for
 `uint32_t` and `uint8_t`. No `usize` crosses the boundary yet. `usize_is_size_t` decides now that
 one would arrive as `size_t`.
@@ -102,25 +102,31 @@ fn the_committed_header_is_what_cbindgen_writes() {
 }
 ```
 
-It lives in `tests/`, so it's an integration test, compiled as a crate of its own
-([RPL 11.3](https://doc.rust-lang.org/book/ch11-03-test-organization.html)). It's an odd one: it
-never imports `flora_ffi`. It reads the crate as source text, the way a C compiler will meet it,
-which is the only view that matters here.
+It lives in `tests/`, so it's
+[an integration test](ch01-a-workspace-and-one-binary.md#testing-a-binary-from-the-outside), but an
+odd one: it never imports `flora_ffi`. To this test the crate is source text to read, not code to
+call.
 
 `env!("CARGO_MANIFEST_DIR")` is filled in at compile time with the crate's own directory, so the
-test finds its files whatever directory you run `cargo test` from. `Builder::with_crate` asks
-`cargo metadata` where the library's source is and parses it; `generate` returns the bindings
-or an error. The `Builder` reads as a pipeline of `with_` calls, each taking the builder by value
+test finds its files whatever directory you run `cargo test` from. `with_crate` only notes where the
+crate is; `generate` asks `cargo metadata` for the library's source, parses it, and returns the
+bindings or an error. The `Builder` reads as a pipeline of `with_` calls, each taking the builder by value
 and handing it on, the same shape as the core's `with` methods.
 
-A missing header reads as empty through `unwrap_or_default`, so a fresh checkout fails with the
-message that says how to fix it, not with an I/O error. The comparison is `assert!`, not
+A missing header reads as empty through `unwrap_or_default`, so a checkout without one fails with
+the message that says how to fix it, not with an I/O error. The comparison is `assert!`, not
 `assert_eq!`: `assert_eq!` would print both sides, and here that's two vectors of nearly six
 thousand bytes, printed as numbers.
 
 This is the golden-test pattern from
 [Chapter 13's snapshot](ch13-out-to-a-file.md#a-snapshot-of-a-whole-mesh), with a C header as the
-golden file and an environment variable standing in for `insta`'s review step.
+golden file and an environment variable in place of `insta`'s accept step.
+
+Setting that variable *blesses* the header: whatever cbindgen writes now becomes the new expected
+output. The word is borrowed from the Rust compiler's own tests, where
+[`./x test --bless`](https://rustc-dev-guide.rust-lang.org/tests/adding.html) rewrites the files of
+expected compiler output the same way. `insta` shows you a change and then lets you accept it. A
+bless accepts first and asks nothing, so the reading comes after, in the diff of `flora.h`.
 
 > **Review lesson: bless with the very bytes you check**
 >
@@ -166,9 +172,8 @@ golden file and an environment variable standing in for `insta`'s review step.
 ## What cbindgen reads
 
 cbindgen starts from every `#[unsafe(no_mangle)] pub extern "C" fn` in the crate (and any public
-static or const) and declares it.
-Then it follows the types in those signatures, and the types inside those, and declares each one it
-reaches. A type nothing reaches stays out, however `pub` it is.
+const or `no_mangle` static) and declares it. Then it follows the types in those signatures, and the
+types inside those, and declares each one it reaches. A type nothing reaches stays out, however `pub` it is.
 
 What a type becomes depends on whether its layout is guaranteed.
 [Chapter 15's `FloraSpecies`](ch15-a-handle-across-the-c-abi.md#an-opaque-handle) has no `repr`
@@ -216,7 +221,7 @@ with the type's name in front. Why a newtype and not an enum, on the Rust side, 
 
 On the C side the `typedef` earns its keep too. A C `enum` has the size of an `int`, usually four
 bytes. `FloraMesh` hands C an array of parts, one byte each, and C steps through it by
-`sizeof(FloraPart)`. An enum would read four parts as one. `uint8_t` keeps the stride Rust wrote.
+`sizeof(FloraPart)`. An enum would read four parts as one. `uint8_t` keeps the step at the one byte Rust wrote.
 
 The rest of the translation is mechanical: `f64` is `double`, `*const c_char` is `const char *`,
 `*mut c_void` is `void *`. One detail is a surprise: `flora_species_init` takes `FloraClass class_`.
@@ -235,8 +240,8 @@ to. (It has an opt-in that does, through an unstable compiler flag that needs a 
 That shapes `lib.rs` in a way that may look careless. `FloraField` spells out 29 consts, and a
 private table, `FIELD_PATHS`, lists the same 29 paths again in the same order. [Chapter
 3](ch03-say-each-field-once.md) would say each field once and let a `macro_rules!` write both. Try
-it on the two `FloraPart` consts and everything still compiles, every Rust test passes, and both
-`#define`s vanish from the header without a warning. The Zig client, which reads its ids out of
+it on the two `FloraPart` consts and everything still compiles, every test in `lib.rs` passes, and
+cbindgen leaves both `#define`s out without a warning. The Zig client, which reads its ids out of
 the header, would lose them.
 
 So the consts are written out, where cbindgen can see them. The cost is two lists. A test in
@@ -306,9 +311,8 @@ $ wc -l < crates/flora-ffi/include/flora.h
 187
 ```
 
-The missing file read as empty, the test failed with the one command that fixes it, and the bless
-wrote it back. `git status` prints nothing: the header cbindgen writes today is byte for byte the
-one in the repository: 187 lines, with 42 ids among its `#define`s.
+The bless wrote the file back, and `git status` prints nothing: the header cbindgen writes today is
+byte for byte the one in the repository, 187 lines with 42 ids among its `#define`s.
 
 That file is all a C compiler needs to know about the library. In the next chapter a Zig app hands
 it to Zig's C translator and builds a species through it, without a line of Rust in sight.

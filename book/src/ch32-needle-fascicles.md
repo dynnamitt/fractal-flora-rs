@@ -114,7 +114,7 @@ It's a better complaint than it looks. If they could all wait, the order of the 
 pulled first, and the order of the draws *is* the plant. The comment in the code says so, and the compiler makes
 it true: the three statements take their turns from top to bottom.
 
-Sharing has a price. The chimera among the test species has needles, buds and leaves at every tip. Set
+Sharing has a price. The [chimera](ch02-named-choices.md#every-value-where-something-needs-them) among the test species has needles, buds and leaves at every tip. Set
 `"buds": false`, and its 32,536 needles stay where they are, because they've had their turn already. All 4,848
 leaves move. The neighbours never notice, though: another branch is another key.
 

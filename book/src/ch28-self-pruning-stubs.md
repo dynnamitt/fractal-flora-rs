@@ -118,7 +118,7 @@ always shaded, and everything over 58.5 never is. Its third fork is at 45.6, in 
 one of the two side branches there is a stub, and the other is alive.
 
 [`key.draw`](ch27-relative-rules.md#which-way-round) takes the first number of a stream. This one is
-`Stub`, with a salt of its own, `0x5ab1e`. Squint, and it says "sable".
+`Stub`, with [a salt](ch22-one-stream-per-branch.md#a-key-is-a-path) of its own, `0x5ab1e`. Squint, and it says "sable".
 
 The key is the side branch's, not its parent's, so
 [asking costs the siblings nothing](ch22-one-stream-per-branch.md#new-randomness-new-stream). Neither does

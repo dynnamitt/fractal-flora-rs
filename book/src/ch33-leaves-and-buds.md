@@ -6,9 +6,15 @@ Needles are orderly. They keep to their spiral, and they know how old they are. 
 likes, as long as it gets some light.
 
 So the placing is the easy half of this chapter. The other half is what becomes of a leaf once it has a place. It
-isn't a triangle yet, and for most of its life it won't be one. It's a *card*: a line with a width. The mesh
-carries those in a list of their own, and only when a file is written do they get flattened into something you
-could cut out of paper.
+isn't a triangle yet, and for most of its life it won't be one. It's a *card*: a line with a width.
+
+The word is from games, where hair and foliage are often built from cards: flat pieces that stand in for detail too
+fine to model. SpeedTree, a tool that makes trees for games, says
+[leaf card](https://docs.unity.com/en-us/speedtree-modeler/10/glossary) for a leaf that always faces the camera. The
+graphics card is no relation.
+
+The mesh carries its cards in a list of their own, and only when a file is written do they get flattened into
+something you could cut out of paper.
 
 The sunflower has 34 tips with 8 leaves each, so this was "done":
 
@@ -333,6 +339,10 @@ up to you to remember which one to use. Here the first mesh is spent. The method
 ```
 
 After that line there's no `grown` left to write to the file by mistake.
+
+The *shader* in the comment is a small program that the graphics card runs while it draws. Pixar made the word public
+in 1988 with RenderMan, where a shader could work out the colour of a surface. Ours comes in
+[Chapter 36](ch36-the-card-shader.md), and turns the cards.
 
 ## Running it
 
