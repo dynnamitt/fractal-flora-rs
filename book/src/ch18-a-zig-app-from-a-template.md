@@ -26,8 +26,11 @@ keep in step: point the build at `flora.h` and the functions are there to call. 
 whole public face is a header, that's the shortest path from Rust to a window.
 
 The window comes from [zig-rayflecs](https://github.com/dynnamitt/zig-rayflecs), a template that
-already wires up raylib for drawing and flecs for state, with its ECS code in a module of its own
-that tests without a screen. The client is a copy of it in `client/`, renamed:
+already wires up raylib for drawing and flecs for state. flecs is an ECS, an entity component system,
+which is a pattern from game programming. An entity is a plain id, components are the data attached
+to it, and a system is a function that runs over every entity with the components it asks for. The
+template keeps its ECS code in a module of its own that tests without a screen. The client is a copy
+of it in `client/`, renamed:
 
 **`client/build.zig.zon`**
 
@@ -52,11 +55,11 @@ that tests without a screen. The client is a copy of it in `client/`, renamed:
 ```
 
 A Zig package is a name, a fingerprint and pinned dependencies; the name and a fresh fingerprint are
-all the rename takes. The two dependencies stay pinned to the template's commits, hashes included, so
-a build next year fetches the same raylib and flecs as today.
+all the rename takes in this file. The two dependencies stay pinned to the template's commits, hashes
+included, so a build next year fetches the same raylib and flecs as today.
 
 The template also builds for the web. The client doesn't, because the Rust library doesn't build to
-wasm yet, and the build says so instead of failing somewhere deep in a linker:
+wasm yet, and the build says so instead of failing on a missing C header deep in a dependency:
 
 **`client/build.zig`** (excerpt, [full file](https://github.com/dynnamitt/fractal-flora-rs/blob/ch18/client/build.zig))
 
@@ -132,15 +135,15 @@ fn addFloraFfi(b: *std.Build) std.Build.LazyPath {
 
 Zig can't know which Rust files the library depends on, so it doesn't try. `has_side_effects` tells
 it to run cargo every time, and cargo, which does know, decides whether anything needs rebuilding.
-On a warm build that costs a fraction of a second. Building into the workspace's own `target/`
-means `cargo test` and `zig build` share one compiled copy of the library.
+On a warm build that costs a fraction of a second. The workspace's own `target/` is shared with
+`cargo test`, but the compiled library isn't: the tests build the debug profile, and this is a
+release build.
 
 The copy is how the graph learns the order. A plain path to `target/release/libflora_ffi.a` would be
-a file with no step behind it, and Zig might link it before cargo had finished writing it. The path
-`addCopyFile` returns belongs to the `WriteFiles` step, which depends on cargo, so anything that
-uses the library waits for cargo first.
-
-Cargo's working directory and target directory weren't always spelled out.
+a file with no step behind it. Nothing would depend on cargo, so `zig build` would never run it, and
+would link whatever old `.a` was lying there, or find none. The path `addCopyFile` returns belongs
+to the `WriteFiles` step, which depends on cargo, so anything that uses the library waits for cargo
+first.
 
 > **Review lesson: a relative path is relative to something, so say what**
 >
@@ -175,8 +178,8 @@ Cargo's working directory and target directory weren't always spelled out.
 
 ### What a Rust staticlib needs
 
-A `staticlib` holds the crate and its Rust dependencies, `std` included, and nothing else. `std`
-itself calls into the platform, and rustc will tell you what it expects to be linked:
+A `staticlib` [bundles all the Rust](ch15-a-handle-across-the-c-abi.md#a-second-crate), and nothing
+else. `std` itself calls into the platform, and rustc will tell you what it expects to be linked:
 
 ```console
 $ cargo rustc -q -p flora-ffi --release --crate-type staticlib -- --print native-static-libs
@@ -194,8 +197,8 @@ The workspace builds its release profile with `panic = "abort"`, so a panic neve
 precompiled, though, with unwinding and backtraces built in, so it still refers to the `_Unwind_*`
 functions whatever your profile says. Instead of GCC's shared runtime, the module links `unwind`,
 which Zig answers with the LLVM libunwind it ships, built from source and linked in statically. The
-test binary that comes out depends on `libc.so.6` and `libm.so.6` and nothing else; the `_Unwind_*`
-functions are inside it.
+test binary that comes out depends on glibc (`libc.so.6`, `libm.so.6` and the loader) and nothing
+else; the `_Unwind_*` functions are inside it.
 
 ## What translate-c makes of the header
 
@@ -272,8 +275,6 @@ It isn't a pipeline. There's no `map` or `filter` for declarations at compile ti
 grow by `++`, which makes a new slice each time rather than writing into one. Close enough to
 building values instead of mutating them, and it all happens before the program exists.
 
-That loop had one more loop inside it, once.
-
 > **Review lesson: a loop the standard library already wrote is a call**
 >
 > Lowering a name took a hand-written loop over its characters, indexing into the buffer one byte at
@@ -307,8 +308,8 @@ it doesn't compile. Inside `Species`, `@backingInt` turns the enum back into the
 ([Chapter 17](ch17-beginning-cbindgen.md#a-header-that-only-grows)), so the library may one day
 answer with a number this client has never heard of. A non-exhaustive enum accepts any value of its
 integer type, and a `switch` on one has to say what happens to the rest. It's the same promise the
-Rust side makes with its newtypes: any number that crosses is safe to receive, and a `match` decides
-what it means.
+Rust side makes with its newtypes: any number that crosses is safe to receive, and what it means is
+decided afterwards.
 
 ## A species as an opaque type
 
@@ -358,7 +359,7 @@ which is exactly what C holds. It can still declare functions, so `herb.setNumbe
 `*Species` the way a method does. `Species` is the wrapper's own opaque, separate from translate-c's,
 and `@ptrCast` crosses between the two: the same address, typed for each side.
 
-The types now carry what the header's `# Safety` notes could only ask for. Every C function accepts
+The types rule out what the C functions have to check for. Every one that takes a species accepts
 NULL; a `*Species` can't be NULL, so the wrapper never sends one. `init` can return NULL only for a
 class id that names no class, and a `Class` can't hold one, so `.?` unwraps it; in a safe build it
 would stop the program rather than carry a NULL any further. The functions that only read take a
@@ -416,8 +417,7 @@ Set a herb's depth to 14 through Zig and you get `error.OutOfRange`, and `errorT
 depth reads back as it was.
 
 `errorText` returns a `[:0]const u8`, a slice that knows its length and still ends in the zero C
-wants. `std.mem.span` measures the C string once. The slice is only good until the next call on
-this species, as the header promises.
+wants. `std.mem.span` measures the C string once.
 
 ## The mesh as slices
 
@@ -469,11 +469,10 @@ test success
       +- translate-c success 24ms MaxRSS:59M
 ```
 
-The bottom branch is this chapter. `run cargo` built the Rust library in two seconds, `WriteFile
-libflora_ffi.a` copied it once cargo was done, `translate-c` read the header, and the four `flora`
-tests compiled against both and passed: the stem length read back, the refused depth with its
-message, the mesh crossing whole, and a status from the future that became `error.UnknownStatus`.
-Run it again and cargo needs well under a second to decide there's nothing to do.
+The bottom branch is this chapter: cargo, the copy that waits for it, the translated header, and the
+four `flora` tests compiled against both. They cover the stem length read back, the refused depth
+with its message, the mesh crossing whole, and a status from the future that became
+`error.UnknownStatus`.
 
 With cargo's paths pinned to `client/`, the same works from the repository's root:
 
@@ -482,8 +481,8 @@ $ zig build test --build-file client/build.zig && echo passed
 passed
 ```
 
-There's no window in any of it, and no GL either: neither test module imports raylib, so this runs
-on a machine without a screen. A species was built in Zig, refused in Rust and explained in Part I's
+There's no window in any of it: neither test module imports raylib, so this runs on a machine
+without a screen. A species was built in Zig, refused in Rust and explained in Part I's
 words, through a header nobody wrote by hand. The next chapter puts its mesh on screen and turns it.
 
 ---
