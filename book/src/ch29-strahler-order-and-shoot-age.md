@@ -129,9 +129,10 @@ The age is a pipeline: drop the children without one, take the youngest, add a y
 nobody left to take, `min` returns `None`, `map` leaves it alone, and the branch has no age. Nobody
 wrote a rule for limbs with only stubs on them. It's what's left when the `None`s are gone.
 
-Don't skip the `filter_map`, though. `Option` has an order of its own, and in it `None` is less than every
-`Some`. So `kids.iter().map(|kid| kid.shoot_age).min()` compiles, and one dead stub wins over every living
-sibling.
+Don't trade the `filter_map` for a `map`, though. `Option` has an order of its own, and in it `None` is less
+than every `Some`. The compiler stops you at first, because `min` now returns an `Option<Option<u32>>`, and you
+can't add 1 to what's inside. Put a `flatten` after the `min` and it compiles, and one dead stub wins over every
+living sibling.
 
 Here's the same rule in JavaScript, both functions and the loop around them:
 
@@ -321,8 +322,8 @@ test growth::rank::tests::a_stub_has_no_shoot_age_and_gives_none ... ok
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 126 filtered out; finished in 0.00s
 ```
 
-All of this took for granted that the whole tree is in the arena. Give every fork eight children and
-twelve generations, and it won't be. Somebody has to say stop.
+All of this took for granted that the whole tree is in the arena. Ask for eight children at every fork,
+twelve generations and a `minR` of 0.02, and it won't be. Somebody has to say stop.
 
 ---
 
