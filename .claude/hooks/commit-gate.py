@@ -4,10 +4,9 @@
     client/ touched     -> zig build test
     .claude/hooks/ touched -> these tests
     docs only (book/, docs/, *.md) -> the subject must end in [skip ci]
-    flora.h touched     -> it still declares all that the default branch's does: it only grows
     a .snap changed     -> you confirm it; added and deleted ones pass
 
-The last two also hold for `git rebase|merge|cherry-pick|revert --continue`. This runs before the
+The last one also holds for `git rebase|merge|cherry-pick|revert --continue`. This runs before the
 call does, so a bless in the same call as the commit is refused: its result isn't there to read.
 
 Only a real command counts, never one named inside quotes or a heredoc. Exit 2 blocks the
@@ -31,7 +30,6 @@ COMMIT_VALUE_OPTIONS = {
 DOCS = re.compile(r"^(book|docs)/|\.md$")
 # Subcommands that commit when they carry `--continue`.
 CONTINUED = {"rebase", "merge", "cherry-pick", "revert"}
-HEADER = re.compile(r"(^|/)include/flora\.h$")
 CHECKS = [
     (re.compile(r"\.rs$|(^|/)Cargo\.(toml|lock)$|^clippy\.toml$|^rustfmt\.toml$|^crates/|^include/|^examples/"), [
         (["cargo", "fmt", "--all", "--check"], "."),
@@ -50,11 +48,6 @@ def lines_of(root, *args):
     result = subprocess.run(
         ["git", "-C", root, "-c", "core.quotePath=false", *args], capture_output=True, text=True)
     return [line for line in result.stdout.splitlines() if line]
-
-
-def show(root, revision):
-    """A file's contents in a commit (`HEAD:name`) or staged (`:name`), empty if it isn't there."""
-    return "\n".join(lines_of(root, "show", revision))
 
 
 def block(text):
@@ -96,44 +89,6 @@ def read(path):
         return ""
 
 
-def declarations(text):
-    """A header's preprocessor lines and C declarations, without comments and with every run of
-    whitespace as one space, so a reworded comment or a moved line break changes nothing."""
-    code = re.sub(r"//[^\n]*|/\*.*?\*/", "", text, flags=re.DOTALL)
-    directives = [line for line in code.splitlines() if line.lstrip().startswith("#")]
-    rest = "\n".join(line for line in code.splitlines() if not line.lstrip().startswith("#"))
-    # A `;` ends a declaration unless it's inside braces, where it ends a struct's field.
-    whole = re.findall(r"(?:[^;{}]|\{[^{}]*\})+;", rest)
-    return [" ".join(one.split()) for one in directives + whole]
-
-
-def grew_into(old, new):
-    """Whether `new` is `old`, or the same struct with fields added after its last one."""
-    fields, brace, name = old.rpartition("}")
-    return new == old or (brace != "" and new.startswith(fields) and new.endswith(brace + name))
-
-
-def committed(root, name, in_tree):
-    """The contents a file will have in the commit: the tree's, or else what is staged."""
-    return read(Path(root) / name) if name in in_tree else show(root, f":{name}")
-
-
-def check_header(root, files, in_tree):
-    """Blocks a commit whose header lost or changed what the default branch's already declares.
-    A line this branch added itself can still be corrected."""
-    base = (lines_of(root, "merge-base", "HEAD", "refs/remotes/origin/HEAD") or ["HEAD"])[0]
-    for name in filter(HEADER.search, files):
-        new = declarations(committed(root, name, in_tree))
-        lost = next(
-            (old for old in declarations(show(root, f"{base}:{name}"))
-             if not any(grew_into(old, one) for one in new)),
-            None,
-        )
-        if lost:
-            block(f"Commit blocked: {name} only grows (CLAUDE.md, Decided), and it lost or changed "
-                  f"this, perhaps more:\n{lost}")
-
-
 def changed_snapshots(root, files, in_tree):
     """The snapshots in this commit that the last one already had, with other contents now."""
     modified = ["diff", "--name-only", "--no-renames", "--diff-filter=M"]
@@ -147,7 +102,6 @@ def gate(root, directory, args, staged_by_earlier_add, stdin):
     files, in_tree = files_of(root, directory, args, staged_by_earlier_add)
     if not files:
         return []
-    check_header(root, files, in_tree)
     if all(DOCS.search(name) for name in files):
         subject = message_of(root, args, stdin).strip().split("\n", 1)[0]
         if not subject.rstrip().endswith("[skip ci]"):
@@ -166,16 +120,15 @@ def gate(root, directory, args, staged_by_earlier_add, stdin):
 
 
 def gate_continued(root, directory, staged_by_earlier_add):
-    """The checks on contents alone, for a commit that finishes a rebase or a merge."""
+    """The changed snapshots in a commit that finishes a rebase or a merge."""
     files, in_tree = files_of(root, directory, (), staged_by_earlier_add)
-    check_header(root, files, in_tree)
     return changed_snapshots(root, files, in_tree)
 
 
 def blesses(command):
-    """Whether a command rewrites the header or existing snapshots."""
+    """Whether a command rewrites existing snapshots."""
     return (
-        bool({"FLORA_BLESS", "INSTA_FORCE_UPDATE"} & command.env.keys())
+        "INSTA_FORCE_UPDATE" in command.env
         or command.env.get("INSTA_UPDATE") in {"always", "force"}
         or (command.words[:2] == ("cargo", "insta") and bool({"accept", "review", "--accept"} & set(command.words)))
     )

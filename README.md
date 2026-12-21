@@ -97,8 +97,8 @@ cargo build --release -p flora-ffi
 cc oak.c -Icrates/flora-ffi/include target/release/libflora_ffi.a -o oak
 ```
 
-The header only grows: signatures never change, and new ids and struct fields go at the end. Only number
-fields can be set from C so far.
+The header can still change in any way until the first tagged release. Only number fields can be set from C
+so far.
 
 ## The book
 

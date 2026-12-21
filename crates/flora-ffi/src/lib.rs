@@ -2,7 +2,7 @@
 //!
 //! No geometry and no validation here: every check is the core's. Ids cross as
 //! `#[repr(transparent)]` newtypes, so any number C passes is safe to receive, and a `match` decides
-//! what it means. `include/flora.h` is generated from this file and only grows.
+//! what it means. `include/flora.h` is generated from this file.
 #![deny(missing_docs)]
 
 use flora_core::mesh::card::Card;
@@ -187,7 +187,7 @@ impl FloraStatus {
     }
 }
 
-/// What a vertex belongs to, so the client can colour by it. New parts are only appended.
+/// What a vertex belongs to, so the client can colour by it.
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FloraPart(pub u8);
@@ -241,8 +241,7 @@ const _: () = {
 };
 
 /// A triangle mesh, as plain arrays: `f32`, Y up, centimetres, counter-clockwise front faces.
-/// Every three `indices` make a triangle. Give it back with `flora_mesh_unload`; new fields only
-/// go after `owner`.
+/// Every three `indices` make a triangle. Give it back with `flora_mesh_unload`.
 #[repr(C)]
 #[derive(Debug)]
 pub struct FloraMesh {
@@ -678,7 +677,7 @@ mod tests {
 
     #[test]
     fn every_core_field_has_one_id() {
-        // A set, not a list: the core may add a field anywhere, an id is only ever appended.
+        // A set, not a list: the ids needn't follow the core's order.
         let ids: BTreeSet<&str> = FIELD_PATHS.into_iter().collect();
         assert_eq!(ids.len(), FIELD_PATHS.len(), "a path has two ids");
         let core: BTreeSet<String> = [

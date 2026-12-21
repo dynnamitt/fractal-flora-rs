@@ -99,7 +99,7 @@ typedef uint32_t FloraField;
 // `seed`: which plant of the species to grow, a whole number.
 #define FloraField_SEED 29
 
-// What a vertex belongs to, so the client can colour by it. New parts are only appended.
+// What a vertex belongs to, so the client can colour by it.
 typedef uint8_t FloraPart;
 // The stem.
 #define FloraPart_STEM 0
@@ -133,8 +133,7 @@ typedef struct {
 } FloraCard;
 
 // A triangle mesh, as plain arrays: `f32`, Y up, centimetres, counter-clockwise front faces.
-// Every three `indices` make a triangle. Give it back with `flora_mesh_unload`; new fields only
-// go after `owner`.
+// Every three `indices` make a triangle. Give it back with `flora_mesh_unload`.
 typedef struct {
   // Three floats per vertex: x, y, z.
   const float *positions;
