@@ -8,9 +8,10 @@
 use flora_core::mesh::card::Card;
 use flora_core::mesh::{Mesh, generate};
 use flora_core::species::kinds::Class;
-use flora_core::species::{FieldError, Species};
+use flora_core::species::{FieldError, Species, hard_range};
 use std::ffi::{CString, c_char, c_void};
 use std::mem::offset_of;
+use std::ops::RangeInclusive;
 use std::ptr::{self, NonNull};
 
 /// A species being built from C. Opaque: C holds only the pointer `flora_species_init` gives.
@@ -115,6 +116,9 @@ impl FloraField {
     pub const FOLIAGE_SIZE: FloraField = FloraField(28);
     /// `seed`: which plant of the species to grow, a whole number.
     pub const SEED: FloraField = FloraField(29);
+    /// `foliage.kind`: which foliage fields the species has. Refused while the species sets a field
+    /// that the new kind doesn't have; `flora_species_unset` takes such a field out.
+    pub const FOLIAGE_KIND: FloraField = FloraField(30);
 
     /// The field's path, or `None` for an id no field has.
     fn path(self) -> Option<&'static str> {
@@ -126,7 +130,7 @@ impl FloraField {
 }
 
 /// Each field's path, by its `FloraField` id: `FIELD_PATHS[8]` is `form.trunkLen`, `FORM_TRUNK_LEN`.
-const FIELD_PATHS: [&str; 30] = [
+const FIELD_PATHS: [&str; 31] = [
     "form.depth",
     "form.kids",
     "form.phyllo",
@@ -157,7 +161,79 @@ const FIELD_PATHS: [&str; 30] = [
     "foliage.perTip",
     "foliage.size",
     "seed",
+    "foliage.kind",
 ];
+
+/// What a choice field holds. The ids are shared by every choice field, so a taper set on
+/// `form.phyllo` is refused.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FloraChoice(pub u32);
+
+impl FloraChoice {
+    /// `form.phyllo`: one plane.
+    pub const PHYLLO_PLANAR: FloraChoice = FloraChoice(0);
+    /// `form.phyllo`: the golden angle, 137.5°.
+    pub const PHYLLO_GOLDEN: FloraChoice = FloraChoice(1);
+    /// `form.phyllo`: 90°, opposite pairs.
+    pub const PHYLLO_DECUSSATE: FloraChoice = FloraChoice(2);
+    /// `form.phyllo`: a random turn.
+    pub const PHYLLO_RANDOM: FloraChoice = FloraChoice(3);
+    /// `wood.taper`: continuous along each axis.
+    pub const TAPER_CONTINUOUS: FloraChoice = FloraChoice(4);
+    /// `wood.taper`: stepped at every fork.
+    pub const TAPER_STEPPED: FloraChoice = FloraChoice(5);
+    /// `foliage.kind`: pine needles.
+    pub const FOLIAGE_KIND_NEEDLES: FloraChoice = FloraChoice(6);
+    /// `foliage.kind`: broad leaves.
+    pub const FOLIAGE_KIND_LEAVES: FloraChoice = FloraChoice(7);
+    /// `foliage.kind`: needles and leaves.
+    pub const FOLIAGE_KIND_MIXED: FloraChoice = FloraChoice(8);
+    /// `foliage.kind`: bare wood.
+    pub const FOLIAGE_KIND_NONE: FloraChoice = FloraChoice(9);
+    /// What `flora_species_get_choice` answers for a field that isn't a choice.
+    pub const NOT_A_CHOICE: FloraChoice = FloraChoice(u32::MAX);
+
+    /// The choice's name in the species format, or `None` for an id no choice has.
+    fn name(self) -> Option<&'static str> {
+        usize::try_from(self.0)
+            .ok()
+            .and_then(|index| CHOICE_NAMES.get(index))
+            .copied()
+    }
+
+    /// The choice with this name in the species format.
+    fn named(name: &str) -> Option<FloraChoice> {
+        (0..)
+            .map(FloraChoice)
+            .zip(CHOICE_NAMES)
+            .find_map(|(choice, known)| (known == name).then_some(choice))
+    }
+}
+
+/// Each choice's name in the species format, by its `FloraChoice` id.
+const CHOICE_NAMES: [&str; 10] = [
+    "planar",
+    "golden",
+    "decussate",
+    "random",
+    "continuous",
+    "stepped",
+    "needles",
+    "leaves",
+    "mixed",
+    "none",
+];
+
+/// The hard range of a number field, both ends included.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FloraRange {
+    /// The lowest value a set accepts.
+    pub lowest: f64,
+    /// The highest value a set accepts.
+    pub highest: f64,
+}
 
 /// What a set did.
 #[repr(transparent)]
@@ -173,7 +249,7 @@ impl FloraStatus {
     pub const NOT_IN_KIND: FloraStatus = FloraStatus(2);
     /// The field isn't of the setter's type: a number set on a bool, say.
     pub const WRONG_TYPE: FloraStatus = FloraStatus(3);
-    /// No such field, or no species (a NULL pointer).
+    /// No such field or choice, or no species (a NULL pointer).
     pub const BAD_ID: FloraStatus = FloraStatus(4);
 
     /// The status for why the core refused a field.
@@ -341,16 +417,92 @@ pub unsafe extern "C" fn flora_species_set_number(
     field: FloraField,
     value: f64,
 ) -> FloraStatus {
+    // SAFETY: as this function's caller promises.
+    unsafe { change(species, field, |old, path| old.with_number(path, value)) }
+}
+
+/// Sets a bool field. A refused value leaves the species as it was and keeps the message for
+/// `flora_species_error`.
+///
+/// Returns `OK`, or why the value was refused.
+///
+/// # Safety
+///
+/// `species` is NULL or a live pointer from `flora_species_init`, used by no one else during the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flora_species_set_bool(
+    species: *mut FloraSpecies,
+    field: FloraField,
+    value: bool,
+) -> FloraStatus {
+    // SAFETY: as this function's caller promises.
+    unsafe { change(species, field, |old, path| old.with_bool(path, value)) }
+}
+
+/// Sets a choice field. A refused choice leaves the species as it was and keeps the message for
+/// `flora_species_error`.
+///
+/// Returns `OK`, or why the choice was refused: `WRONG_TYPE` for another field's choice.
+///
+/// # Safety
+///
+/// `species` is NULL or a live pointer from `flora_species_init`, used by no one else during the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flora_species_set_choice(
+    species: *mut FloraSpecies,
+    field: FloraField,
+    choice: FloraChoice,
+) -> FloraStatus {
+    let with_choice = |old: &Species, path: &str| {
+        choice
+            .name()
+            .ok_or_else(|| FieldError::Unknown(format!("{} is not a choice id.", choice.0)))
+            .and_then(|name| old.with_choice(path, name))
+    };
+    // SAFETY: as this function's caller promises.
+    unsafe { change(species, field, with_choice) }
+}
+
+/// Takes a field of any type out of the species, so its class's value shows. One the species
+/// doesn't set changes nothing.
+///
+/// Returns `OK`, or why it was refused: `NOT_IN_KIND` for a `foliage.kind` that other fields the
+/// species sets need.
+///
+/// # Safety
+///
+/// `species` is NULL or a live pointer from `flora_species_init`, used by no one else during the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flora_species_unset(
+    species: *mut FloraSpecies,
+    field: FloraField,
+) -> FloraStatus {
+    // SAFETY: as this function's caller promises.
+    unsafe { change(species, field, Species::without) }
+}
+
+/// Puts a changed species in the handle, or keeps the message of why it was refused.
+///
+/// - `with`: makes the new species from the old one and the field's path.
+///
+/// # Safety
+///
+/// `species` is NULL or a live pointer from `flora_species_init`, used by no one else during the call.
+unsafe fn change(
+    species: *mut FloraSpecies,
+    field: FloraField,
+    with: impl FnOnce(&Species, &str) -> Result<Species, FieldError>,
+) -> FloraStatus {
     // SAFETY: the caller passes NULL or a live species that nothing else uses during the call.
     let Some(handle) = (unsafe { species.as_mut() }) else {
         return FloraStatus::BAD_ID;
     };
-    let set = field
+    let changed = field
         .path()
         .ok_or_else(|| FieldError::Unknown(format!("{} is not a field id.", field.0)))
-        .and_then(|path| handle.species.with_number(path, value));
+        .and_then(|path| with(&handle.species, path));
     // The one mutation: the handle is the state C holds, so it takes the new species or the message.
-    match set {
+    match changed {
         Ok(species) => {
             *handle = FloraSpecies {
                 species,
@@ -384,9 +536,60 @@ pub unsafe extern "C" fn flora_species_get_number(
         .unwrap_or(f64::NAN)
 }
 
-/// The message of the last refused set, a full sentence.
+/// A bool field of the species, with every layer applied.
 ///
-/// Returns the message, valid until the next call on this species, or NULL after a set that was
+/// Returns the value, or false when the field isn't a bool (or the species has no such foliage).
+///
+/// # Safety
+///
+/// `species` is NULL or a live pointer from `flora_species_init`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flora_species_get_bool(
+    species: *const FloraSpecies,
+    field: FloraField,
+) -> bool {
+    // SAFETY: the caller passes NULL or a live species.
+    (unsafe { species.as_ref() })
+        .zip(field.path())
+        .and_then(|(handle, path)| handle.species.resolved().bool(path))
+        .unwrap_or(false)
+}
+
+/// A choice field of the species, with every layer applied.
+///
+/// Returns the choice, or `NOT_A_CHOICE` when the field isn't one.
+///
+/// # Safety
+///
+/// `species` is NULL or a live pointer from `flora_species_init`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flora_species_get_choice(
+    species: *const FloraSpecies,
+    field: FloraField,
+) -> FloraChoice {
+    // SAFETY: the caller passes NULL or a live species.
+    (unsafe { species.as_ref() })
+        .zip(field.path())
+        .and_then(|(handle, path)| handle.species.resolved().choice(path))
+        .and_then(|name| FloraChoice::named(&name))
+        .unwrap_or(FloraChoice::NOT_A_CHOICE)
+}
+
+/// The hard range of a number field: the same for every species.
+///
+/// Returns the range, or NaN for both ends when the field isn't a number.
+#[unsafe(no_mangle)]
+pub extern "C" fn flora_field_hard_range(field: FloraField) -> FloraRange {
+    let (lowest, highest) = field
+        .path()
+        .and_then(hard_range)
+        .map_or((f64::NAN, f64::NAN), RangeInclusive::into_inner);
+    FloraRange { lowest, highest }
+}
+
+/// The message of the last refused set or unset, a full sentence.
+///
+/// Returns the message, valid until the next call on this species, or NULL after one that was
 /// accepted.
 ///
 /// # Safety
@@ -442,6 +645,7 @@ mod tests {
     use super::*;
     use flora_core::mesh::Part;
     use flora_core::species::fields::{Form, Leaves, Needles, Noise, Wood, World};
+    use flora_core::species::kinds::{FoliageKind, Phyllo, Taper, name_of};
     use std::collections::BTreeSet;
     use std::ffi::CStr;
 
@@ -457,6 +661,21 @@ mod tests {
         }
         fn get(&self, field: FloraField) -> f64 {
             unsafe { flora_species_get_number(self.0, field) }
+        }
+        fn set_bool(&self, field: FloraField, value: bool) -> FloraStatus {
+            unsafe { flora_species_set_bool(self.0, field, value) }
+        }
+        fn get_bool(&self, field: FloraField) -> bool {
+            unsafe { flora_species_get_bool(self.0, field) }
+        }
+        fn set_choice(&self, field: FloraField, choice: FloraChoice) -> FloraStatus {
+            unsafe { flora_species_set_choice(self.0, field, choice) }
+        }
+        fn get_choice(&self, field: FloraField) -> FloraChoice {
+            unsafe { flora_species_get_choice(self.0, field) }
+        }
+        fn unset(&self, field: FloraField) -> FloraStatus {
+            unsafe { flora_species_unset(self.0, field) }
         }
         fn error(&self) -> Option<String> {
             let message = unsafe { flora_species_error(self.0) };
@@ -528,6 +747,107 @@ mod tests {
     }
 
     #[test]
+    fn a_bool_reads_back_and_is_only_a_bool() {
+        let pine = TestSpecies::of(FloraClass::CONIFER);
+        assert!(pine.get_bool(FloraField::FOLIAGE_BUDS));
+        assert_eq!(
+            pine.set_bool(FloraField::FOLIAGE_BUDS, false),
+            FloraStatus::OK
+        );
+        assert!(!pine.get_bool(FloraField::FOLIAGE_BUDS));
+        assert_eq!(pine.set_bool(FloraField::WOOD_DOMES, true), FloraStatus::OK);
+        assert!(pine.get_bool(FloraField::WOOD_DOMES));
+        assert_eq!(
+            pine.set_bool(FloraField::FORM_DEPTH, true),
+            FloraStatus::WRONG_TYPE
+        );
+        assert_eq!(
+            pine.error().as_deref(),
+            Some("form.depth = true is not a number.")
+        );
+        assert!(!pine.get_bool(FloraField::FORM_DEPTH));
+        let herb = TestSpecies::of(FloraClass::HERB);
+        assert_eq!(
+            herb.set_bool(FloraField::FOLIAGE_BUDS, true),
+            FloraStatus::NOT_IN_KIND
+        );
+    }
+
+    #[test]
+    fn a_choice_reads_back_and_belongs_to_its_field() {
+        let herb = TestSpecies::of(FloraClass::HERB);
+        [
+            (FloraField::FORM_PHYLLO, FloraChoice::PHYLLO_RANDOM),
+            (FloraField::WOOD_TAPER, FloraChoice::TAPER_STEPPED),
+            (FloraField::FOLIAGE_KIND, FloraChoice::FOLIAGE_KIND_NEEDLES),
+        ]
+        .into_iter()
+        .for_each(|(field, choice)| {
+            assert_eq!(herb.set_choice(field, choice), FloraStatus::OK);
+            assert_eq!(herb.get_choice(field), choice);
+        });
+        assert_eq!(
+            herb.set_choice(FloraField::FORM_PHYLLO, FloraChoice::TAPER_STEPPED),
+            FloraStatus::WRONG_TYPE
+        );
+        assert_eq!(
+            herb.error().as_deref(),
+            Some("form.phyllo = \"stepped\" is not a phyllo name.")
+        );
+        assert_eq!(
+            herb.set_choice(FloraField::FORM_PHYLLO, FloraChoice(9999)),
+            FloraStatus::BAD_ID
+        );
+        assert_eq!(herb.error().as_deref(), Some("9999 is not a choice id."));
+        assert_eq!(
+            herb.get_choice(FloraField::FORM_DEPTH),
+            FloraChoice::NOT_A_CHOICE
+        );
+    }
+
+    #[test]
+    fn unset_gives_the_class_value_back_and_frees_the_foliage_kind() {
+        let herb = TestSpecies::of(FloraClass::HERB);
+        let per_tip = herb.get(FloraField::FOLIAGE_PER_TIP);
+        let needles =
+            || herb.set_choice(FloraField::FOLIAGE_KIND, FloraChoice::FOLIAGE_KIND_NEEDLES);
+        assert_eq!(herb.set(FloraField::FOLIAGE_PER_TIP, 3.0), FloraStatus::OK);
+        assert_eq!(needles(), FloraStatus::NOT_IN_KIND);
+        assert_eq!(herb.unset(FloraField::FOLIAGE_PER_TIP), FloraStatus::OK);
+        assert_eq!(herb.error(), None);
+        assert_eq!(herb.get(FloraField::FOLIAGE_PER_TIP), per_tip);
+        assert_eq!(needles(), FloraStatus::OK);
+        assert_eq!(herb.unset(FloraField(9999)), FloraStatus::BAD_ID);
+    }
+
+    #[test]
+    fn a_hard_range_is_the_core_s_and_nan_for_the_rest() {
+        let gravity = flora_field_hard_range(FloraField::WORLD_GRAVITY);
+        assert_eq!((gravity.lowest, gravity.highest), (-0.5, 1.5));
+        [FloraField::WOOD_DOMES, FloraField(9999)]
+            .map(|field| flora_field_hard_range(field))
+            .into_iter()
+            .for_each(|none| assert!(none.lowest.is_nan() && none.highest.is_nan()));
+    }
+
+    #[test]
+    fn choice_ids_follow_the_core_choices() {
+        let core: Vec<String> = Phyllo::ALL
+            .map(name_of)
+            .into_iter()
+            .chain(Taper::ALL.map(name_of))
+            .chain(FoliageKind::ALL.map(name_of))
+            .collect();
+        assert_eq!(CHOICE_NAMES.to_vec(), core);
+        // `FloraChoice::named` finds an id by its name alone.
+        let names: BTreeSet<&str> = CHOICE_NAMES.into_iter().collect();
+        assert_eq!(names.len(), CHOICE_NAMES.len(), "a name has two ids");
+        assert_eq!(FloraChoice::PHYLLO_GOLDEN.name(), Some("golden"));
+        assert_eq!(FloraChoice::TAPER_CONTINUOUS.name(), Some("continuous"));
+        assert_eq!(FloraChoice::FOLIAGE_KIND_NONE.name(), Some("none"));
+    }
+
+    #[test]
     fn a_null_species_is_never_a_crash() {
         let nothing = ptr::null_mut();
         unsafe {
@@ -536,6 +856,27 @@ mod tests {
                 FloraStatus::BAD_ID
             );
             assert!(flora_species_get_number(nothing, FloraField::FORM_DEPTH).is_nan());
+            assert_eq!(
+                flora_species_set_bool(nothing, FloraField::WOOD_DOMES, true),
+                FloraStatus::BAD_ID
+            );
+            assert!(!flora_species_get_bool(nothing, FloraField::WOOD_DOMES));
+            assert_eq!(
+                flora_species_set_choice(
+                    nothing,
+                    FloraField::WOOD_TAPER,
+                    FloraChoice::TAPER_STEPPED
+                ),
+                FloraStatus::BAD_ID
+            );
+            assert_eq!(
+                flora_species_get_choice(nothing, FloraField::WOOD_TAPER),
+                FloraChoice::NOT_A_CHOICE
+            );
+            assert_eq!(
+                flora_species_unset(nothing, FloraField::WOOD_TAPER),
+                FloraStatus::BAD_ID
+            );
             assert!(flora_species_error(nothing).is_null());
             flora_species_fini(nothing);
         }
@@ -673,6 +1014,7 @@ mod tests {
         assert_eq!(FloraField::WOOD_DOMES.path(), Some("wood.domes"));
         assert_eq!(FloraField::FOLIAGE_SIZE.path(), Some("foliage.size"));
         assert_eq!(FloraField::SEED.path(), Some("seed"));
+        assert_eq!(FloraField::FOLIAGE_KIND.path(), Some("foliage.kind"));
     }
 
     #[test]
@@ -690,8 +1032,8 @@ mod tests {
         ]
         .into_iter()
         .flat_map(|(module, names)| names.iter().map(move |name| format!("{module}.{name}")))
-        // The one number no module holds.
-        .chain(["seed".to_owned()])
+        // The one number no module holds, and the choice that decides which foliage fields there are.
+        .chain(["seed".to_owned(), "foliage.kind".to_owned()])
         .collect();
         assert_eq!(ids, core.iter().map(String::as_str).collect());
     }

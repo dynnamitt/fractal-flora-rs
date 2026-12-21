@@ -145,6 +145,36 @@ impl Species {
             ))),
         }
     }
+
+    /// This species with one bool set.
+    ///
+    /// - `path`: `module.field`, e.g. `wood.domes`.
+    /// - `value`: the bool.
+    ///
+    /// Returns the new species, or why the field can't be set.
+    pub fn with_bool(&self, path: &str, value: bool) -> Result<Species, FieldError> {
+        self.with_field(path, Value::Bool(value))
+    }
+
+    /// This species with one choice set.
+    ///
+    /// - `path`: `module.field`, e.g. `form.phyllo` or `foliage.kind`.
+    /// - `name`: the choice as the species format spells it, e.g. `golden`.
+    ///
+    /// Returns the new species, or why the field can't be set.
+    pub fn with_choice(&self, path: &str, name: &str) -> Result<Species, FieldError> {
+        self.with_field(path, Value::String(name.to_owned()))
+    }
+
+    /// This species without a field of its own, so its class's value shows.
+    ///
+    /// - `path`: `module.field`, or `seed`; one the species doesn't set changes nothing.
+    ///
+    /// Returns the new species, or why the field can't be taken out: the path names none, or it is
+    /// the foliage kind that other fields of the species need.
+    pub fn without(&self, path: &str) -> Result<Species, FieldError> {
+        self.with_field(path, Value::Null)
+    }
 }
 
 /// A field a path names.
@@ -395,6 +425,43 @@ mod tests {
             Err(FieldError::WrongType(
                 "seed = \"seven\" is not a number.".to_owned()
             ))
+        );
+    }
+
+    #[test]
+    fn bools_and_choices_are_set_and_read_by_path() {
+        let built = herb()
+            .with_bool("wood.domes", true)
+            .and_then(|species| species.with_choice("form.phyllo", "random"))
+            .and_then(|species| species.with_choice("foliage.kind", "mixed"))
+            .and_then(|species| species.with_bool("foliage.buds", false))
+            .unwrap();
+        let resolved = built.resolved();
+        assert_eq!(resolved.bool("wood.domes"), Some(true));
+        assert_eq!(resolved.bool("foliage.buds"), Some(false));
+        assert_eq!(resolved.choice("form.phyllo").as_deref(), Some("random"));
+        assert_eq!(resolved.choice("wood.taper").as_deref(), Some("continuous"));
+        assert_eq!(resolved.choice("foliage.kind").as_deref(), Some("mixed"));
+        // A field of another type, one of another kind, and no field at all.
+        assert_eq!(resolved.bool("form.depth"), None);
+        assert_eq!(resolved.choice("wood.domes"), None);
+        assert_eq!(herb().resolved().bool("foliage.buds"), None);
+        assert_eq!(resolved.choice("form.phylo"), None);
+    }
+
+    #[test]
+    fn without_a_field_the_foliage_kind_can_change() {
+        let leafy = herb().with_number("foliage.perTip", 5.0).unwrap();
+        assert!(leafy.with_choice("foliage.kind", "needles").is_err());
+        let needled = leafy
+            .without("foliage.perTip")
+            .and_then(|species| species.with_choice("foliage.kind", "needles"))
+            .unwrap();
+        assert!(needled.resolved().foliage.needles().is_some());
+        assert_eq!(needled.without("foliage.kind").unwrap(), herb());
+        assert_eq!(
+            herb().without("form.dept"),
+            Err(FieldError::Unknown("form.dept is not a field.".to_owned()))
         );
     }
 

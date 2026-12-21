@@ -10,6 +10,10 @@ const c = @import("flora_c");
 pub const Class = Ids(c.FloraClass, "FloraClass_", .exhaustive);
 /// A field, named after its path: `.form_trunk_len` for `form.trunkLen`.
 pub const Field = Ids(c.FloraField, "FloraField_", .exhaustive);
+/// What a choice field holds: `.phyllo_golden` for `form.phyllo`.
+pub const Choice = Ids(c.FloraChoice, "FloraChoice_", .exhaustive);
+/// The lowest and highest value a number field accepts.
+pub const Range = c.FloraRange;
 /// What a set did. Non-exhaustive: a newer library may answer with a status this build doesn't know.
 pub const Status = Ids(c.FloraStatus, "FloraStatus_", .nonexhaustive);
 /// What a vertex belongs to. Non-exhaustive: later parts of the library add parts.
@@ -45,6 +49,32 @@ pub const Species = opaque {
         return c.flora_species_get_number(@ptrCast(species), @backingInt(field));
     }
 
+    /// Sets a bool field; a refused value leaves the species as it was.
+    pub fn setBool(species: *Species, field: Field, value: bool) Error!void {
+        return check(c.flora_species_set_bool(@ptrCast(species), @backingInt(field), value));
+    }
+
+    /// A bool field, with the class's values under the species' own; false for a field that isn't a bool.
+    pub fn getBool(species: *const Species, field: Field) bool {
+        return c.flora_species_get_bool(@ptrCast(species), @backingInt(field));
+    }
+
+    /// Sets a choice field; a refused choice, such as another field's, leaves the species as it was.
+    pub fn setChoice(species: *Species, field: Field, choice: Choice) Error!void {
+        return check(c.flora_species_set_choice(@ptrCast(species), @backingInt(field), @backingInt(choice)));
+    }
+
+    /// A choice field, with the class's values under the species' own; null for a field that isn't a choice.
+    pub fn getChoice(species: *const Species, field: Field) ?Choice {
+        const choice: Choice = @fromBackingInt(c.flora_species_get_choice(@ptrCast(species), @backingInt(field)));
+        return if (choice == .not_a_choice) null else choice;
+    }
+
+    /// Takes a field of any type out of the species, so its class's value shows.
+    pub fn unset(species: *Species, field: Field) Error!void {
+        return check(c.flora_species_unset(@ptrCast(species), @backingInt(field)));
+    }
+
     /// The last refused set's message, valid until the next call on this species; null after a set that was accepted.
     pub fn errorText(species: *const Species) ?[:0]const u8 {
         const message: ?[*:0]const u8 = c.flora_species_error(@ptrCast(species));
@@ -56,6 +86,12 @@ pub const Species = opaque {
         return .{ .raw = c.flora_gen(@ptrCast(species)) };
     }
 };
+
+/// The hard range of a number field, the same for every species; null for a field that isn't a number.
+pub fn hardRange(field: Field) ?Range {
+    const range = c.flora_field_hard_range(@backingInt(field));
+    return if (std.math.isNan(range.lowest)) null else range;
+}
 
 /// A mesh from the library: `f32`, Y up, centimetres, counter-clockwise front faces.
 /// Its arrays belong to the library until `deinit`.
@@ -158,6 +194,34 @@ test "a refused set is an error with its message, and the old value stays" {
     try std.testing.expectEqual(depth, herb.getNumber(.form_depth));
     try std.testing.expectError(error.WrongType, herb.setNumber(.wood_domes, 1));
     try std.testing.expectError(error.NotInKind, herb.setNumber(.foliage_years, 2));
+}
+
+test "bools and choices read back; one of another field is refused" {
+    const herb = Species.init(.herb);
+    defer herb.deinit();
+    try herb.setBool(.wood_domes, true);
+    try std.testing.expect(herb.getBool(.wood_domes));
+    try herb.setChoice(.form_phyllo, .phyllo_decussate);
+    try std.testing.expectEqual(Choice.phyllo_decussate, herb.getChoice(.form_phyllo).?);
+    try std.testing.expectError(error.WrongType, herb.setChoice(.form_phyllo, .taper_stepped));
+    try std.testing.expectEqual(null, herb.getChoice(.form_depth));
+}
+
+test "a herb without leaf fields of its own can grow needles" {
+    const herb = Species.init(.herb);
+    defer herb.deinit();
+    try herb.setNumber(.foliage_per_tip, 3);
+    try std.testing.expectError(error.NotInKind, herb.setChoice(.foliage_kind, .foliage_kind_needles));
+    try herb.unset(.foliage_per_tip);
+    try herb.setChoice(.foliage_kind, .foliage_kind_needles);
+    try std.testing.expect(herb.getNumber(.foliage_density) > 0);
+}
+
+test "a number field has a hard range, another field has none" {
+    const gravity = hardRange(.world_gravity).?;
+    try std.testing.expectEqual(-0.5, gravity.lowest);
+    try std.testing.expectEqual(1.5, gravity.highest);
+    try std.testing.expectEqual(null, hardRange(.wood_domes));
 }
 
 test "the mesh crosses whole" {

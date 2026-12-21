@@ -19,6 +19,11 @@ pub enum Phyllo {
     Random,
 }
 
+impl Phyllo {
+    /// Every phyllo, in declaration order.
+    pub const ALL: [Phyllo; 4] = [Self::Planar, Self::Golden, Self::Decussate, Self::Random];
+}
+
 /// How a stem narrows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -27,6 +32,11 @@ pub enum Taper {
     Continuous,
     /// Stepped at every fork.
     Stepped,
+}
+
+impl Taper {
+    /// Every taper, in declaration order.
+    pub const ALL: [Taper; 2] = [Self::Continuous, Self::Stepped];
 }
 
 /// What grows at the tips.
@@ -139,6 +149,15 @@ mod tests {
         let kinds = unknown(serde_json::from_str::<FoliageKind>(r#""?""#).unwrap_err());
         assert!(classes.contains(&listed(&Class::ALL)), "{classes}");
         assert!(kinds.contains(&listed(&FoliageKind::ALL)), "{kinds}");
+        let phyllos = unknown(serde_json::from_str::<Phyllo>(r#""?""#).unwrap_err());
+        let tapers = unknown(serde_json::from_str::<Taper>(r#""?""#).unwrap_err());
+        assert!(phyllos.contains(&listed(&Phyllo::ALL)), "{phyllos}");
+        // serde joins two names with `or`, not a comma.
+        assert!(
+            tapers.contains("expected `continuous` or `stepped`"),
+            "{tapers}"
+        );
+        assert_eq!(names_of(&Taper::ALL), "continuous or stepped");
     }
 
     #[test]
