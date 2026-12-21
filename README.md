@@ -115,7 +115,7 @@ readers who have finished [The Rust Programming Language](https://doc.rust-lang.
 | VI. Foliage | [32](book/src/ch32-needle-fascicles.md) [33](book/src/ch33-leaves-and-buds.md) [34](book/src/ch34-an-iterator-that-stops.md) [35](book/src/ch35-cards-across-the-c-abi.md) [36](book/src/ch36-the-card-shader.md) | needles, leaves and buds, and a shader that turns each one to you |
 
 Start with [chapter 1](book/src/ch01-a-workspace-and-one-binary.md); each chapter links to the next. The
-[contents](book/TOC.md) say what every chapter covers, and what the appendices will.
+[contents](book/TOC.md) say what every chapter covers.
 
 ## The client demo
 

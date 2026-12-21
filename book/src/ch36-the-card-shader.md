@@ -311,4 +311,4 @@ You know where everything is.
 
 ---
 
-Next: the appendices aren't written yet. The [contents](../TOC.md) say what they will cover.
+That was the last chapter. If the code moves on, a short appendix may follow: the [contents](../TOC.md) will list it.

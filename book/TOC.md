@@ -171,9 +171,4 @@ point, a tip point and a width), and the client's shader turns every card to the
 
 ## Appendices
 
-- A. Index of Rust patterns: bonsai's list, plus where each is used here
-- B. Decisions carried over from `start-fractal-growth-lab.md`
-- C. Drawing it with raylib: shaders across 330 / ES2 / ES3, LOD by distance
-- D. Completing the C interface and the client demo. *Goal:* C can set every field of a species, the bools, the named
-  choices and `foliage.kind` too; the client opens a species file when you give it one, and gets a better key menu, with
-  sliders for droop and for how much foliage grows.
+None yet. The 1st edition ends with chapter 36; when the code changes, a short appendix may tell what's new.
