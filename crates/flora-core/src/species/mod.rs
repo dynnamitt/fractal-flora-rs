@@ -17,11 +17,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
+use std::ops::RangeInclusive;
 
 /// The key, and the path, of the seed: the one number no module holds.
 const SEED_KEY: &str = "seed";
 /// The seed of a species that doesn't give one.
 const DEFAULT_SEED: u32 = 7;
+/// The seed's hard range: every `u32`.
+const SEED_RANGE: RangeInclusive<f64> = 0.0..=u32::MAX as f64;
 
 /// Joins the messages of an invalid species.
 const LINE_SEP: &str = "\n";
@@ -286,8 +289,7 @@ fn apply<T: Copy, S>(
 ///
 /// Returns the seed, or what is wrong with it.
 fn seed_from(seed: f64) -> Result<u32, Vec<String>> {
-    let hard = 0.0..=f64::from(u32::MAX);
-    number_error(SEED_KEY, seed, hard, seed.fract() == 0.0)
+    number_error(SEED_KEY, seed, SEED_RANGE, seed.fract() == 0.0)
         .map_or(Ok(seed as u32), |message| Err(vec![message]))
 }
 
@@ -386,6 +388,57 @@ impl Resolved {
             _ => None,
         }
     }
+
+    /// A bool field by its path.
+    ///
+    /// - `path`: `module.field`, e.g. `wood.domes`.
+    ///
+    /// Returns the value, or `None` when the path names no bool, or a foliage field the species'
+    /// foliage kind doesn't have.
+    pub fn bool(&self, path: &str) -> Option<bool> {
+        self.written(path)?.as_bool()
+    }
+
+    /// The name a choice field holds, by its path.
+    ///
+    /// - `path`: `module.field`, e.g. `form.phyllo` or `foliage.kind`.
+    ///
+    /// Returns the name as the species format spells it, e.g. `golden`, or `None` when the path
+    /// names no choice.
+    pub fn choice(&self, path: &str) -> Option<String> {
+        self.written(path)?.as_str().map(str::to_owned)
+    }
+
+    /// A module's field as the species format writes it, so the format's names are the only list.
+    fn written(&self, path: &str) -> Option<Value> {
+        let (module, field) = path.split_once('.')?;
+        serde_json::to_value(self)
+            .ok()?
+            .get(module)?
+            .get(field)
+            .cloned()
+    }
+}
+
+/// The range no layer may leave, for a number field.
+///
+/// - `path`: `module.field`, e.g. `form.kids`, or `seed`.
+///
+/// Returns the range, or `None` when the path names no number.
+pub fn hard_range(path: &str) -> Option<RangeInclusive<f64>> {
+    [
+        Form::HARD_RANGES,
+        World::HARD_RANGES,
+        Noise::HARD_RANGES,
+        Wood::HARD_RANGES,
+        Needles::HARD_RANGES,
+        Leaves::HARD_RANGES,
+    ]
+    .into_iter()
+    .flatten()
+    .find(|&&(field, _, _)| field == path)
+    .map(|&(_, low, high)| low..=high)
+    .or_else(|| (path == SEED_KEY).then_some(SEED_RANGE))
 }
 
 /// Why a species can't be used.
@@ -618,6 +671,17 @@ mod tests {
         let resolved = load(include_str!("../../../../examples/sunflower.json")).unwrap();
         let written = serde_json::to_string(&resolved).unwrap();
         assert_eq!(load(&written).unwrap(), resolved, "{written}");
+    }
+
+    #[test]
+    fn hard_range_reads_a_path() {
+        assert_eq!(hard_range("form.depth"), Some(1.0..=12.0));
+        assert_eq!(hard_range("world.gravity"), Some(-0.5..=1.5));
+        assert_eq!(hard_range("foliage.density"), Some(1.0..=20.0));
+        assert_eq!(hard_range("foliage.perTip"), Some(0.0..=16.0));
+        assert_eq!(hard_range("seed"), Some(0.0..=4_294_967_295.0));
+        assert_eq!(hard_range("wood.domes"), None);
+        assert_eq!(hard_range("form.dept"), None);
     }
 
     #[test]

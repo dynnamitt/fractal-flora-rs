@@ -3,6 +3,7 @@
 #ifndef FLORA_H
 #define FLORA_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 // A species being built from C. Opaque: C holds only the pointer `flora_species_init` gives.
@@ -33,7 +34,7 @@ typedef uint32_t FloraStatus;
 #define FloraStatus_NOT_IN_KIND 2
 // The field isn't of the setter's type: a number set on a bool, say.
 #define FloraStatus_WRONG_TYPE 3
-// No such field, or no species (a NULL pointer).
+// No such field or choice, or no species (a NULL pointer).
 #define FloraStatus_BAD_ID 4
 
 // A field of a species, named by its path in the species format.
@@ -98,6 +99,43 @@ typedef uint32_t FloraField;
 #define FloraField_FOLIAGE_SIZE 28
 // `seed`: which plant of the species to grow, a whole number.
 #define FloraField_SEED 29
+// `foliage.kind`: which foliage fields the species has. Refused while the species sets a field
+// that the new kind doesn't have; `flora_species_unset` takes such a field out.
+#define FloraField_FOLIAGE_KIND 30
+
+// What a choice field holds. The ids are shared by every choice field, so a taper set on
+// `form.phyllo` is refused.
+typedef uint32_t FloraChoice;
+// `form.phyllo`: one plane.
+#define FloraChoice_PHYLLO_PLANAR 0
+// `form.phyllo`: the golden angle, 137.5°.
+#define FloraChoice_PHYLLO_GOLDEN 1
+// `form.phyllo`: 90°, opposite pairs.
+#define FloraChoice_PHYLLO_DECUSSATE 2
+// `form.phyllo`: a random turn.
+#define FloraChoice_PHYLLO_RANDOM 3
+// `wood.taper`: continuous along each axis.
+#define FloraChoice_TAPER_CONTINUOUS 4
+// `wood.taper`: stepped at every fork.
+#define FloraChoice_TAPER_STEPPED 5
+// `foliage.kind`: pine needles.
+#define FloraChoice_FOLIAGE_KIND_NEEDLES 6
+// `foliage.kind`: broad leaves.
+#define FloraChoice_FOLIAGE_KIND_LEAVES 7
+// `foliage.kind`: needles and leaves.
+#define FloraChoice_FOLIAGE_KIND_MIXED 8
+// `foliage.kind`: bare wood.
+#define FloraChoice_FOLIAGE_KIND_NONE 9
+// What `flora_species_get_choice` answers for a field that isn't a choice.
+#define FloraChoice_NOT_A_CHOICE UINT32_MAX
+
+// The hard range of a number field, both ends included.
+typedef struct {
+  // The lowest value a set accepts.
+  double lowest;
+  // The highest value a set accepts.
+  double highest;
+} FloraRange;
 
 // What a vertex belongs to, so the client can colour by it.
 typedef uint8_t FloraPart;
@@ -179,6 +217,42 @@ FloraStatus flora_species_set_number(FloraSpecies *species,
                                      FloraField field,
                                      double value);
 
+// Sets a bool field. A refused value leaves the species as it was and keeps the message for
+// `flora_species_error`.
+//
+// Returns `OK`, or why the value was refused.
+//
+// # Safety
+//
+// `species` is NULL or a live pointer from `flora_species_init`, used by no one else during the call.
+FloraStatus flora_species_set_bool(FloraSpecies *species,
+                                   FloraField field,
+                                   bool value);
+
+// Sets a choice field. A refused choice leaves the species as it was and keeps the message for
+// `flora_species_error`.
+//
+// Returns `OK`, or why the choice was refused: `WRONG_TYPE` for another field's choice.
+//
+// # Safety
+//
+// `species` is NULL or a live pointer from `flora_species_init`, used by no one else during the call.
+FloraStatus flora_species_set_choice(FloraSpecies *species,
+                                     FloraField field,
+                                     FloraChoice choice);
+
+// Takes a field of any type out of the species, so its class's value shows. One the species
+// doesn't set changes nothing.
+//
+// Returns `OK`, or why it was refused: `NOT_IN_KIND` for a `foliage.kind` that other fields the
+// species sets need.
+//
+// # Safety
+//
+// `species` is NULL or a live pointer from `flora_species_init`, used by no one else during the call.
+FloraStatus flora_species_unset(FloraSpecies *species,
+                                FloraField field);
+
 // A number field of the species, with every layer applied.
 //
 // Returns the value, or NaN when the field isn't a number (or the species has no such foliage).
@@ -188,9 +262,32 @@ FloraStatus flora_species_set_number(FloraSpecies *species,
 // `species` is NULL or a live pointer from `flora_species_init`.
 double flora_species_get_number(const FloraSpecies *species, FloraField field);
 
-// The message of the last refused set, a full sentence.
+// A bool field of the species, with every layer applied.
 //
-// Returns the message, valid until the next call on this species, or NULL after a set that was
+// Returns the value, or false when the field isn't a bool (or the species has no such foliage).
+//
+// # Safety
+//
+// `species` is NULL or a live pointer from `flora_species_init`.
+bool flora_species_get_bool(const FloraSpecies *species, FloraField field);
+
+// A choice field of the species, with every layer applied.
+//
+// Returns the choice, or `NOT_A_CHOICE` when the field isn't one.
+//
+// # Safety
+//
+// `species` is NULL or a live pointer from `flora_species_init`.
+FloraChoice flora_species_get_choice(const FloraSpecies *species, FloraField field);
+
+// The hard range of a number field: the same for every species.
+//
+// Returns the range, or NaN for both ends when the field isn't a number.
+FloraRange flora_field_hard_range(FloraField field);
+
+// The message of the last refused set or unset, a full sentence.
+//
+// Returns the message, valid until the next call on this species, or NULL after one that was
 // accepted.
 //
 // # Safety

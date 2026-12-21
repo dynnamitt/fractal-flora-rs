@@ -97,8 +97,9 @@ cargo build --release -p flora-ffi
 cc oak.c -Icrates/flora-ffi/include target/release/libflora_ffi.a -o oak
 ```
 
-The header can still change in any way until the first tagged release. Only number fields can be set from C
-so far.
+The header can still change in any way until the first tagged release. Every field can be
+set from C, with `flora_species_set_number`, `flora_species_set_bool` or `flora_species_set_choice`, and
+`flora_species_unset` takes one out again.
 
 ## The book
 
