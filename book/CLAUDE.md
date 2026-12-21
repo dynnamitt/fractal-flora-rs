@@ -7,7 +7,7 @@ and never steers it; GitHub issues do that.
 
 - Finished chapters get only typo and link fixes. They describe the code at their own `chNN` tag, so a later code change never makes them wrong.
 - A code change may get a short prose appendix. It's optional and small: what changed, why, and what the reader gains. Never rewrite a chapter instead.
-- The book never frames itself as a port, and never mentions v1, the reset, the `draft1/*`, `draft2/*` or `draft3/*` tags or any rename. Checks against the JS reference are repo-only tests (`tests/js_species.rs`, `tests/js_trees.rs`), not book material.
+- The book never frames itself as a port, and never mentions v1, an earlier draft, the reset or any rename. Checks against the JS reference are repo-only tests (`tests/js_species.rs`, `tests/js_trees.rs`), not book material.
 - It explains things through what it has built: the library's API, `sampler`, and from Part III the client. A short JS snippet goes beside the Rust only where the Rust pattern is most alien to a JS developer, one or two per chapter at most.
 - Voice, code labels and lessons: "How to write" in `.claude/skills/book-writer/author.md`.
 
