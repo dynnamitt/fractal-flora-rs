@@ -75,7 +75,7 @@ pub const Species = opaque {
         return check(c.flora_species_unset(@ptrCast(species), @backingInt(field)));
     }
 
-    /// The last refused set's message, valid until the next call on this species; null after a set that was accepted.
+    /// The last refused set or unset's message, valid until the next call on this species; null after one that was accepted.
     pub fn errorText(species: *const Species) ?[:0]const u8 {
         const message: ?[*:0]const u8 = c.flora_species_error(@ptrCast(species));
         return if (message) |text| std.mem.span(text) else null;

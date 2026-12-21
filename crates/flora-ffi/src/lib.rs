@@ -875,9 +875,22 @@ mod tests {
         // `FloraChoice::named` finds an id by its name alone.
         let names: BTreeSet<&str> = CHOICE_NAMES.into_iter().collect();
         assert_eq!(names.len(), CHOICE_NAMES.len(), "a name has two ids");
-        assert_eq!(FloraChoice::PHYLLO_GOLDEN.name(), Some("golden"));
-        assert_eq!(FloraChoice::TAPER_CONTINUOUS.name(), Some("continuous"));
-        assert_eq!(FloraChoice::FOLIAGE_KIND_NONE.name(), Some("none"));
+        // An array of the table's own length, so a new name can't go without its constant here.
+        let named: [(FloraChoice, &str); CHOICE_NAMES.len()] = [
+            (FloraChoice::PHYLLO_PLANAR, "planar"),
+            (FloraChoice::PHYLLO_GOLDEN, "golden"),
+            (FloraChoice::PHYLLO_DECUSSATE, "decussate"),
+            (FloraChoice::PHYLLO_RANDOM, "random"),
+            (FloraChoice::TAPER_CONTINUOUS, "continuous"),
+            (FloraChoice::TAPER_STEPPED, "stepped"),
+            (FloraChoice::FOLIAGE_KIND_NEEDLES, "needles"),
+            (FloraChoice::FOLIAGE_KIND_LEAVES, "leaves"),
+            (FloraChoice::FOLIAGE_KIND_MIXED, "mixed"),
+            (FloraChoice::FOLIAGE_KIND_NONE, "none"),
+        ];
+        named
+            .into_iter()
+            .for_each(|(choice, name)| assert_eq!(choice.name(), Some(name)));
     }
 
     #[test]
