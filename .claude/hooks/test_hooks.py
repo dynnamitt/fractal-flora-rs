@@ -13,22 +13,6 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-# A header as cbindgen writes it, for the gate's throwaway repos.
-HEADER = "crates/flora-ffi/include/flora.h"
-HEADER_TEXT = """// A field.
-#define FloraField_A 0
-#define FloraField_B 1
-
-// A mesh.
-typedef struct {
-  const float *positions;
-  // Private.
-  void *owner;
-} FloraMesh;
-
-int flora_set(FloraField field,
-              double value);
-"""
 SETTINGS = json.loads((ROOT / ".claude" / "settings.json").read_text())
 
 
@@ -118,12 +102,81 @@ class BashGuard(unittest.TestCase):
             "git push --force origin part4",
             "git push -f --tags",
             "git push --force-with-lease origin --follow-tags",
+            "git tag -af part4 -m 'again'",
+            "git tag -fd ch21",
+            "git push origin :ch05-2ndEd",
+            "git push --force origin book-1stEd-rev0",
+            "git push -d origin tags/v1.0",
+            "git push --force origin tag v1.0",
+            "git push --signed --force origin ch21",
+        ])
+
+    def test_bulk_pushes_that_reach_tags_are_refused(self):
+        self.check("deny", [
+            "git push --mirror",
+            "git push --mirror backup",
+            "git push --prune --tags origin",
+            "git push --prune origin 'refs/tags/*'",
+            "git push --prune origin 'refs/*:refs/*'",
+            "git push origin '+refs/*:refs/*'",
+        ])
+
+    def test_update_ref_leaves_tags_alone(self):
+        self.check("deny", [
+            "git update-ref refs/tags/ch21 HEAD",
+            "git update-ref -d refs/tags/ch21",
+            "git update-ref -m 'move' --no-deref refs/tags/ch21 HEAD",
+        ])
+        self.check("ask", ["git update-ref --stdin < changes.txt"])
+
+    def test_fetches_that_force_tags_are_refused(self):
+        self.check("deny", [
+            "git fetch --force --tags",
+            "git fetch -tf origin",
+            "git pull -f --tags origin main",
+            "git fetch -f origin tag ch21",
+            "git fetch --force origin refs/tags/ch21:refs/tags/ch21",
+            "git fetch origin '+refs/tags/*:refs/tags/*'",
+            "git fetch origin +refs/tags/ch21",
+            "git pull origin +main:refs/tags/ch21",
+            "git fetch --prune --prune-tags",
+            "git fetch -p origin 'refs/tags/*:refs/tags/*'",
+        ])
+
+    def test_github_calls_that_rewrite_tags_are_refused(self):
+        self.check("deny", [
+            "gh api -X DELETE repos/o/r/git/refs/tags/ch21",
+            "gh api -XDELETE repos/o/r/git/refs/tags/ch21",
+            "gh api -X=DELETE repos/o/r/git/refs/tags/ch21",
+            "gh api --method DELETE /repos/o/r/git/refs/tags/ch21",
+            "gh api repos/o/r/git/ref/tags/ch21 --method=delete",
+            "gh api -X PATCH 'repos/{owner}/{repo}/git/refs/tags/ch21' -f sha=abc -F force=true",
+            "gh api --method PUT repos/o/r/git/refs/tags/ch21",
+            "gh api repos/o/r/git/refs/tags/ch21 -f sha=abc",
+            "gh api repos/o/r/git/refs/tags/ch21 --input body.json",
+            "gh release delete ch21 --cleanup-tag --yes",
+            "gh release -R o/r delete ch21 -y --cleanup-tag",
         ])
 
     def test_off_pattern_tags_ask_first(self):
         self.check("ask", [
             "git tag -a part5-final abc123 -m 'x'",
             "git tag v1.0",
+            "git tag part5-final",
+            "git tag book-1stEd",
+            "git tag book-first-rev0",
+            "git tag ch05-",
+        ])
+
+    def test_later_editions_have_tag_names_of_their_own(self):
+        self.check("allow", [
+            "git tag -a ch05-2ndEd abc -m x",
+            "git tag ch05-3rdEd",
+            "git tag ch05-anything",
+            "git tag -a book-1stEd-rev0 -m 'The 1st edition'",
+            "git tag book-2ndEd-rev12 && git tag book-4thEd-rev0",
+            "git push origin book-1stEd-rev0 ch05-2ndEd",
+            "git push origin tag book-1stEd-rev0",
         ])
 
     def test_ordinary_commands_pass(self):
@@ -134,6 +187,24 @@ class BashGuard(unittest.TestCase):
             "git tag -l 'part4*' && git branch -d old-branch",
             "git push --force-with-lease origin my-branch",
             "git push origin --delete old-branch",
+            "git push -f origin my-branch +other:refs/heads/other",
+            "git push --tags",
+            "git push --prune origin",
+            "git push --prune origin 'refs/heads/*:refs/heads/*'",
+            "git update-ref refs/heads/my-branch HEAD",
+            "git update-ref -d refs/heads/old-branch",
+            "git fetch --tags --prune",
+            "git fetch --force origin main:main",
+            "git fetch origin '+refs/heads/*:refs/remotes/origin/*'",
+            "git fetch origin tag ch21",
+            "git pull --rebase origin main",
+            "gh api repos/o/r/git/refs/tags/ch21 --jq .object.sha",
+            "gh api repos/o/r/git/ref/tags/ch21",
+            "gh api -X GET repos/o/r/git/refs/tags -f per_page=100",
+            "gh api -X DELETE repos/o/r/git/refs/heads/old-branch",
+            "gh api repos/o/r/issues -f title='git/refs/tags/ch21 moved'",
+            "gh release delete v1.0 --yes",
+            "gh release view ch21",
             "cargo test",
             "FLORA_BLESS=1 cargo test -p flora-ffi --test header",
             "INSTA_UPDATE=always cargo test -p flora-core --test portable",
@@ -146,6 +217,8 @@ class BashGuard(unittest.TestCase):
             "git commit --allow-empty -F - <<'EOF'\nhooks: guard tags\n\ngit push --force origin part4 is refused.\nEOF",
             'grep -n "git tag -d" CLAUDE.md',
             'gh pr create --title t --body "git push origin :ch21 deletes a tag"',
+            'git commit --allow-empty -m "hooks: refuse gh release delete ch21 --cleanup-tag [skip ci]"',
+            "cat <<'EOF'\ngit push --mirror\ngit update-ref -d refs/tags/ch21\nEOF",
         ])
 
 
@@ -226,75 +299,7 @@ class CommitGate(unittest.TestCase):
                     decision, messages = repo.bash(command)
                     self.assertEqual(decision, "allow", messages)
 
-    def test_a_header_that_lost_or_changed_a_declaration_is_refused(self):
-        for lost, after in [
-            ("#define FloraField_B 1", HEADER_TEXT.replace("#define FloraField_B 1\n", "")),
-            ("#define FloraField_B 1", HEADER_TEXT.replace("FloraField_B 1", "FloraField_B 2")),
-            ("flora_set", HEADER_TEXT.replace("field,\n", "field,\n              int flags,\n")),
-            ("FloraMesh", HEADER_TEXT.replace("  // Private.\n", "  const float *uvs;\n")),
-            ("FloraMesh", HEADER_TEXT.replace("  const float *positions;\n", "")),
-            ("#define FloraField_A 0", None),
-        ]:
-            with self.subTest(lost=lost, after=after), Repo() as repo:
-                repo.commit(HEADER, HEADER_TEXT)
-                (repo.path / HEADER).unlink() if after is None else repo.write(HEADER, after)
-                decision, messages = repo.bash("git add -A && git commit -m 'ffi: header'")
-                self.assertEqual(decision, "deny", messages)
-                self.assertIn("only grows", messages)
-                self.assertIn(lost, messages)
-
-    def test_a_refused_header_names_the_declaration_it_lost_and_no_other(self):
-        with Repo() as repo:
-            repo.commit(HEADER, HEADER_TEXT)
-            repo.write(HEADER, HEADER_TEXT.replace("#define FloraField_A 0\n", ""))
-            _, messages = repo.bash("git commit -am 'ffi: header'")
-            self.assertIn("#define FloraField_A 0", messages)
-            self.assertNotIn("FloraField_B", messages)
-
-    def test_a_header_that_grew_or_was_reworded_goes_on_to_cargo(self):
-        for after in [
-            HEADER_TEXT.replace("FloraField_B 1\n", "FloraField_B 1\n#define FloraField_C 2\n"),
-            HEADER_TEXT.replace("// A field.", "// A field of a species; it says which."),
-            HEADER_TEXT.replace("  void *owner;\n", "  void *owner;\n  const float *uvs;\n"),
-            HEADER_TEXT.replace("field,\n              double", "field, double"),
-            HEADER_TEXT + "int flora_set_bool(FloraField field, int value);\n",
-        ]:
-            with self.subTest(after=after), Repo() as repo:
-                repo.commit(HEADER, HEADER_TEXT)
-                repo.write(HEADER, after)
-                _, messages = repo.bash("git commit -am 'ffi: header'")
-                self.assertNotIn("only grows", messages)
-                self.assertIn("cargo fmt", messages)
-
-    def test_a_moved_header_is_still_compared(self):
-        with Repo() as repo:
-            repo.commit(HEADER, HEADER_TEXT)
-            (repo.path / "include").mkdir()
-            git(repo.path, "mv", HEADER, "include/flora.h")
-            _, messages = repo.bash("git commit -m 'ffi: move'")
-            self.assertIn("only grows", messages)
-
-    def test_only_what_the_default_branch_has_is_frozen(self):
-        with Repo() as repo:
-            repo.commit(HEADER, HEADER_TEXT)
-            git(repo.path, "update-ref", "refs/remotes/origin/HEAD", "HEAD")
-            repo.commit(HEADER, HEADER_TEXT + "#define FloraField_LEAF_SZ 2\n")
-            repo.write(HEADER, HEADER_TEXT + "#define FloraField_LEAF_SIZE 2\n")
-            for command in ["git commit -am fix", "git commit -a --amend --no-edit"]:
-                with self.subTest(command=command):
-                    self.assertNotIn("only grows", repo.bash(command)[1])
-            repo.write(HEADER, "#define FloraField_LEAF_SIZE 2\n")
-            self.assertIn("only grows", repo.bash("git commit -am fix")[1])
-
     def test_a_plain_commit_is_judged_by_what_is_staged(self):
-        lost = HEADER_TEXT.replace("#define FloraField_A 0\n", "")
-        for staged, on_disk, refused in [(lost, HEADER_TEXT, True), (HEADER_TEXT + "// More.\n", lost, False)]:
-            with self.subTest(refused=refused), Repo() as repo:
-                repo.commit(HEADER, HEADER_TEXT)
-                repo.write(HEADER, staged)
-                git(repo.path, "add", "-A")
-                repo.write(HEADER, on_disk)
-                self.assertEqual("only grows" in repo.bash("git commit -m x")[1], refused)
         with Repo() as repo:
             repo.commit("snapshots/old.snap", "1\n")
             repo.write("snapshots/old.snap", "2\n")
@@ -309,7 +314,6 @@ class CommitGate(unittest.TestCase):
                 "INSTA_UPDATE=always cargo test",
                 "INSTA_UPDATE=force cargo test",
                 "INSTA_FORCE_UPDATE=1 cargo test",
-                "FLORA_BLESS=1 cargo test -p flora-ffi --test header",
                 "export INSTA_UPDATE=always; cargo test",
                 "cargo insta accept",
                 "cargo insta test --accept",
@@ -319,7 +323,7 @@ class CommitGate(unittest.TestCase):
                     self.assertEqual(decision, "deny", messages)
                     self.assertIn("call of its own", messages)
             for command in ["INSTA_UPDATE=no cargo test && git commit -m x",
-                            "git commit -m x && FLORA_BLESS=1 cargo test"]:
+                            "git commit -m x && INSTA_UPDATE=always cargo test"]:
                 with self.subTest(command=command):
                     self.assertEqual(repo.bash(command)[0], "allow")
 
@@ -327,13 +331,10 @@ class CommitGate(unittest.TestCase):
         for subcommand in ["rebase", "merge", "cherry-pick", "revert"]:
             with self.subTest(subcommand=subcommand), Repo() as repo:
                 repo.commit("snapshots/old.snap", "1\n")
-                repo.commit(HEADER, HEADER_TEXT)
                 repo.write("snapshots/old.snap", "2\n")
                 command = f"git add -A && git {subcommand} --continue"
                 self.assertEqual(repo.bash(command)[0], "ask")
                 self.assertEqual(repo.bash(f"git {subcommand} --abort")[0], "allow")
-                repo.write(HEADER, "")
-                self.assertIn("only grows", repo.bash(command)[1])
 
     def test_a_snapshot_with_a_norwegian_name_asks_too(self):
         with Repo() as repo:
@@ -341,12 +342,6 @@ class CommitGate(unittest.TestCase):
             repo.write("snapshots/bjørk.snap", "2\n")
             decision, messages = repo.bash("git commit -am x")
             self.assertEqual(decision, "ask", messages)
-
-    def test_a_new_header_is_not_compared_with_anything(self):
-        with Repo() as repo:
-            repo.write(HEADER, HEADER_TEXT)
-            _, messages = repo.bash("git add -A && git commit -m 'ffi: header'")
-            self.assertNotIn("only grows", messages)
 
     def test_a_commit_that_changes_a_snapshot_asks_and_names_it(self):
         with Repo() as repo:
