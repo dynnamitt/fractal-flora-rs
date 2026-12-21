@@ -122,6 +122,8 @@ pub fn names_of<T: Choice>(choices: &[T]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde::de::DeserializeOwned;
+    use std::fmt::Debug;
 
     #[test]
     fn names_are_the_species_spelling() {
@@ -133,31 +135,21 @@ mod tests {
         );
     }
 
-    /// Every name `choices` gives, as serde's unknown-variant message lists them.
-    fn listed<T: Choice>(choices: &[T]) -> String {
-        let names: Vec<String> = choices
-            .iter()
-            .map(|&choice| format!("`{}`", name_of(choice)))
-            .collect();
-        format!("expected one of {} at", names.join(", "))
+    /// Checks that `all` holds every variant, as serde's unknown-variant message lists them.
+    fn assert_all_listed<T: Choice + DeserializeOwned + Debug>(all: &[T]) {
+        let message = serde_json::from_str::<T>(r#""?""#).unwrap_err().to_string();
+        // Every other piece is a name in backticks; the first is the unknown `?`.
+        let known: Vec<&str> = message.split('`').skip(1).step_by(2).skip(1).collect();
+        let names: Vec<String> = all.iter().map(|&choice| name_of(choice)).collect();
+        assert_eq!(names, known, "{message}");
     }
 
     #[test]
     fn all_lists_every_variant() {
-        let unknown = |e: serde_json::Error| e.to_string();
-        let classes = unknown(serde_json::from_str::<Class>(r#""?""#).unwrap_err());
-        let kinds = unknown(serde_json::from_str::<FoliageKind>(r#""?""#).unwrap_err());
-        assert!(classes.contains(&listed(&Class::ALL)), "{classes}");
-        assert!(kinds.contains(&listed(&FoliageKind::ALL)), "{kinds}");
-        let phyllos = unknown(serde_json::from_str::<Phyllo>(r#""?""#).unwrap_err());
-        let tapers = unknown(serde_json::from_str::<Taper>(r#""?""#).unwrap_err());
-        assert!(phyllos.contains(&listed(&Phyllo::ALL)), "{phyllos}");
-        // serde joins two names with `or`, not a comma.
-        assert!(
-            tapers.contains("expected `continuous` or `stepped`"),
-            "{tapers}"
-        );
-        assert_eq!(names_of(&Taper::ALL), "continuous or stepped");
+        assert_all_listed(&Class::ALL);
+        assert_all_listed(&FoliageKind::ALL);
+        assert_all_listed(&Phyllo::ALL);
+        assert_all_listed(&Taper::ALL);
     }
 
     #[test]

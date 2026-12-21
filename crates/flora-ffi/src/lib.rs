@@ -8,7 +8,7 @@
 use flora_core::mesh::card::Card;
 use flora_core::mesh::{Mesh, generate};
 use flora_core::species::kinds::Class;
-use flora_core::species::{FieldError, Species, hard_range};
+use flora_core::species::{FieldError, Resolved, Species, hard_range};
 use std::ffi::{CString, c_char, c_void};
 use std::mem::offset_of;
 use std::ops::RangeInclusive;
@@ -20,6 +20,14 @@ pub struct FloraSpecies {
     species: Species,
     /// The last refused set's message; `None` after a set that was accepted.
     error: Option<CString>,
+}
+
+/// The item an id names in its table, or `None` for an id past the last.
+fn entry<T: Copy>(table: &[T], id: u32) -> Option<T> {
+    usize::try_from(id)
+        .ok()
+        .and_then(|index| table.get(index))
+        .copied()
 }
 
 /// A class of plant, for `flora_species_init`.
@@ -43,10 +51,7 @@ impl FloraClass {
 
     /// The core's class, or `None` for an id no class has. The ids follow `Class::ALL`.
     fn class(self) -> Option<Class> {
-        usize::try_from(self.0)
-            .ok()
-            .and_then(|index| Class::ALL.get(index))
-            .copied()
+        entry(&Class::ALL, self.0)
     }
 }
 
@@ -122,10 +127,7 @@ impl FloraField {
 
     /// The field's path, or `None` for an id no field has.
     fn path(self) -> Option<&'static str> {
-        usize::try_from(self.0)
-            .ok()
-            .and_then(|index| FIELD_PATHS.get(index))
-            .copied()
+        entry(&FIELD_PATHS, self.0)
     }
 }
 
@@ -196,10 +198,7 @@ impl FloraChoice {
 
     /// The choice's name in the species format, or `None` for an id no choice has.
     fn name(self) -> Option<&'static str> {
-        usize::try_from(self.0)
-            .ok()
-            .and_then(|index| CHOICE_NAMES.get(index))
-            .copied()
+        entry(&CHOICE_NAMES, self.0)
     }
 
     /// The choice with this name in the species format.
@@ -529,11 +528,8 @@ pub unsafe extern "C" fn flora_species_get_number(
     species: *const FloraSpecies,
     field: FloraField,
 ) -> f64 {
-    // SAFETY: the caller passes NULL or a live species.
-    (unsafe { species.as_ref() })
-        .zip(field.path())
-        .and_then(|(handle, path)| handle.species.resolved().number(path))
-        .unwrap_or(f64::NAN)
+    // SAFETY: as this function's caller promises.
+    unsafe { look_up(species, field, Resolved::number) }.unwrap_or(f64::NAN)
 }
 
 /// A bool field of the species, with every layer applied.
@@ -548,11 +544,8 @@ pub unsafe extern "C" fn flora_species_get_bool(
     species: *const FloraSpecies,
     field: FloraField,
 ) -> bool {
-    // SAFETY: the caller passes NULL or a live species.
-    (unsafe { species.as_ref() })
-        .zip(field.path())
-        .and_then(|(handle, path)| handle.species.resolved().bool(path))
-        .unwrap_or(false)
+    // SAFETY: as this function's caller promises.
+    unsafe { look_up(species, field, Resolved::bool) }.unwrap_or(false)
 }
 
 /// A choice field of the species, with every layer applied.
@@ -567,12 +560,30 @@ pub unsafe extern "C" fn flora_species_get_choice(
     species: *const FloraSpecies,
     field: FloraField,
 ) -> FloraChoice {
+    // SAFETY: as this function's caller promises.
+    unsafe { look_up(species, field, Resolved::choice) }
+        .and_then(|name| FloraChoice::named(&name))
+        .unwrap_or(FloraChoice::NOT_A_CHOICE)
+}
+
+/// A field of the species, with every layer applied.
+///
+/// - `get`: reads the field from the resolved species by its path.
+///
+/// Returns the value, or `None` when there is no species, no such field, or `get` finds none.
+///
+/// # Safety
+///
+/// `species` is NULL or a live pointer from `flora_species_init`.
+unsafe fn look_up<T>(
+    species: *const FloraSpecies,
+    field: FloraField,
+    get: impl FnOnce(&Resolved, &str) -> Option<T>,
+) -> Option<T> {
     // SAFETY: the caller passes NULL or a live species.
     (unsafe { species.as_ref() })
         .zip(field.path())
-        .and_then(|(handle, path)| handle.species.resolved().choice(path))
-        .and_then(|name| FloraChoice::named(&name))
-        .unwrap_or(FloraChoice::NOT_A_CHOICE)
+        .and_then(|(handle, path)| get(handle.species.resolved(), path))
 }
 
 /// The hard range of a number field: the same for every species.
@@ -828,6 +839,28 @@ mod tests {
             .map(|field| flora_field_hard_range(field))
             .into_iter()
             .for_each(|none| assert!(none.lowest.is_nan() && none.highest.is_nan()));
+    }
+
+    #[test]
+    fn exactly_the_number_fields_have_a_hard_range() {
+        // Mixed foliage has every foliage field, so every number reads as one.
+        let mixed = TestSpecies::of(FloraClass::EXPERIMENTAL);
+        assert_eq!(
+            mixed.set_choice(FloraField::FOLIAGE_KIND, FloraChoice::FOLIAGE_KIND_MIXED),
+            FloraStatus::OK
+        );
+        (0..)
+            .map(FloraField)
+            .zip(FIELD_PATHS)
+            .for_each(|(field, path)| {
+                let range = flora_field_hard_range(field);
+                let value = mixed.get(field);
+                assert_eq!(range.lowest.is_nan(), value.is_nan(), "{path}");
+                assert!(
+                    value.is_nan() || (range.lowest..=range.highest).contains(&value),
+                    "{path}"
+                );
+            });
     }
 
     #[test]

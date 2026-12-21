@@ -674,7 +674,7 @@ mod tests {
     }
 
     #[test]
-    fn every_number_has_a_hard_range() {
+    fn hard_range_reads_a_path() {
         assert_eq!(hard_range("form.depth"), Some(1.0..=12.0));
         assert_eq!(hard_range("world.gravity"), Some(-0.5..=1.5));
         assert_eq!(hard_range("foliage.density"), Some(1.0..=20.0));
