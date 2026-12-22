@@ -47,6 +47,6 @@ Summary {
             },
         },
     },
-    vertices: 17004,
-    triangles: 20928,
+    vertices: 5401,
+    triangles: 8537,
 }

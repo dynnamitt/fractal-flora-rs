@@ -56,12 +56,13 @@ reference. Its fields sit in five modules:
 | `form` | the branching: depth, angles, lengths, thickness |
 | `world` | gravity, light and self-pruning |
 | `noise` | how far each plant strays from the rule |
-| `wood` | how branches taper and join |
+| `wood` | how branches taper and end |
 | `foliage` | needles, leaves, both or none |
 
 [`examples/every-field.json`](examples/every-field.json) shows all of them.
 
-Meshes are `f32`, Y up, in centimetres, with counter-clockwise front faces. Tubes have six sides. A tree
+Meshes are `f32`, Y up, in centimetres, with counter-clockwise front faces. Each stem is one
+tube from its start to its tip, six sides around, or three for thin twigs. A tree
 stops growing at 24,000 branches and is marked as cut off, which is not an error.
 
 A card is a line with a width: where a needle, leaf or bud starts and ends, what it is, and how old. It has no

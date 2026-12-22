@@ -180,9 +180,9 @@ fn a_pines_needles_and_buds_are_flat_in_its_obj() {
     ["g stem", "g needle", "g bud"]
         .iter()
         .for_each(|group| assert!(obj.lines().any(|line| line == *group), "{group}"));
-    // The wood's 7872 vertices and 8804 triangles, then 4 and 2 for each of 7309 cards.
+    // The wood's 2490 vertices and 4035 triangles, then 4 and 2 for each of 7309 cards.
     assert!(
-        err.ends_with(": 37108 vertices, 23422 triangles\n"),
+        err.ends_with(": 31726 vertices, 18653 triangles\n"),
         "{err}"
     );
 }

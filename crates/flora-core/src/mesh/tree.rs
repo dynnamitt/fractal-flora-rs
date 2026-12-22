@@ -1,171 +1,408 @@
-//! A grown tree as a mesh: one swept tube per branch, and its foliage as cards.
+//! A grown tree as a mesh: one swept tube per axis, and its foliage as cards.
 
-use super::shapes::{ball, cap, sweep};
+use super::shapes::{Profile, tube};
 use super::{Mesh, Part};
 use crate::foliage::cards_of;
 use crate::growth::{Node, Tree};
-use crate::maths::frame::Joint;
+use crate::maths::frame::{Frame, Joint};
+use crate::maths::vector::Vec3;
 use crate::species::Resolved;
+use std::f64::consts::FRAC_1_SQRT_2;
 
-/// How far a tube without domes reaches past a fork, over its radius there. Two tubes that reach
-/// into each other leave no gap on the outside of a bend of up to about 48°: twice the angle
-/// whose tangent this is.
-const OVERLAP: f64 = 0.45;
+/// A ring is spare when the outline without it stays within this share of its radius.
+const SPARE: f64 = 0.08;
+/// An axis that starts under this share of the trunk's radius is a twig, with fewer sides.
+const TWIG: f64 = 0.15;
 
-/// The mesh of a tree: a tube along every branch, narrowing from its start radius to its end
-/// radius, and something to close its end. Soft stems (`wood.domes`) get a ball, which rounds the
-/// tips and fills the forks. Other wood gets a flat cap, and its tubes overlap at the forks.
+/// How an axis ends: the outline's points from its last joint on, as shares of the radius there:
+/// how far past the joint, and how thick.
+type End = &'static [(f64, f64)];
+/// Narrowed to nothing at the last joint.
+const POINT: End = &[(0.0, 0.0)];
+/// Cut straight off at the last joint.
+const FLAT: End = &[(0.0, 1.0)];
+/// Cut off past a fork whose leader died, by enough to cover where the side branches start.
+const SNAG: End = &[(0.9, 1.0)];
+/// Rounded off past the last joint, as half a ball.
+const DOME: End = &[(0.0, 1.0), (FRAC_1_SQRT_2, FRAC_1_SQRT_2), (1.0, 0.0)];
+
+/// A point of an axis' outline: where the axis runs, and how thick the wood is there. A last
+/// radius of 0 is a tip.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Outline {
+    position: Vec3,
+    radius: f64,
+}
+
+/// The mesh of a tree: one tube along every axis, from the ground or the parent's middle out to its
+/// last leader's end. A living tip closes to a point and a stub ends in a flat cap. So does an axis
+/// whose leader died and left side branches, a little past the fork. Soft stems (`wood.domes`)
+/// round every end instead.
 ///
 /// - `tree`: the tree.
 /// - `resolved`: the species it grew from.
 ///
-/// Returns every branch as one mesh, all of it [`Part::Stem`], with the tree's foliage as its cards.
+/// Returns every axis as one mesh, all of it [`Part::Stem`], with the tree's foliage as its cards.
 pub fn of_tree(tree: &Tree, resolved: &Resolved) -> Mesh {
-    let (overlap, end): (f64, fn(&Node) -> Mesh) = match resolved.wood.domes {
-        true => (0.0, dome),
-        false => (OVERLAP, flat_end),
-    };
-    let tubes = tree.nodes.iter().map(|node| tube(node, overlap));
+    let trunk_radius = tree.nodes[0].start_radius;
+    let tubes = tree.axes().map(|axis| {
+        let last = axis[axis.len() - 1];
+        let outline = without_spares(&outline(&axis, end_of(last, tree, resolved)));
+        let rings = rings(&outline, axis[0].joints[0].frame);
+        tube(
+            &rings,
+            profile_of(axis[0].start_radius, trunk_radius),
+            Part::Stem,
+        )
+    });
     Mesh {
         cards: cards_of(tree, resolved),
-        ..Mesh::concat(tubes.chain(tree.nodes.iter().map(end)))
+        ..Mesh::concat(tubes)
     }
 }
 
-/// A branch's tube.
+/// How the axis of a tree ends.
 ///
-/// - `node`: the branch.
-/// - `overlap`: how far the tube reaches past its first and last joint, over its radius there. A
-///   trunk's first joint stays on the ground.
-fn tube(node: &Node, overlap: f64) -> Mesh {
-    let last = node.steps();
-    let narrowing = (node.end_radius - node.start_radius) / last as f64;
-    let rings = node.joints.iter().enumerate().map(|(step, &joint)| {
-        let radius = node.start_radius + narrowing * step as f64;
-        let reach = match step {
-            0 if node.parent.is_some() => -overlap,
-            step if step == last => overlap,
-            _ => 0.0,
-        };
-        (past(joint, reach * radius), radius)
-    });
-    sweep(rings, Part::Stem)
-}
-
-/// A joint moved straight on along its branch, or back by a negative `distance`.
-fn past(joint: Joint, distance: f64) -> Joint {
-    Joint {
-        position: joint.position + joint.frame.tangent * distance,
-        ..joint
+/// - `last`: the axis' last branch.
+/// - `tree`: the tree.
+/// - `resolved`: the species it grew from.
+fn end_of(last: &Node, tree: &Tree, resolved: &Resolved) -> End {
+    match (resolved.wood.domes, last.stub, tree.kids(last)) {
+        (true, _, _) => DOME,
+        (_, true, _) => FLAT,
+        (_, _, []) => POINT,
+        (_, _, [_, ..]) => SNAG,
     }
 }
 
-/// The ball on a branch's end.
-fn dome(node: &Node) -> Mesh {
-    ball(node.end().position, node.end_radius, Part::Stem)
+/// What the tube of an axis looks like cut across.
+///
+/// - `radius`: the radius it starts with.
+/// - `trunk_radius`: the radius the trunk starts with.
+fn profile_of(radius: f64, trunk_radius: f64) -> Profile {
+    match radius < TWIG * trunk_radius {
+        true => Profile::TWIG,
+        false => Profile::WOOD,
+    }
 }
 
-/// The flat cap on a branch's end, where its overlapping tube stops.
-fn flat_end(node: &Node) -> Mesh {
-    let radius = node.end_radius;
-    cap(past(node.end(), OVERLAP * radius), radius, Part::Stem)
+/// An axis' outline, joint by joint. A fork is one point, as thick as the branch below it: where
+/// stepped taper starts the leader thinner, the step becomes a slope up to the leader's next joint.
+///
+/// - `axis`: its branches, from the first out; at least 1.
+/// - `end`: how it ends.
+fn outline(axis: &[&Node], end: End) -> Vec<Outline> {
+    let first = Outline {
+        position: axis[0].joints[0].position,
+        radius: axis[0].start_radius,
+    };
+    let steps = axis.iter().flat_map(|node| {
+        let narrowing = (node.end_radius - node.start_radius) / node.steps() as f64;
+        let joints = node.joints.iter().enumerate().skip(1);
+        joints.map(move |(step, joint)| Outline {
+            position: joint.position,
+            radius: node.start_radius + narrowing * step as f64,
+        })
+    });
+    let body: Vec<Outline> = std::iter::once(first).chain(steps).collect();
+    let last = axis[axis.len() - 1];
+    let (joint, radius) = (last.end(), last.end_radius);
+    let closing = end.iter().map(|&(past, thick)| Outline {
+        position: joint.position + joint.frame.tangent * (radius * past),
+        radius: radius * thick,
+    });
+    // `end` says what becomes of the last joint.
+    let before = body[..body.len() - 1].iter().copied();
+    before.chain(closing).collect()
+}
+
+/// An outline without the points that a straight run past them already gives (Ramer, Douglas and
+/// Peucker's way): the point farthest off the run from first to last stays if it is farther than
+/// [`SPARE`], and splits the outline into two that are treated alike.
+fn without_spares(outline: &[Outline]) -> Vec<Outline> {
+    let [first, between @ .., last] = outline else {
+        return outline.to_vec();
+    };
+    let farthest = between
+        .iter()
+        .map(|point| point.off(first, last))
+        .enumerate()
+        .max_by(|(_, one), (_, other)| one.total_cmp(other));
+    match farthest {
+        Some((index, off)) if off > SPARE => {
+            let split = index + 1;
+            let below = without_spares(&outline[..=split]);
+            let above = without_spares(&outline[split..]);
+            // The split point ends one half and starts the other.
+            [&below, &above[1..]].concat()
+        }
+        _ => vec![*first, *last],
+    }
+}
+
+impl Outline {
+    /// How far this point lies off the straight run between two others, in place and in radius
+    /// together, over its own radius.
+    fn off(&self, from: &Outline, to: &Outline) -> f64 {
+        let run = to.position - from.position;
+        let along = (self.position - from.position).dot(run) / run.dot(run).max(f64::MIN_POSITIVE);
+        let share = along.clamp(0.0, 1.0);
+        let position = from.position + run * share;
+        let radius = from.radius + (to.radius - from.radius) * share;
+        ((self.position - position).length() + (self.radius - radius).abs()) / self.radius
+    }
+}
+
+/// The rings a tube has along an outline.
+///
+/// - `outline`: at least 2 points.
+/// - `start`: the frame of the first ring.
+fn rings(outline: &[Outline], start: Frame) -> Vec<(Joint, f64)> {
+    let ring = |(point, frame): (&Outline, Frame)| {
+        let position = point.position;
+        (Joint { position, frame }, point.radius)
+    };
+    outline
+        .iter()
+        .zip(frames(outline, start))
+        .map(ring)
+        .collect()
+}
+
+/// The frame of every ring of an outline. A ring between two runs leans halfway from one to the
+/// other, so both reach it without a gap or a step; the last one stands square to its run. Each
+/// normal turns as little as it can from the one before, so the sides of the tube don't twist.
+///
+/// - `outline`: at least 2 points.
+/// - `start`: the first ring's frame.
+fn frames(outline: &[Outline], start: Frame) -> Vec<Frame> {
+    let runs: Vec<Vec3> = outline
+        .windows(2)
+        .map(|pair| pair[1].position - pair[0].position)
+        // A run too short to have a direction goes on as the axis started.
+        .map(|run| run.normalized().unwrap_or(start.tangent))
+        .collect();
+    // The last run is its own next, so its ring stands square to it.
+    let nexts = runs.iter().skip(1).chain(runs.last());
+    // Two runs that go exactly there and back have no halfway.
+    let leaning = runs
+        .iter()
+        .zip(nexts)
+        .map(|(&run, &next)| (run + next).normalized().unwrap_or(run));
+    let turned = leaning.scan(start, |frame, tangent| {
+        *frame = Frame::along(tangent, frame.normal);
+        Some(*frame)
+    });
+    std::iter::once(start).chain(turned).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::growth::tests::{species_of, still_tree_of, tree_of};
-    use crate::maths::vector::Vec3;
+    use crate::growth::grow;
+    use crate::growth::tests::{species_of, still_tree_of, stubs, tree_of};
     use crate::mesh::obj::to_obj;
-    use crate::mesh::shapes::SIDES;
-    use crate::mesh::tests::{assert_close, assert_well_formed};
+    use crate::mesh::tests::{assert_close, assert_well_formed, triangles};
+    use crate::species::load;
+    use std::collections::HashSet;
 
     /// A species that only says whether its wood has domes: all a tree's mesh asks of it.
     fn wood(domes: bool) -> Resolved {
         species_of(&format!(r#""wood":{{"domes":{domes}}}"#))
     }
 
-    #[test]
-    fn every_branch_is_a_tube_from_its_start_radius_to_its_end_radius() {
-        let tree = tree_of(r#""form":{"depth":5}"#);
-        let mesh = of_tree(&tree, &wood(true));
-        assert_well_formed(&mesh);
-        assert!(mesh.parts.iter().all(|&part| part == Part::Stem));
-        let rings = tree.nodes.iter().flat_map(|node| {
-            let steps = node.steps() as f64;
-            node.joints.iter().enumerate().map(move |(step, joint)| {
-                let along = step as f64 / steps;
-                let radius = node.start_radius * (1.0 - along) + node.end_radius * along;
-                (joint.position, radius)
-            })
-        });
-        // The tubes come before the balls.
-        let mesh_rings = mesh.positions.chunks_exact(SIDES);
-        rings.zip(mesh_rings).for_each(|((center, radius), ring)| {
-            ring.iter()
-                .for_each(|&corner| assert_close((Vec3::from(corner) - center).length(), radius));
-        });
+    /// The outline of a tree's trunk axis, every joint in it.
+    fn trunk_outline(tree: &Tree, end: End) -> Vec<Outline> {
+        outline(&tree.axes().next().unwrap(), end)
+    }
+
+    /// Points up the Y axis, as `(height, radius)`.
+    fn upright(points: &[(f64, f64)]) -> Vec<Outline> {
+        let outline = |&(height, radius)| Outline {
+            position: Vec3::UP * height,
+            radius,
+        };
+        points.iter().map(outline).collect()
     }
 
     #[test]
-    fn domes_put_a_ball_on_the_end_of_every_branch() {
+    fn an_axis_is_one_outline_with_one_point_at_each_fork() {
+        let tree = tree_of(r#""form":{"depth":5},"noise":{"death":0}"#);
+        let axis = tree.axes().next().unwrap();
+        assert_eq!(axis.len(), 6);
+        let outline = trunk_outline(&tree, FLAT);
+        let steps: usize = axis.iter().map(|node| node.steps()).sum();
+        assert_eq!(outline.len(), steps + 1);
+        axis.iter().for_each(|node| {
+            let ends = |point: &&Outline| point.position == node.end().position;
+            let at_the_end: Vec<&Outline> = outline.iter().filter(ends).collect();
+            assert_eq!(at_the_end.len(), 1);
+            assert_close(at_the_end[0].radius, node.end_radius);
+        });
+        // It only ever narrows.
+        let narrows = |pair: &[Outline]| pair[0].radius > pair[1].radius;
+        assert!(outline.windows(2).all(narrows));
+    }
+
+    #[test]
+    fn stepped_taper_becomes_a_slope_past_the_fork() {
+        let tree = still_tree_of(r#""form":{"depth":1},"wood":{"taper":"stepped"}"#);
+        let [trunk, leader] = [&tree.nodes[0], &tree.nodes[1]];
+        assert!(leader.start_radius < trunk.end_radius);
+        let outline = trunk_outline(&tree, FLAT);
+        assert_close(outline[trunk.steps()].radius, trunk.end_radius);
+        assert!(outline[trunk.steps() + 1].radius < leader.start_radius);
+    }
+
+    #[test]
+    fn each_end_closes_its_own_way() {
         let tree = still_tree_of(r#""form":{"depth":2}"#);
-        let mesh = of_tree(&tree, &wood(true));
-        let tube_vertices: usize = tree
+        let end = tree.axes().next().unwrap()[2];
+        let last = |ending| *trunk_outline(&tree, ending).last().unwrap();
+        assert_eq!(last(POINT).position, end.end().position);
+        assert_eq!(last(POINT).radius, 0.0);
+        assert_eq!(last(FLAT).position, end.end().position);
+        assert_close(last(FLAT).radius, end.end_radius);
+        let past = (last(DOME).position - end.end().position).length();
+        assert_close(past, end.end_radius);
+        assert_eq!(last(DOME).radius, 0.0);
+    }
+
+    #[test]
+    fn only_rings_that_shape_the_outline_stay() {
+        // A straight cone needs its two ends.
+        let cone = upright(&[(0.0, 4.0), (5.0, 3.0), (10.0, 2.0), (15.0, 1.0)]);
+        assert_eq!(without_spares(&cone), [cone[0], cone[3]]);
+        // A waist stays, and what is straight on either side of it goes.
+        let waist = upright(&[
+            (0.0, 4.0),
+            (5.0, 3.0),
+            (10.0, 2.0),
+            (15.0, 3.0),
+            (20.0, 4.0),
+        ]);
+        assert_eq!(without_spares(&waist), [waist[0], waist[2], waist[4]]);
+        // A bend stays; one within the tolerance goes.
+        let bent = |aside: f64| {
+            let shifted = Outline {
+                position: Vec3::new(aside, 5.0, 0.0),
+                radius: 1.0,
+            };
+            let straight = upright(&[(0.0, 1.0), (10.0, 1.0)]);
+            without_spares(&[straight[0], shifted, straight[1]]).len()
+        };
+        assert_eq!((bent(SPARE * 1.1), bent(SPARE * 0.9)), (3, 2));
+    }
+
+    #[test]
+    fn a_ring_at_a_bend_leans_halfway() {
+        let corner =
+            [Vec3::default(), Vec3::UP, Vec3::new(1.0, 1.0, 0.0)].map(|position| Outline {
+                position,
+                radius: 0.1,
+            });
+        let frames = frames(&corner, Frame::UPRIGHT);
+        let tangents = [Vec3::UP, Vec3::new(1.0, 1.0, 0.0), Vec3::new(1.0, 0.0, 0.0)];
+        frames.iter().zip(tangents).for_each(|(frame, tangent)| {
+            assert_close(frame.tangent.dot(tangent), tangent.length());
+            // Square to the bend, so nothing turns it.
+            assert_close(frame.normal.z, 1.0);
+        });
+        assert_eq!(frames.len(), 3);
+    }
+
+    #[test]
+    fn a_living_tip_is_a_point_and_a_stub_is_cut_off() {
+        let tree = still_tree_of(r#""form":{"depth":3},"world":{"prune":0.6}"#);
+        assert!((1..tree.axes().count()).contains(&stubs(&tree)));
+        let mesh = of_tree(&tree, &wood(false));
+        assert_well_formed(&mesh);
+        let tips = tree
             .nodes
             .iter()
-            .map(|node| node.joints.len() * SIDES)
-            .sum();
-        let ball_vertices = ball(Vec3::default(), 1.0, Part::Stem).positions.len();
-        assert_eq!(mesh.positions.len(), tube_vertices + 7 * ball_vertices);
-        assert_well_formed(&mesh);
+            .filter(|node| tree.kids(node).is_empty())
+            .map(|node| (node.stub, node.end().position.to_f32()));
+        tips.for_each(|(stub, tip)| assert_eq!(mesh.positions.contains(&tip), !stub));
     }
 
-    /// The centre of every ring of a mesh, in order.
-    fn ring_centers(mesh: &Mesh) -> Vec<Vec3> {
-        mesh.positions
-            .chunks_exact(SIDES)
-            .map(|ring| {
-                let corners = ring.iter().map(|&corner| Vec3::from(corner));
-                corners.fold(Vec3::default(), |sum, corner| sum + corner) * (1.0 / SIDES as f64)
+    #[test]
+    fn a_dead_leaders_snag_covers_where_the_side_branches_start() {
+        let maple = load(include_str!("../../tests/species/maple.json")).unwrap();
+        let clearances: Vec<f64> = (0..32)
+            .map(|seed| Resolved {
+                seed,
+                ..maple.clone()
             })
-            .collect()
+            .flat_map(|species| {
+                let tree = grow(&species);
+                let snags = tree.axes().filter_map(|axis| {
+                    let last = axis[axis.len() - 1];
+                    let outline = without_spares(&outline(&axis, end_of(last, &tree, &species)));
+                    let (cap, _) = *rings(&outline, axis[0].joints[0].frame).last()?;
+                    let fork = last.end();
+                    let past = (cap.position - fork.position).dot(fork.frame.tangent);
+                    let highest = highest_base(last, &tree);
+                    (!tree.kids(last).is_empty()).then(|| (past - highest) / last.end_radius)
+                });
+                snags.collect::<Vec<f64>>()
+            })
+            .collect();
+        assert!(clearances.len() > 100);
+        assert!(clearances.iter().all(|&clearance| clearance >= 0.0));
+    }
+
+    /// How far past a fork the first rings of its branches reach, along the branch below it.
+    fn highest_base(node: &Node, tree: &Tree) -> f64 {
+        let along = node.end().frame.tangent;
+        let reach = |kid: &Node| {
+            let lean = kid.joints[0].frame.tangent.dot(along);
+            kid.start_radius * (1.0 - lean * lean).max(0.0).sqrt()
+        };
+        tree.kids(node).iter().map(reach).fold(0.0, f64::max)
     }
 
     #[test]
-    fn without_domes_the_tubes_reach_into_each_other_at_a_fork() {
-        let tree = still_tree_of(r#""form":{"depth":1}"#);
-        let mesh = of_tree(&tree, &wood(false));
-        assert_well_formed(&mesh);
-        let centers = ring_centers(&mesh);
-        let [trunk, leader] = [&tree.nodes[0], &tree.nodes[1]];
-        let fork = trunk.end();
-        // The trunk stands on the ground, not in it.
-        assert_close(centers[0].y, 0.0);
-        let past = |center: Vec3, tangent: Vec3| (center - fork.position).dot(tangent);
-        assert_close(
-            past(centers[trunk.steps()], fork.frame.tangent),
-            0.45 * trunk.end_radius,
-        );
-        assert_close(
-            past(centers[trunk.steps() + 1], leader.joints[0].frame.tangent),
-            -0.45 * leader.start_radius,
-        );
-    }
-
-    #[test]
-    fn without_domes_every_branch_ends_in_a_flat_cap() {
-        let tree = still_tree_of(r#""form":{"depth":2}"#);
-        let mesh = of_tree(&tree, &wood(false));
-        let caps = mesh.positions.len() - tree.nodes.len() * SIDES;
-        let centers = ring_centers(&mesh);
-        tree.nodes.iter().enumerate().for_each(|(index, node)| {
-            let first = caps + index * SIDES;
-            let facing = Vec3::from(mesh.normals[first]);
-            assert_close(facing.dot(node.end().frame.tangent), 1.0);
-            let past = (centers[first / SIDES] - node.end().position).length();
-            assert_close(past, 0.45 * node.end_radius);
+    fn domes_round_every_end() {
+        let tree =
+            tree_of(r#""form":{"depth":6},"world":{"prune":0.3},"noise":{"death":0.6,"wobble":0}"#);
+        let mesh = of_tree(&tree, &wood(true));
+        let ends: Vec<&Node> = tree.axes().map(|axis| axis[axis.len() - 1]).collect();
+        // Every kind of end is there: stubs, dead leaders and living tips.
+        assert!(ends.iter().any(|node| node.stub));
+        assert!(ends.iter().any(|node| !tree.kids(node).is_empty()));
+        let living = |node: &&&Node| !node.stub && tree.kids(node).is_empty();
+        assert!(ends.iter().any(|node| living(&node)));
+        ends.iter().for_each(|node| {
+            let Joint { position, frame } = node.end();
+            let top = position + frame.tangent * node.end_radius;
+            assert!(mesh.positions.contains(&top.to_f32()), "{node:?}");
         });
+    }
+
+    #[test]
+    fn a_tube_is_open_only_where_it_starts() {
+        let tree = tree_of(r#""form":{"depth":7},"world":{"prune":0.3}"#);
+        let trunk_radius = tree.nodes[0].start_radius;
+        let around = |axis: Vec<&Node>| profile_of(axis[0].start_radius, trunk_radius).sides();
+        let starts: usize = tree.axes().map(around).sum();
+        [false, true].iter().for_each(|&domes| {
+            let mesh = of_tree(&tree, &wood(domes));
+            assert_well_formed(&mesh);
+            // By place, not by index: a cap has corners of its own.
+            let edges: HashSet<[[u32; 3]; 2]> = triangles(&mesh)
+                .flat_map(|[a, b, c]| [[a, b], [b, c], [c, a]])
+                .map(|edge| edge.map(|corner| corner.to_f32().map(f32::to_bits)))
+                .collect();
+            let open = edges.iter().filter(|&&[a, b]| !edges.contains(&[b, a]));
+            assert_eq!(open.count(), starts, "domes: {domes}");
+        });
+    }
+
+    #[test]
+    fn an_axis_under_15_percent_of_the_trunk_is_a_twig() {
+        assert_eq!(profile_of(0.29, 2.0), Profile::TWIG);
+        assert_eq!(profile_of(0.31, 2.0), Profile::WOOD);
+        assert_eq!((Profile::TWIG.sides(), Profile::WOOD.sides()), (3, 6));
     }
 
     #[test]
