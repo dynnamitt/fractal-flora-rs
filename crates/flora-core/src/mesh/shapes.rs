@@ -1,17 +1,14 @@
-//! The low-poly shapes a plant is made of. Every tube has [`SIDES`] segments around, or
-//! [`TWIG_SIDES`].
+//! The low-poly shapes a plant is made of: tubes, [`Profile::WOOD`] or [`Profile::TWIG`] around.
 
 use super::{Mesh, Part, vertex_index};
 use crate::maths::frame::{Frame, Joint};
 use crate::maths::vector::Vec3;
 
-/// Segments around a tube: the low-poly contract.
-pub const SIDES: usize = 6;
-/// Segments around a thin twig: every second corner of a tube's.
-pub const TWIG_SIDES: usize = 3;
+/// Corners a ring can have.
+const SIDES: usize = 6;
 
 /// √3 / 2: the sine of 60°.
-pub(super) const SIN_60: f64 = 0.866_025_403_784_438_6;
+const SIN_60: f64 = 0.866_025_403_784_438_6;
 /// The unit direction of each of the [`SIDES`] corners around the Y axis, turning from +X toward
 /// +Z in sixths of a turn: `(cos a, 0, sin a)`, written out so no corner costs a sine. A swept
 /// tube reads x as its frame's binormal and z as its normal.
@@ -23,6 +20,42 @@ const AROUND: [Vec3; SIDES] = [
     Vec3::new(-0.5, 0.0, -SIN_60),
     Vec3::new(0.5, 0.0, -SIN_60),
 ];
+
+/// What a tube looks like cut across: the low-poly contract.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Profile {
+    /// Segments around; divides [`SIDES`].
+    sides: usize,
+    /// How far out its corners lie, over the wood's radius.
+    widening: f64,
+}
+
+impl Profile {
+    /// Six sides, with their corners on the wood's surface.
+    pub const WOOD: Profile = Profile {
+        sides: SIDES,
+        widening: 1.0,
+    };
+    /// Three sides: as far around as six, so a thin twig looks as thick from all sides taken
+    /// together.
+    pub const TWIG: Profile = Profile {
+        sides: SIDES / 2,
+        widening: 1.0 / SIN_60,
+    };
+
+    /// Segments around.
+    pub fn sides(self) -> usize {
+        self.sides
+    }
+
+    /// The way from a branch's axis to each corner of the ring around it, for wood of radius 1.
+    fn outward(self, frame: Frame) -> impl Iterator<Item = Vec3> {
+        AROUND
+            .into_iter()
+            .step_by(SIDES / self.sides)
+            .map(move |corner| frame.binormal() * corner.x + frame.normal * corner.z)
+    }
+}
 
 /// Corner `side` of a ring of `sides` and the one after it, as indices from the ring's corner 0;
 /// the last corner's next is corner 0.
@@ -48,48 +81,54 @@ fn quad(lower: u32, upper: u32, [this, next]: [u32; 2]) -> [u32; 6] {
     ]
 }
 
-/// The directions from a branch's axis to the `sides` corners of the ring around it.
+/// A tube along an axis, open where it starts and closed where it ends: by a flat cap, or by running
+/// out to a point if its last radius is 0.
 ///
-/// - `sides`: [`SIDES`] or [`TWIG_SIDES`].
-fn outward(frame: Frame, sides: usize) -> impl Iterator<Item = Vec3> {
-    AROUND
-        .into_iter()
-        .step_by(SIDES / sides)
-        .map(move |corner| frame.binormal() * corner.x + frame.normal * corner.z)
-}
-
-/// A tube swept along an axis: one ring of corners per joint, open at both ends. A last radius of
-/// 0 closes the tube instead: that joint is one vertex, the point the ring before it runs out to.
-///
-/// - `rings`: each joint of the axis, with the tube's radius there; at least 2 make a surface.
-/// - `sides`: segments around, [`SIDES`] or [`TWIG_SIDES`].
+/// - `rings`: each joint of the axis, with the wood's radius there; at least 2 make a surface.
+/// - `profile`: what it looks like cut across.
 /// - `part`: what every vertex belongs to.
 ///
-/// Returns `sides` vertices per ring, with normals pointing straight away from the axis (a point's
-/// runs along it), and two triangles per side between each ring and the next, or one per side up
-/// to a point, all facing out.
-pub fn sweep(rings: &[(Joint, f64)], sides: usize, part: Part) -> Mesh {
-    let (open, point) = match rings.split_last() {
-        Some((&(joint, 0.0), open)) => (open, Some(joint)),
-        _ => (rings, None),
-    };
-    let corners = open.iter().flat_map(|&(joint, radius)| {
-        outward(joint.frame, sides).map(move |out| (joint.position + out * radius, out))
+/// Returns the tube, every triangle facing out.
+pub fn tube(rings: &[(Joint, f64)], profile: Profile, part: Part) -> Mesh {
+    match rings.split_last() {
+        Some((&(tip, 0.0), open)) => sweep(open, Some(tip), profile, part),
+        Some((&(end, radius), _)) => Mesh::concat([
+            sweep(rings, None, profile, part),
+            cap(end, radius, profile, part),
+        ]),
+        None => Mesh::default(),
+    }
+}
+
+/// The wall of a [`tube`]: one ring of corners per joint, then the point it runs out to.
+///
+/// - `rings`: each joint with a ring, and the radius there.
+/// - `point`: the joint past them that is one vertex, if the wall closes.
+///
+/// Returns a ring's corners with normals pointing straight away from the axis (the point's runs
+/// along it), and two triangles per side between each ring and the next, one per side up to the
+/// point.
+fn sweep(rings: &[(Joint, f64)], point: Option<Joint>, profile: Profile, part: Part) -> Mesh {
+    let sides = profile.sides;
+    let corners = rings.iter().flat_map(|&(joint, radius)| {
+        let reach = radius * profile.widening;
+        profile
+            .outward(joint.frame)
+            .map(move |out| (joint.position + out * reach, out))
     });
     let (positions, normals): (Vec<_>, Vec<_>) = corners
         .chain(point.map(|joint| (joint.position, joint.frame.tangent)))
         .map(|(position, normal)| (position.to_f32(), normal.to_f32()))
         .unzip();
     let ring = |index: usize| vertex_index(index * sides);
-    let gaps = open.len().saturating_sub(1);
+    let gaps = rings.len().saturating_sub(1);
     let walls = (0..gaps).flat_map(|gap| {
         (0..sides).flat_map(move |side| quad(ring(gap), ring(gap + 1), corner_pair(side, sides)))
     });
-    let tip = point.into_iter().flat_map(|_| {
-        (0..sides).flat_map(|side| {
-            let [this, next] = corner_pair(side, sides).map(|corner| ring(gaps) + corner);
-            [this, ring(open.len()), next]
-        })
+    let tip_sides = point.map_or(0, |_| sides);
+    let tip = (0..tip_sides).flat_map(|side| {
+        let [this, next] = corner_pair(side, sides).map(|corner| ring(gaps) + corner);
+        [this, ring(rings.len()), next]
     });
     Mesh {
         parts: vec![part; positions.len()],
@@ -100,19 +139,19 @@ pub fn sweep(rings: &[(Joint, f64)], sides: usize, part: Part) -> Mesh {
     }
 }
 
-/// A flat cap that closes the end of a tube.
+/// The flat cap on the end of a [`tube`].
 ///
 /// - `joint`: the end of the tube's axis.
-/// - `radius`: the tube's radius there.
-/// - `sides`: the tube's segments around.
-/// - `part`: what every vertex belongs to.
+/// - `radius`: the wood's radius there.
 ///
 /// Returns the corners of the tube's last ring again, with normals along the axis, and two
-/// triangles fewer than `sides`, facing out of the tube.
-pub fn cap(joint: Joint, radius: f64, sides: usize, part: Part) -> Mesh {
+/// triangles fewer than it has sides, facing out of the tube.
+fn cap(joint: Joint, radius: f64, profile: Profile, part: Part) -> Mesh {
+    let (sides, reach) = (profile.sides, radius * profile.widening);
     Mesh {
-        positions: outward(joint.frame, sides)
-            .map(|out| (joint.position + out * radius).to_f32())
+        positions: profile
+            .outward(joint.frame)
+            .map(|out| (joint.position + out * reach).to_f32())
             .collect(),
         normals: vec![joint.frame.tangent.to_f32(); sides],
         parts: vec![part; sides],
@@ -149,7 +188,7 @@ mod tests {
 
     #[test]
     fn sweep_puts_a_ring_of_six_at_every_joint() {
-        let mesh = sweep(&upright(), SIDES, Part::Stem);
+        let mesh = sweep(&upright(), None, Profile::WOOD, Part::Stem);
         assert_well_formed(&mesh);
         assert_eq!((mesh.positions.len(), mesh.triangle_count()), (12, 12));
         mesh.positions
@@ -170,7 +209,7 @@ mod tests {
     #[test]
     fn a_cap_covers_the_whole_ring_and_faces_out_of_the_tube() {
         let end = tree_of(r#""form":{"depth":1}"#).nodes[1].end();
-        let mesh = cap(end, 2.0, SIDES, Part::Stem);
+        let mesh = cap(end, 2.0, Profile::WOOD, Part::Stem);
         assert_well_formed(&mesh);
         assert_eq!((mesh.positions.len(), mesh.triangle_count()), (6, 4));
         let area: f64 = triangles(&mesh)
@@ -185,7 +224,7 @@ mod tests {
         let tree = tree_of(r#""form":{"depth":1},"noise":{"wobble":0.5}"#);
         let joints = &tree.nodes[0].joints;
         let rings: Vec<_> = joints.iter().map(|&joint| (joint, 0.5)).collect();
-        let mesh = sweep(&rings, SIDES, Part::Stem);
+        let mesh = sweep(&rings, None, Profile::WOOD, Part::Stem);
         assert_well_formed(&mesh);
         assert_eq!(mesh.triangle_count(), 12 * (joints.len() - 1));
         triangles(&mesh).enumerate().for_each(|(face, t)| {
@@ -201,8 +240,9 @@ mod tests {
     #[test]
     fn a_last_radius_of_0_closes_the_tube_to_a_point() {
         let [base, (tip, _)] = upright();
-        [SIDES, TWIG_SIDES].iter().for_each(|&sides| {
-            let mesh = sweep(&[base, (tip, 0.0)], sides, Part::Stem);
+        [Profile::WOOD, Profile::TWIG].iter().for_each(|&profile| {
+            let sides = profile.sides();
+            let mesh = tube(&[base, (tip, 0.0)], profile, Part::Stem);
             assert_well_formed(&mesh);
             assert_eq!(
                 (mesh.positions.len(), mesh.triangle_count()),
@@ -214,15 +254,26 @@ mod tests {
     }
 
     #[test]
-    fn a_twig_has_three_sides() {
-        let mesh = sweep(&upright(), TWIG_SIDES, Part::Stem);
-        assert_well_formed(&mesh);
-        assert_eq!((mesh.positions.len(), mesh.triangle_count()), (6, 6));
+    fn a_tube_that_does_not_run_out_gets_a_cap() {
+        let [wood, twig] = [Profile::WOOD, Profile::TWIG].map(|profile| {
+            let mesh = tube(&upright(), profile, Part::Stem);
+            assert_well_formed(&mesh);
+            (mesh.positions.len(), mesh.triangle_count())
+        });
+        assert_eq!(wood, (18, 12 + 4));
+        assert_eq!(twig, (9, 6 + 1));
+    }
+
+    #[test]
+    fn a_twig_is_as_far_around_as_wood() {
+        let around = |profile: Profile| {
+            let ring = sweep(&upright(), None, profile, Part::Stem).positions;
+            let side = Vec3::from(ring[1]) - Vec3::from(ring[0]);
+            side.length() * profile.sides() as f64
+        };
+        assert_close(around(Profile::TWIG), around(Profile::WOOD));
+        let mesh = sweep(&upright(), None, Profile::TWIG, Part::Stem);
         assert_faces_away_from_the_y_axis(&mesh);
-        let cap = cap(upright()[1].0, 1.0, TWIG_SIDES, Part::Stem);
-        assert_well_formed(&cap);
-        assert_eq!((cap.positions.len(), cap.triangle_count()), (3, 1));
-        assert!(triangles(&cap).all(|t| face_normal(t).y > 0.0));
     }
 
     fn assert_faces_away_from_the_y_axis(mesh: &Mesh) {
@@ -236,14 +287,9 @@ mod tests {
     }
 
     #[test]
-    fn every_shape_carries_the_part_it_is_given() {
-        let [_, (end, radius)] = upright();
-        [
-            sweep(&upright(), SIDES, Part::Head),
-            cap(end, radius, SIDES, Part::Head),
-        ]
-        .iter()
-        .for_each(|mesh| assert!(mesh.parts.iter().all(|&part| part == Part::Head)));
+    fn a_tube_carries_the_part_it_is_given() {
+        let mesh = tube(&upright(), Profile::WOOD, Part::Head);
+        assert!(mesh.parts.iter().all(|&part| part == Part::Head));
     }
 
     #[test]

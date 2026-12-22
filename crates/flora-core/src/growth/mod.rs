@@ -489,7 +489,7 @@ pub(crate) mod tests {
     }
 
     /// How many branches of a tree are stubs.
-    fn stubs(tree: &Tree) -> usize {
+    pub(crate) fn stubs(tree: &Tree) -> usize {
         tree.nodes.iter().filter(|node| node.stub).count()
     }
 
