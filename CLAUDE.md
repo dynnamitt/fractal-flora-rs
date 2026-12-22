@@ -59,5 +59,6 @@ INSTA_UPDATE=always cargo test -p flora-core --test portable # rewrite the platf
 cargo run --bin sampler -- examples/sunflower.json # resolved JSON + examples/sunflower.obj
 cd client && zig build test                        # Zig tests (runs cargo for flora-ffi first; no raylib, so no GL needed)
 cd client && zig build run                         # the window (raylib needs the X11/GL dev headers)
+cd client && zig build run -- ../examples/sunflower.json # the window, with a species file
 python3 -m unittest discover -s .claude/hooks      # the Claude Code hooks, run as settings.json wires them
 ```

@@ -122,10 +122,12 @@ Start with [chapter 1](book/src/ch01-a-workspace-and-one-binary.md); each chapte
 ## The client demo
 
 [`client/`](client) is a small Zig app that builds a sunflower and a pine through the C API and draws them with
-[raylib](https://www.raylib.com), one at a time, turned by [flecs](https://www.flecs.dev).
+[raylib](https://www.raylib.com), one at a time, turned by [flecs](https://www.flecs.dev). Give it a species
+file and it shows that species first. A file with mistakes gets all of them on stderr, and no window.
 
 ```sh
 cd client && zig build run
+cd client && zig build run -- ../examples/every-field.json
 ```
 
 | Key | |
@@ -133,8 +135,13 @@ cd client && zig build run
 | Up / down | a longer or shorter trunk |
 | Left / right | one generation of branches fewer or more |
 | S | the next seed: another plant of the same species |
-| P | the other plant |
+| P | the next plant |
 | F | fullscreen on and off |
+| H | hide or show the key menu |
+| Esc | quit |
+
+Sliders set the droop (`world.gravity`) and how much foliage grows: `foliage.density` for needles,
+`foliage.perTip` for leaves.
 
 It needs Zig 0.17, Rust, and raylib's X11 and OpenGL headers. On Fedora those are `libX11-devel`,
 `libXrandr-devel`, `libXinerama-devel`, `libXi-devel`, `libXcursor-devel` and `libglvnd-devel`. It runs as a

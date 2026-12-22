@@ -66,6 +66,25 @@ pub fn build(b: *std.Build) !void {
     // Zig's bundled LLVM libunwind, linked statically.
     flora_module.linkSystemLibrary("unwind", .{});
 
+    // The rest of what tests headless: they reach the library through `flora` only.
+    const flora_import: []const std.Build.Module.Import = &.{.{ .name = "flora", .module = flora_module }};
+    const species_file_module = b.createModule(.{
+        .root_source_file = b.path("src/species_file.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = flora_import,
+    });
+    const sliders_module = b.createModule(.{
+        .root_source_file = b.path("src/sliders.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = flora_import,
+    });
+    // The species files its tests read, which `@embedFile` can't reach outside src/.
+    for ([_][]const u8{ "sunflower.json", "every-field.json", "mistakes.json" }) |example| {
+        species_file_module.addAnonymousImport(example, .{ .root_source_file = b.path(b.fmt("../examples/{s}", .{example})) });
+    }
+
     const app_module = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
         .target = target,
@@ -76,6 +95,8 @@ pub fn build(b: *std.Build) !void {
     app_module.addImport("zflecs", zflecs_dependency.module("root"));
     app_module.addImport("sim", sim_module);
     app_module.addImport("flora", flora_module);
+    app_module.addImport("species_file", species_file_module);
+    app_module.addImport("sliders", sliders_module);
 
     const exe = b.addExecutable(.{ .name = "flora-client", .root_module = app_module });
     b.installArtifact(exe);
@@ -87,7 +108,7 @@ pub fn build(b: *std.Build) !void {
     // Filters are compile-time in Zig: zig build test -Dtest-filter="<substring>"
     const test_filters = b.option([]const []const u8, "test-filter", "Only run tests whose name contains this") orelse &.{};
     const test_step = b.step("test", "Run unit tests (headless)");
-    for ([_]*std.Build.Module{ sim_module, flora_module }) |module| {
+    for ([_]*std.Build.Module{ sim_module, flora_module, species_file_module, sliders_module }) |module| {
         const tests = b.addTest(.{ .root_module = module, .filters = test_filters });
         test_step.dependOn(&b.addRunArtifact(tests).step);
     }
