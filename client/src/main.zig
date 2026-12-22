@@ -29,8 +29,7 @@ const sunflower = [_]struct { flora.Field, f64 }{
     .{ .foliage_size, 5 },
 };
 
-/// One of the plants to show: its species, and its class, which decides the colour of its stems.
-const Exhibit = species_file.Loaded;
+const Exhibit = species_file.Exhibit;
 
 /// The one way to call the client; a species file is optional.
 const usage = "usage: flora-client [species.json]";
@@ -67,9 +66,9 @@ pub fn main(init: std.process.Init) !void {
     // A conifer with nothing of its own is a pine.
     const pine = flora.Species.init(.conifer);
     defer pine.deinit();
-    const built_in = [_]Exhibit{ .{ .species = herb, .class = .herb }, .{ .species = pine, .class = .conifer } };
-    const with_file = [_]Exhibit{from_file orelse built_in[0]} ++ built_in;
-    const exhibits: []const Exhibit = if (from_file == null) &built_in else &with_file;
+    // The file's plant comes first; without a file its place holds nothing, and is left out.
+    const places = [_]?Exhibit{ from_file, .{ .species = herb, .class = .herb }, .{ .species = pine, .class = .conifer } };
+    const exhibits = if (from_file == null) places[1..] else places[0..];
     var on_show: usize = 0;
     var menu_open = true;
     // The slider the mouse holds, by its place in `sliders.all`.
@@ -77,7 +76,7 @@ pub fn main(init: std.process.Init) !void {
 
     const card_shader = try cards.CardShader.init();
     defer card_shader.deinit();
-    var drawing = try Drawing.of(exhibits[on_show]);
+    var drawing = try Drawing.of(exhibits[on_show].?);
     defer drawing.deinit();
     var camera = cameraFor(drawing.height);
 
@@ -92,7 +91,7 @@ pub fn main(init: std.process.Init) !void {
         var switched = false;
         var grew = false;
         for (keys.bindings) |binding| if (keys.pressed(binding)) switch (binding.action) {
-            .step => |step| grew = stepped(exhibits[on_show].species, step.field, step.by) or grew,
+            .step => |step| grew = stepped(exhibits[on_show].?.species, step.field, step.by) or grew,
             .next_exhibit => {
                 on_show = (on_show + 1) % exhibits.len;
                 switched = true;
@@ -102,7 +101,7 @@ pub fn main(init: std.process.Init) !void {
             .toggle_menu => menu_open = !menu_open,
             .quit => return,
         };
-        const shown = exhibits[on_show];
+        const shown = exhibits[on_show].?;
         // Another plant may not have the slider that was held.
         if (switched or rl.isMouseButtonReleased(.left)) held = null;
         if (rl.isMouseButtonPressed(.left)) held = overlay.sliderUnderMouse(shown.species);
@@ -130,28 +129,29 @@ pub fn main(init: std.process.Init) !void {
 fn exhibitFromArguments(init: std.process.Init) !?Exhibit {
     const arena = init.arena.allocator();
     const arguments = try init.minimal.args.toSlice(arena);
+    if (arguments.len <= 1) return null;
     var stderr_buffer: [1024]u8 = undefined;
     var stderr = std.Io.File.stderr().writer(init.io, &stderr_buffer);
     const complaints = &stderr.interface;
-    if (arguments.len <= 1) return null;
     if (arguments.len > 2) {
         try complaints.print("{s}\n", .{usage});
-        try complaints.flush();
-        std.process.exit(exit_usage);
+        try exitAfter(complaints, exit_usage);
     }
     const path = arguments[1];
     const json = std.Io.Dir.cwd().readFileAlloc(init.io, path, arena, file_size_max) catch |problem| {
         try complaints.print("cannot read {s}: {t}.\n", .{ path, problem });
-        try complaints.flush();
-        std.process.exit(exit_invalid);
+        try exitAfter(complaints, exit_invalid);
     };
     return species_file.load(init.gpa, json, complaints) catch |problem| switch (problem) {
-        error.Refused => {
-            try complaints.flush();
-            std.process.exit(exit_invalid);
-        },
+        error.Refused => try exitAfter(complaints, exit_invalid),
         else => problem,
     };
+}
+
+/// Ends the client once the complaints are out on stderr.
+fn exitAfter(complaints: *std.Io.Writer, code: u8) std.Io.Writer.Error!noreturn {
+    try complaints.flush();
+    std.process.exit(code);
 }
 
 /// Whether `field` moved by `step`, so the plant has to grow again. A refused step leaves the

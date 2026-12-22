@@ -67,18 +67,19 @@ pub fn build(b: *std.Build) !void {
     flora_module.linkSystemLibrary("unwind", .{});
 
     // The rest of what tests headless: they reach the library through `flora` only.
+    const flora_import: []const std.Build.Module.Import = &.{.{ .name = "flora", .module = flora_module }};
     const species_file_module = b.createModule(.{
         .root_source_file = b.path("src/species_file.zig"),
         .target = target,
         .optimize = optimize,
+        .imports = flora_import,
     });
-    species_file_module.addImport("flora", flora_module);
     const sliders_module = b.createModule(.{
         .root_source_file = b.path("src/sliders.zig"),
         .target = target,
         .optimize = optimize,
+        .imports = flora_import,
     });
-    sliders_module.addImport("flora", flora_module);
     // The species files its tests read, which `@embedFile` can't reach outside src/.
     for ([_][]const u8{ "sunflower.json", "every-field.json", "mistakes.json" }) |example| {
         species_file_module.addAnonymousImport(example, .{ .root_source_file = b.path(b.fmt("../examples/{s}", .{example})) });

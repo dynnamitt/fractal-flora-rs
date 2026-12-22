@@ -11,18 +11,20 @@ const class_key = "class";
 /// The module whose other fields depend on its kind.
 const foliage_module = "foliage";
 const kind_key = "kind";
-/// Keys the mesh doesn't need: read, then dropped, as `sampler` does. The client shows no `id`.
-const dropped_keys = [_][]const u8{ "id", "name", "bark", "lineage", "view", "bred" };
+/// The key of the species' own name: text, which the client has no use for.
+const id_key = "id";
+/// Keys the mesh doesn't need: read, then dropped, as `sampler` does.
+const dropped_keys: std.StaticStringMap(void) = .initComptime(.{ .{"name"}, .{"bark"}, .{"lineage"}, .{"view"}, .{"bred"} });
 
-/// The species of a file, and its class, which decides the colour of the stems.
-pub const Loaded = struct { species: *flora.Species, class: flora.Class };
+/// A plant to show: its species, and its class, which decides the colour of the stems.
+pub const Exhibit = struct { species: *flora.Species, class: flora.Class };
 
 /// Why a file gives no species; for `Refused` the reasons are written.
 pub const Error = error{Refused} || std.mem.Allocator.Error || Writer.Error;
 
 /// The species that `json` describes; give it back with `Species.deinit`. A file with mistakes gets
 /// all of them written to `refusals`, one sentence a line; broken JSON gets only the first.
-pub fn load(gpa: std.mem.Allocator, json: []const u8, refusals: *Writer) Error!Loaded {
+pub fn load(gpa: std.mem.Allocator, json: []const u8, refusals: *Writer) Error!Exhibit {
     var arena_state: std.heap.ArenaAllocator = .init(gpa);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -64,53 +66,68 @@ const Setter = struct {
 
     fn setSpecies(setter: *Setter, keys: std.json.ObjectMap) Error!void {
         for (keys.keys(), keys.values()) |key, value| {
-            if (std.mem.eql(u8, key, class_key) or isDropped(key)) continue;
-            if (isModule(key)) {
+            if (std.mem.eql(u8, key, class_key) or dropped_keys.has(key)) continue;
+            if (std.mem.eql(u8, key, id_key)) {
+                if (value != .string and value != .null) try setter.reportValue(key, value);
+            } else if (isModule(key)) {
                 try setter.setModule(key, value);
             } else if (std.mem.findScalar(u8, key, '.') != null) {
                 // `"form.depth": 6` spells a path, but no key of the format has a dot.
                 try setter.report("{s} is not a field.", .{key});
             } else {
-                try setter.setField(key, value);
+                _ = try setter.setField(key, value);
             }
         }
     }
 
     fn setModule(setter: *Setter, module: []const u8, fields: Value) Error!void {
         if (fields == .null) return;
-        if (fields != .object) return setter.report("{s} can't be {f}.", .{ module, std.json.fmt(fields, .{}) });
+        if (fields != .object) return setter.reportValue(module, fields);
         // The kind goes first: one set after another kind's fields is refused. If it is refused
         // itself, the other fields can't be judged.
         const kind = if (std.mem.eql(u8, module, foliage_module)) fields.object.get(kind_key) else null;
         if (kind) |value| {
-            const refused_before = setter.refused;
-            setter.refused = false;
-            defer setter.refused = setter.refused or refused_before;
-            try setter.setField(foliage_module ++ "." ++ kind_key, value);
-            if (setter.refused) return;
+            if (!try setter.setField(foliage_module ++ "." ++ kind_key, value)) return;
         }
         for (fields.object.keys(), fields.object.values()) |key, value| {
             if (kind != null and std.mem.eql(u8, key, kind_key)) continue;
-            try setter.setField(try std.fmt.allocPrint(setter.arena, "{s}.{s}", .{ module, key }), value);
+            _ = try setter.setField(try std.fmt.allocPrint(setter.arena, "{s}.{s}", .{ module, key }), value);
         }
     }
 
-    /// Sets the field at `path`; `null` leaves it to the class.
-    fn setField(setter: *Setter, path: []const u8, value: Value) Error!void {
-        const field = fieldAt(path) orelse return setter.report("{s} is not a field.", .{path});
-        const outcome: ?(flora.Error!void) = switch (value) {
-            .null => return,
-            .bool => |flag| setter.species.setBool(field, flag),
-            .integer => |number| setter.species.setNumber(field, @floatFromInt(number)),
-            .float => |number| setter.species.setNumber(field, number),
-            // An integer too long for i64: every one of them reads as some f64.
-            .number_string => |digits| setter.species.setNumber(field, std.fmt.parseFloat(f64, digits) catch std.math.nan(f64)),
-            .string => |name| if (choiceNamed(name)) |choice| @as(?(flora.Error!void), setter.species.setChoice(field, choice)) else null,
-            .array, .object => null,
+    /// Sets the field at `path`; `null` leaves it to the class. Returns whether it was accepted.
+    fn setField(setter: *Setter, path: []const u8, value: Value) Error!bool {
+        const species = setter.species;
+        const field = fieldAt(path) orelse {
+            try setter.report("{s} is not a field.", .{path});
+            return false;
         };
-        // Without an outcome there was nothing to ask the library: C has no setter for the value.
-        const set = outcome orelse return setter.report("{s} can't be {f}.", .{ path, std.json.fmt(value, .{}) });
-        set catch |problem| try setter.report("{s}", .{setter.species.errorText() orelse @errorName(problem)});
+        const set = switch (value) {
+            .null => return true,
+            .bool => |flag| species.setBool(field, flag),
+            .integer => |number| species.setNumber(field, @floatFromInt(number)),
+            .float => |number| species.setNumber(field, number),
+            // An integer too long for i64; the scanner let only digits through.
+            .number_string => |digits| species.setNumber(field, std.fmt.parseFloat(f64, digits) catch unreachable),
+            .string => |name| species.setChoice(field, choiceNamed(name) orelse {
+                try setter.reportValue(path, value);
+                return false;
+            }),
+            .array, .object => {
+                try setter.reportValue(path, value);
+                return false;
+            },
+        };
+        set catch |problem| {
+            try setter.report("{s}", .{species.errorText() orelse @errorName(problem)});
+            return false;
+        };
+        return true;
+    }
+
+    /// Reports a value the library can't be asked about, as C has no setter for it.
+    fn reportValue(setter: *Setter, path: []const u8, value: Value) Error!void {
+        try setter.report("{s} can't be {f}.", .{ path, std.json.fmt(value, .{}) });
     }
 
     fn report(setter: *Setter, comptime sentence: []const u8, arguments: anytype) Error!void {
@@ -118,11 +135,6 @@ const Setter = struct {
         try setter.refusals.print(sentence ++ "\n", arguments);
     }
 };
-
-fn isDropped(key: []const u8) bool {
-    for (dropped_keys) |dropped| if (std.mem.eql(u8, key, dropped)) return true;
-    return false;
-}
 
 /// Whether `key` holds fields: whether some field's path starts with it and a dot.
 fn isModule(key: []const u8) bool {
@@ -141,25 +153,21 @@ fn fieldAt(path: []const u8) ?flora.Field {
 
 /// Every field's path in the species format, in the order of `Field`: `form.trunkLen` for
 /// `.form_trunk_len`. The header is the one list of fields; this reads it at compile time.
-const field_paths = blk: {
+const field_paths = paths: {
     @setEvalBranchQuota(10_000);
     const fields = std.enums.values(flora.Field);
     var paths: [fields.len][]const u8 = undefined;
     for (&paths, fields) |*path, field| path.* = pathOf(@tagName(field));
-    break :blk paths;
+    break :paths paths;
 };
 
 /// `form.trunkLen` for `form_trunk_len`: the first word is the module, the rest is one camel-case name.
 fn pathOf(comptime name: []const u8) []const u8 {
     comptime {
-        var words = std.mem.splitScalar(u8, name, '_');
-        var path: []const u8 = words.first();
-        var separator: []const u8 = ".";
-        while (words.next()) |word| {
-            const first = if (separator.len > 0) word[0] else std.ascii.toUpper(word[0]);
-            path = path ++ separator ++ .{first} ++ word[1..];
-            separator = "";
-        }
+        const module, const rest = std.mem.cutScalar(u8, name, '_') orelse return name;
+        var words = std.mem.splitScalar(u8, rest, '_');
+        var path: []const u8 = module ++ "." ++ words.first();
+        while (words.next()) |word| path = path ++ .{std.ascii.toUpper(word[0])} ++ word[1..];
         return path;
     }
 }
@@ -169,9 +177,8 @@ fn pathOf(comptime name: []const u8) []const u8 {
 fn choiceNamed(name: []const u8) ?flora.Choice {
     for (std.enums.values(flora.Choice)) |choice| {
         if (choice == .not_a_choice) continue;
-        const tag = @tagName(choice);
-        const word_start = std.mem.findScalarLast(u8, tag, '_').? + 1;
-        if (std.mem.eql(u8, name, tag[word_start..])) return choice;
+        _, const last_word = std.mem.cutScalarLast(u8, @tagName(choice), '_').?;
+        if (std.mem.eql(u8, name, last_word)) return choice;
     }
     return null;
 }
@@ -185,7 +192,7 @@ fn expectRefused(reasons: []const u8, json: []const u8) !void {
 }
 
 /// Loads a species that must have no mistakes.
-fn expectLoaded(json: []const u8) !Loaded {
+fn expectLoaded(json: []const u8) !Exhibit {
     var written: Writer.Allocating = .init(std.testing.allocator);
     defer written.deinit();
     const loaded = load(std.testing.allocator, json, &written.writer);
@@ -275,6 +282,10 @@ test "a value of another type is refused" {
     ,
         \\{"class":"herb","wood":{"domes":1},"form":{"phyllo":"stepped"}}
     );
+}
+
+test "an id is text, though the client doesn't show it" {
+    try expectRefused("id can't be 5.\n", "{\"class\":\"herb\",\"id\":5}");
 }
 
 test "a refused kind stands alone: the fields that need it aren't judged" {
