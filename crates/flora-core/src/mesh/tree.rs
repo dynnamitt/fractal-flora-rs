@@ -21,6 +21,8 @@ type End = &'static [(f64, f64)];
 const POINT: End = &[(0.0, 0.0)];
 /// Cut straight off at the last joint.
 const FLAT: End = &[(0.0, 1.0)];
+/// Cut off past a fork whose leader died, by enough to cover where the side branches start.
+const SNAG: End = &[(0.9, 1.0)];
 /// Rounded off past the last joint, as half a ball.
 const DOME: End = &[(0.0, 1.0), (FRAC_1_SQRT_2, FRAC_1_SQRT_2), (1.0, 0.0)];
 
@@ -33,8 +35,9 @@ struct Outline {
 }
 
 /// The mesh of a tree: one tube along every axis, from the ground or the parent's middle out to its
-/// last leader's end. A living tip closes to a point; a stub, or an axis whose leader died and left
-/// side branches, ends in a flat cap. Soft stems (`wood.domes`) round every end instead.
+/// last leader's end. A living tip closes to a point and a stub ends in a flat cap. So does an axis
+/// whose leader died and left side branches, a little past the fork. Soft stems (`wood.domes`)
+/// round every end instead.
 ///
 /// - `tree`: the tree.
 /// - `resolved`: the species it grew from.
@@ -44,13 +47,7 @@ pub fn of_tree(tree: &Tree, resolved: &Resolved) -> Mesh {
     let trunk_radius = tree.nodes[0].start_radius;
     let tubes = tree.axes().map(|axis| {
         let last = axis[axis.len() - 1];
-        let blunt = last.stub || !tree.kids(last).is_empty();
-        let end = match (resolved.wood.domes, blunt) {
-            (true, _) => DOME,
-            (false, true) => FLAT,
-            (false, false) => POINT,
-        };
-        let outline = without_spares(&outline(&axis, end));
+        let outline = without_spares(&outline(&axis, end_of(last, tree, resolved)));
         let rings = rings(&outline, axis[0].joints[0].frame);
         tube(
             &rings,
@@ -61,6 +58,20 @@ pub fn of_tree(tree: &Tree, resolved: &Resolved) -> Mesh {
     Mesh {
         cards: cards_of(tree, resolved),
         ..Mesh::concat(tubes)
+    }
+}
+
+/// How the axis of a tree ends.
+///
+/// - `last`: the axis' last branch.
+/// - `tree`: the tree.
+/// - `resolved`: the species it grew from.
+fn end_of(last: &Node, tree: &Tree, resolved: &Resolved) -> End {
+    match (resolved.wood.domes, last.stub, tree.kids(last)) {
+        (true, _, _) => DOME,
+        (_, true, _) => FLAT,
+        (_, _, []) => POINT,
+        (_, _, [_, ..]) => SNAG,
     }
 }
 
@@ -188,9 +199,11 @@ fn frames(outline: &[Outline], start: Frame) -> Vec<Frame> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::growth::grow;
     use crate::growth::tests::{species_of, still_tree_of, stubs, tree_of};
     use crate::mesh::obj::to_obj;
     use crate::mesh::tests::{assert_close, assert_well_formed, triangles};
+    use crate::species::load;
     use std::collections::HashSet;
 
     /// A species that only says whether its wood has domes: all a tree's mesh asks of it.
@@ -310,6 +323,60 @@ mod tests {
             .filter(|node| tree.kids(node).is_empty())
             .map(|node| (node.stub, node.end().position.to_f32()));
         tips.for_each(|(stub, tip)| assert_eq!(mesh.positions.contains(&tip), !stub));
+    }
+
+    #[test]
+    fn a_dead_leaders_snag_covers_where_the_side_branches_start() {
+        let maple = load(include_str!("../../tests/species/maple.json")).unwrap();
+        let clearances: Vec<f64> = (0..32)
+            .map(|seed| Resolved {
+                seed,
+                ..maple.clone()
+            })
+            .flat_map(|species| {
+                let tree = grow(&species);
+                let snags = tree.axes().filter_map(|axis| {
+                    let last = axis[axis.len() - 1];
+                    let outline = without_spares(&outline(&axis, end_of(last, &tree, &species)));
+                    let (cap, _) = *rings(&outline, axis[0].joints[0].frame).last()?;
+                    let fork = last.end();
+                    let past = (cap.position - fork.position).dot(fork.frame.tangent);
+                    let highest = highest_base(last, &tree);
+                    (!tree.kids(last).is_empty()).then(|| (past - highest) / last.end_radius)
+                });
+                snags.collect::<Vec<f64>>()
+            })
+            .collect();
+        assert!(clearances.len() > 100);
+        assert!(clearances.iter().all(|&clearance| clearance >= 0.0));
+    }
+
+    /// How far past a fork the first rings of its branches reach, along the branch below it.
+    fn highest_base(node: &Node, tree: &Tree) -> f64 {
+        let along = node.end().frame.tangent;
+        let reach = |kid: &Node| {
+            let lean = kid.joints[0].frame.tangent.dot(along);
+            kid.start_radius * (1.0 - lean * lean).max(0.0).sqrt()
+        };
+        tree.kids(node).iter().map(reach).fold(0.0, f64::max)
+    }
+
+    #[test]
+    fn domes_round_every_end() {
+        let tree =
+            tree_of(r#""form":{"depth":6},"world":{"prune":0.3},"noise":{"death":0.6,"wobble":0}"#);
+        let mesh = of_tree(&tree, &wood(true));
+        let ends: Vec<&Node> = tree.axes().map(|axis| axis[axis.len() - 1]).collect();
+        // Every kind of end is there: stubs, dead leaders and living tips.
+        assert!(ends.iter().any(|node| node.stub));
+        assert!(ends.iter().any(|node| !tree.kids(node).is_empty()));
+        let living = |node: &&&Node| !node.stub && tree.kids(node).is_empty();
+        assert!(ends.iter().any(|node| living(&node)));
+        ends.iter().for_each(|node| {
+            let Joint { position, frame } = node.end();
+            let top = position + frame.tangent * node.end_radius;
+            assert!(mesh.positions.contains(&top.to_f32()), "{node:?}");
+        });
     }
 
     #[test]

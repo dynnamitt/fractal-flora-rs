@@ -56,7 +56,7 @@ reference. Its fields sit in five modules:
 | `form` | the branching: depth, angles, lengths, thickness |
 | `world` | gravity, light and self-pruning |
 | `noise` | how far each plant strays from the rule |
-| `wood` | how branches taper and join |
+| `wood` | how branches taper and end |
 | `foliage` | needles, leaves, both or none |
 
 [`examples/every-field.json`](examples/every-field.json) shows all of them.
