@@ -33,6 +33,8 @@ pub struct Node {
     pub parent: Option<NodeId>,
     /// Its place in the streams: what grows on it draws from here.
     pub(crate) key: BranchKey,
+    /// Whether it carries its parent's axis on. The trunk and every side branch start an axis.
+    pub leads: bool,
     /// How many forks lie between it and the ground.
     pub generation: u32,
     /// Its length, in centimetres.
@@ -94,6 +96,14 @@ impl Tree {
         &self.nodes[node.kids.clone()]
     }
 
+    /// Every axis: a branch that leads nothing on, the leader at its end, that one's leader, and so
+    /// on to the last. Each branch lies on exactly one.
+    pub fn axes(&self) -> impl Iterator<Item = Vec<&Node>> {
+        let leader = |node: &&Node| self.kids(node).first().filter(|kid| kid.leads);
+        let starts = self.nodes.iter().filter(|node| !node.leads);
+        starts.map(move |start| std::iter::successors(Some(start), leader).collect())
+    }
+
     /// Every joint of every branch, breadth first.
     pub fn joints(&self) -> impl Iterator<Item = &Joint> {
         self.nodes.iter().flat_map(|node| &node.joints)
@@ -113,6 +123,8 @@ impl Index<NodeId> for Tree {
 struct Shoot {
     parent: Option<NodeId>,
     key: BranchKey,
+    /// Whether it carries its parent's axis on.
+    leads: bool,
     generation: u32,
     start: Joint,
     length: f64,
@@ -137,6 +149,7 @@ impl Habit<'_> {
         Shoot {
             parent: None,
             key: BranchKey::root(self.species.seed),
+            leads: false,
             generation: 0,
             start: Joint {
                 position: Vec3::default(),
@@ -200,6 +213,7 @@ impl Habit<'_> {
         Shoot {
             parent: Some(id),
             key: bud.key,
+            leads: bud.kid.leads,
             generation: parent.generation + 1,
             start: Joint {
                 position: end.position,
@@ -251,6 +265,7 @@ pub fn grow(resolved: &Resolved) -> Tree {
         nodes.push(Node {
             parent: shoot.parent,
             key: shoot.key,
+            leads: shoot.leads,
             generation: shoot.generation,
             length: shoot.length,
             start_radius: shoot.radius,
@@ -545,6 +560,25 @@ pub(crate) mod tests {
             .iter()
             .map(|node| (node, tree.kids(node)))
             .filter(|(_, kids)| !kids.is_empty())
+    }
+
+    #[test]
+    fn every_branch_lies_on_one_axis_and_only_leaders_carry_one_on() {
+        // Noise at its worst, so that leaders die too and side branches come first at some forks.
+        let tree = tree_of(r#""form":{"depth":7,"kids":3},"noise":{"death":0.9}"#);
+        let axes: Vec<Vec<&Node>> = tree.axes().collect();
+        assert_eq!(axes.iter().map(Vec::len).sum::<usize>(), tree.nodes.len());
+        assert!(axes.iter().any(|axis| axis.len() > 2));
+        axes.iter().for_each(|axis| {
+            assert!(!axis[0].leads);
+            axis.windows(2).for_each(|pair| {
+                assert!(pair[1].leads);
+                assert!(std::ptr::eq(&tree[pair[1].parent.unwrap()], pair[0]));
+                assert_eq!(pair[1].key, pair[0].key.child(0));
+            });
+        });
+        let leaderless = |(_, kids): &(&Node, &[Node])| !kids[0].leads;
+        assert!(forks(&tree).any(|fork| leaderless(&fork)));
     }
 
     #[test]
