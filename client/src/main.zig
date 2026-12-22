@@ -3,7 +3,11 @@ const rl = @import("raylib");
 const ecs = @import("zflecs");
 const sim = @import("sim");
 const flora = @import("flora");
+const sliders = @import("sliders");
+const species_file = @import("species_file");
 const cards = @import("cards.zig");
+const keys = @import("keys.zig");
+const overlay = @import("overlay.zig");
 
 /// The size the window opens with, and the smallest it can be made: the text fits from here up.
 const width = 800;
@@ -11,12 +15,10 @@ const height = 450;
 // Render-only colours (0xRRGGBBAA): the mesh carries part ids, the client picks the colours.
 const background = 0x0E1414FF; // near-black teal
 const herb_stem_rgba = 0x5E8C31FF; // green
-const pine_stem_rgba = 0x785C40FF; // brown
+const wood_stem_rgba = 0x785C40FF; // brown, for every class but a herb
 const head_rgba = 0xE8B21CFF; // sunflower yellow
 const unknown_part_rgba = 0xC8A878FF; // sand, for a part a newer library adds
 const wire_rgba = 0x0E141466;
-const text_rgba = 0xC8A878FF;
-const refused_rgba = 0xE4572EFF;
 
 /// The sunflower, set field by field on a herb.
 const sunflower = [_]struct { flora.Field, f64 }{
@@ -27,16 +29,16 @@ const sunflower = [_]struct { flora.Field, f64 }{
     .{ .foliage_size, 5 },
 };
 
-/// One of the plants to show: its species, and what colour its stems are.
-const Exhibit = struct { species: *flora.Species, stem_rgba: u32 };
+/// One of the plants to show: its species, and its class, which decides the colour of its stems.
+const Exhibit = species_file.Loaded;
 
-/// How far one press of up or down changes `form.trunkLen`, in centimetres: steps of 2 from the
-/// sunflower's 40 reach every even length down to the hard range's 2.
-const trunk_step = 2;
-/// How far one press of left or right changes `form.depth`: one generation of branches.
-const generation_step = 1;
-/// How far one press of S moves `seed`: the next plant of the same species.
-const seed_step = 1;
+/// The one way to call the client; a species file is optional.
+const usage = "usage: flora-client [species.json]";
+// The exit codes `sampler` has for the same mistakes.
+const exit_invalid = 1;
+const exit_usage = 2;
+/// The longest species file that is read: far more than every field takes.
+const file_size_max: std.Io.Limit = .limited(1024 * 1024);
 
 /// Up: meshes are Y up, and the plant turns around this axis.
 const up_axis: rl.Vector3 = .{ .x = 0, .y = 1, .z = 0 };
@@ -47,13 +49,12 @@ const camera_up = 0.6;
 const camera_fovy = 45;
 const grid_slices = 10;
 const grid_spacing = 10; // centimetres
-const font_size_min = 20;
-/// The window's shorter side is this many times the text's height, so the text stays readable on a big screen.
-const lines_per_side = 45;
-const margin = 16;
-const line_buffer_length = 160;
 
-pub fn main() !void {
+pub fn main(init: std.process.Init) !void {
+    // Before the window: a file with mistakes opens none.
+    const from_file = try exhibitFromArguments(init);
+    defer if (from_file) |exhibit| exhibit.species.deinit();
+
     rl.setConfigFlags(.{ .msaa_4x_hint = true, .window_resizable = true });
     rl.initWindow(width, height, "flora-client");
     defer rl.closeWindow();
@@ -66,11 +67,13 @@ pub fn main() !void {
     // A conifer with nothing of its own is a pine.
     const pine = flora.Species.init(.conifer);
     defer pine.deinit();
-    const exhibits = [_]Exhibit{
-        .{ .species = herb, .stem_rgba = herb_stem_rgba },
-        .{ .species = pine, .stem_rgba = pine_stem_rgba },
-    };
+    const built_in = [_]Exhibit{ .{ .species = herb, .class = .herb }, .{ .species = pine, .class = .conifer } };
+    const with_file = [_]Exhibit{from_file orelse built_in[0]} ++ built_in;
+    const exhibits: []const Exhibit = if (from_file == null) &built_in else &with_file;
     var on_show: usize = 0;
+    var menu_open = true;
+    // The slider the mouse holds, by its place in `sliders.all`.
+    var held: ?usize = null;
 
     const card_shader = try cards.CardShader.init();
     defer card_shader.deinit();
@@ -83,25 +86,28 @@ pub fn main() !void {
     sim.register(world);
     const plant = sim.spawnPlant(world);
 
+    // Esc is in the key table like every other key.
+    rl.setExitKey(.null);
     while (!rl.windowShouldClose()) {
-        // Not toggleBorderlessWindowed: under GNOME it never gives the window its old size back.
-        if (rl.isKeyPressed(.f)) rl.toggleFullscreen();
-        const switched = rl.isKeyPressed(.p);
-        if (switched) on_show = (on_show + 1) % exhibits.len;
+        var switched = false;
+        var grew = false;
+        for (keys.bindings) |binding| if (keys.pressed(binding)) switch (binding.action) {
+            .step => |step| grew = stepped(exhibits[on_show].species, step.field, step.by) or grew,
+            .next_exhibit => {
+                on_show = (on_show + 1) % exhibits.len;
+                switched = true;
+            },
+            // Not toggleBorderlessWindowed: under GNOME it never gives the window its old size back.
+            .toggle_fullscreen => rl.toggleFullscreen(),
+            .toggle_menu => menu_open = !menu_open,
+            .quit => return,
+        };
         const shown = exhibits[on_show];
-        // One growing key per frame: up, down, left, right or S.
-        const grew = if (pressed(.up))
-            stepped(shown.species, .form_trunk_len, trunk_step)
-        else if (pressed(.down))
-            stepped(shown.species, .form_trunk_len, -trunk_step)
-        else if (pressed(.right))
-            stepped(shown.species, .form_depth, generation_step)
-        else if (pressed(.left))
-            stepped(shown.species, .form_depth, -generation_step)
-        else if (pressed(.s))
-            stepped(shown.species, .seed, seed_step)
-        else
-            false;
+        // Another plant may not have the slider that was held.
+        if (switched or rl.isMouseButtonReleased(.left)) held = null;
+        if (rl.isMouseButtonPressed(.left)) held = overlay.sliderUnderMouse(shown.species);
+        if (held) |index| grew = sliders.all[index].moveTo(shown.species, overlay.mouseAlong(index, shown.species)) or grew;
+
         if (switched or grew) {
             const next = try Drawing.of(shown);
             drawing.deinit();
@@ -115,13 +121,37 @@ pub fn main() !void {
         defer rl.endDrawing();
         rl.clearBackground(rl.getColor(background));
         drawPlant(camera, drawing, card_shader, ecs.get(world, plant, sim.Plant).?.yaw);
-        drawText(shown.species);
+        overlay.draw(shown.species, menu_open);
     }
 }
 
-/// Whether `key` went down this frame, or repeats while held.
-fn pressed(key: rl.KeyboardKey) bool {
-    return rl.isKeyPressed(key) or rl.isKeyPressedRepeat(key);
+/// The species of the file the command line names, or null when it names none. Bad arguments and a
+/// file that can't be used end the client here, with the reasons on stderr.
+fn exhibitFromArguments(init: std.process.Init) !?Exhibit {
+    const arena = init.arena.allocator();
+    const arguments = try init.minimal.args.toSlice(arena);
+    var stderr_buffer: [1024]u8 = undefined;
+    var stderr = std.Io.File.stderr().writer(init.io, &stderr_buffer);
+    const complaints = &stderr.interface;
+    if (arguments.len <= 1) return null;
+    if (arguments.len > 2) {
+        try complaints.print("{s}\n", .{usage});
+        try complaints.flush();
+        std.process.exit(exit_usage);
+    }
+    const path = arguments[1];
+    const json = std.Io.Dir.cwd().readFileAlloc(init.io, path, arena, file_size_max) catch |problem| {
+        try complaints.print("cannot read {s}: {t}.\n", .{ path, problem });
+        try complaints.flush();
+        std.process.exit(exit_invalid);
+    };
+    return species_file.load(init.gpa, json, complaints) catch |problem| switch (problem) {
+        error.Refused => {
+            try complaints.flush();
+            std.process.exit(exit_invalid);
+        },
+        else => problem,
+    };
 }
 
 /// Whether `field` moved by `step`, so the plant has to grow again. A refused step leaves the
@@ -141,7 +171,7 @@ const Drawing = struct {
         const mesh = exhibit.species.generate();
         defer mesh.deinit();
         return .{
-            .wood = try modelOf(mesh, exhibit.stem_rgba),
+            .wood = try modelOf(mesh, if (exhibit.class == .herb) herb_stem_rgba else wood_stem_rgba),
             .foliage = .init(mesh.cards()),
             .height = heightOf(mesh),
         };
@@ -163,26 +193,6 @@ fn drawPlant(camera: rl.Camera3D, drawing: Drawing, card_shader: cards.CardShade
     rl.drawModelWiresEx(drawing.wood, origin, up_axis, yaw, one, rl.getColor(wire_rgba));
     rl.drawGrid(grid_slices, grid_spacing);
     drawing.foliage.draw(card_shader, rl.math.matrixRotate(up_axis, std.math.degreesToRadians(yaw)));
-}
-
-/// The stem length, the generations, the seed and the keys that change them, the keys for the other
-/// plant and fullscreen, and the last refusal's message along the bottom of the window, whatever its size.
-fn drawText(species: *const flora.Species) void {
-    var line_buffer: [line_buffer_length]u8 = undefined;
-    const lines = std.fmt.bufPrintSentinel(&line_buffer, "form.trunkLen = {d} cm (up/down)  form.depth = {d} (left/right)\nseed = {d} (S)  plant (P)  fullscreen (F)", .{
-        species.getNumber(.form_trunk_len),
-        species.getNumber(.form_depth),
-        species.getNumber(.seed),
-    }, 0) catch "form.trunkLen";
-    const font_size = fontSize();
-    rl.drawText(lines, margin, margin, font_size, rl.getColor(text_rgba));
-    if (species.errorText()) |refused| rl.drawText(refused, margin, rl.getScreenHeight() - margin - font_size, font_size, rl.getColor(refused_rgba));
-}
-
-/// The text's height in pixels: `font_size_min`, or more in a window big enough.
-fn fontSize() i32 {
-    const shorter_side = @min(rl.getScreenWidth(), rl.getScreenHeight());
-    return @max(font_size_min, @divTrunc(shorter_side, lines_per_side));
 }
 
 /// How high `mesh` reaches, wood and foliage.
