@@ -1,0 +1,34 @@
+{
+  "id": "elm",
+  "name": "Elm bonsai, grown by /botanist after a photo",
+  "class": "broadleaf",
+  "seed": 6159,
+  "form": {
+    "depth": 8,
+    "kids": 4,
+    "trunkLen": 11.42,
+    "baseR": 2.881,
+    "angle": 63.357,
+    "deflect": 0.5,
+    "lenLead": 0.709,
+    "lenSide": 0.58,
+    "phyllo": "random",
+    "radSide": 0.3,
+    "curl": 11.134
+  },
+  "world": {
+    "gravity": 0.014,
+    "light": 1.296,
+    "prune": 0.183
+  },
+  "noise": {
+    "wobble": 0.35,
+    "death": 0.204,
+    "lenNoise": 0.082,
+    "jitter": 14.348
+  },
+  "foliage": {
+    "perTip": 14,
+    "size": 2.397
+  }
+}

@@ -12,6 +12,7 @@ A Rust plant generator: a species described in JSON goes in, a low-poly mesh com
 - `client/`: a Zig app (raylib + flecs) copied from the template [zig-rayflecs](https://github.com/dynnamitt/zig-rayflecs); it draws the mesh straight from `flora-ffi`.
 - [fractal_flora-js](https://github.com/dynnamitt/fractal_flora-js) is the **reference only**: read it, never edit it from here. `src/core/schema.js` is the source for every field, range, default, class and message; its design log `start-fractal-growth-lab.md` holds decisions that carry over.
 - GitHub issues steer the work. `docs/superpowers/plans/` holds finished plans, kept as history.
+- `.claude/skills/botanist/`: `/botanist <photo>` grows a species toward a profile photo, and says what the library lacks for it.
 - `book/`: the tutorial book. Its 1st edition is complete and never steers code work; don't read it to plan. Its rules are in `book/CLAUDE.md`, read only when working on the book.
 - Patterns: bonsai-gen-rs's [rust-patterns.md](https://github.com/Webstep/bonsai-gen-rs/blob/main/docs/rust-patterns.md), cited as `[P5]` etc.
 
@@ -25,7 +26,7 @@ A Rust plant generator: a species described in JSON goes in, a low-poly mesh com
 - Low-poly contract: an axis (a branch and the leaders that carry it on) is one tube with 6 segments around, or 3 when it starts under 15% of the trunk's radius. Rings the outline doesn't need are left out, and living tips close to a point; `wood.domes` rounds every end instead. Needles, leaves and buds are cards: 32 bytes each (base point, tip point, width, part, year, shade, fading) in a list beside the triangles, `FloraMesh.cards` in C. The library places them; the client's shader widens each one into a kite of two triangles that faces the camera. The `.obj` gets every card as a flat kite that faces the sky. Meshes are `f32`, Y up, centimetres, counter-clockwise front faces. No colours in the mesh: every vertex carries a part id (`Part`), the OBJ groups faces by part (`g stem`), and the client picks the colours.
 - `flora-ffi` holds no geometry and no validation, and passes no JSON. C builds a species through an opaque `FloraSpecies` (init, set, get, unset, fini, the last error's text), and `flora_gen` is the one way a mesh comes out (given back with `flora_mesh_unload`). Ids cross as `#[repr(transparent)]` newtypes, so any value from C is safe to receive.
 - `include/flora.h` is free to change until the project tags a semver release: signatures, ids and fields can be renamed, reordered or removed, and the client changes with them. Names say exactly what they cover (`set_number`, so a `set_bool` can join it).
-- The client is a demo, so its rules are looser than the library's. It is native only until `flora-ffi` builds to wasm. It takes every mesh from the library, never from an `.obj`. Its species are built in code, or come from a species file, its one optional argument: Zig reads the JSON and sets each field through the C API.
+- The client is a demo, so its rules are looser than the library's. It is native only until `flora-ffi` builds to wasm. It takes every mesh from the library, never from an `.obj`. Its species are built in code, or come from a species file, its one optional argument: Zig reads the JSON and sets each field through the C API. The other way to call it is `--snapshots <folder> <turns> <size> <species.json>...`: no window, one PNG per species with a row of flat side views, for `/botanist` to measure.
 
 ## Style
 
@@ -61,4 +62,5 @@ cd client && zig build test                        # Zig tests (runs cargo for f
 cd client && zig build run                         # the window (raylib needs the X11/GL dev headers)
 cd client && zig build run -- ../examples/sunflower.json # the window, with a species file
 python3 -m unittest discover -s .claude/hooks      # the Claude Code hooks, run as settings.json wires them
+python3 -m unittest discover -s .claude/skills/botanist # /botanist's measuring (numpy, Pillow)
 ```

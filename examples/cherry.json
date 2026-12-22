@@ -1,0 +1,37 @@
+{
+  "id": "cherry",
+  "name": "Cherry bonsai, grown by /botanist after a photo",
+  "class": "broadleaf",
+  "seed": 5620,
+  "form": {
+    "depth": 8,
+    "kids": 2,
+    "trunkLen": 12.351,
+    "baseR": 1.888,
+    "angle": 66.526,
+    "deflect": 1.0,
+    "lenSide": 0.8,
+    "lenLead": 0.646,
+    "curl": 10,
+    "phyllo": "golden",
+    "radSide": 0.609
+  },
+  "world": {
+    "gravity": 0.184,
+    "light": 0.509,
+    "prune": 0.0
+  },
+  "noise": {
+    "jitter": 28.698,
+    "lenNoise": 0.148,
+    "death": 0.063,
+    "wobble": 0.459
+  },
+  "wood": {
+    "taper": "stepped"
+  },
+  "foliage": {
+    "perTip": 15,
+    "size": 1.631
+  }
+}

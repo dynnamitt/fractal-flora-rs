@@ -6,19 +6,17 @@ const flora = @import("flora");
 const sliders = @import("sliders");
 const species_file = @import("species_file");
 const cards = @import("cards.zig");
+const drawings = @import("drawing.zig");
 const keys = @import("keys.zig");
 const overlay = @import("overlay.zig");
+const snapshots = @import("snapshots.zig");
+
+const Drawing = drawings.Drawing;
 
 /// The size the window opens with, and the smallest it can be made: the text fits from here up.
 const width = 800;
 const height = 450;
-// Render-only colours (0xRRGGBBAA): the mesh carries part ids, the client picks the colours.
 const background = 0x0E1414FF; // near-black teal
-const herb_stem_rgba = 0x5E8C31FF; // green
-const wood_stem_rgba = 0x785C40FF; // brown, for every class but a herb
-const head_rgba = 0xE8B21CFF; // sunflower yellow
-const unknown_part_rgba = 0xC8A878FF; // sand, for a part a newer library adds
-const wire_rgba = 0x0E141466;
 
 /// The sunflower, set field by field on a herb.
 const sunflower = [_]struct { flora.Field, f64 }{
@@ -31,16 +29,17 @@ const sunflower = [_]struct { flora.Field, f64 }{
 
 const Exhibit = species_file.Exhibit;
 
-/// The one way to call the client; a species file is optional.
-const usage = "usage: flora-client [species.json]";
+const usage =
+    \\usage: flora-client [species.json]
+    \\       flora-client --snapshots <folder> <turns> <size> <species.json>...
+;
+const snapshots_flag = "--snapshots";
 // The exit codes `sampler` has for the same mistakes.
 const exit_invalid = 1;
 const exit_usage = 2;
 /// The longest species file that is read: far more than every field takes.
 const file_size_max: std.Io.Limit = .limited(1024 * 1024);
 
-/// Up: meshes are Y up, and the plant turns around this axis.
-const up_axis: rl.Vector3 = .{ .x = 0, .y = 1, .z = 0 };
 // The camera looks at half the height of the plant it was set for, from `camera_back` of its height
 // out on x and z and `camera_up` of it up.
 const camera_back = 1.25;
@@ -50,8 +49,15 @@ const grid_slices = 10;
 const grid_spacing = 10; // centimetres
 
 pub fn main(init: std.process.Init) !void {
+    var stderr_buffer: [1024]u8 = undefined;
+    var stderr = std.Io.File.stderr().writer(init.io, &stderr_buffer);
+    const complaints = &stderr.interface;
+    const arguments = (try init.minimal.args.toSlice(init.arena.allocator()))[1..];
+    if (arguments.len > 0 and std.mem.eql(u8, arguments[0], snapshots_flag)) return takeSnapshots(init, arguments[1..], complaints);
+    if (arguments.len > 1) try exitWithUsage(complaints);
+
     // Before the window: a file with mistakes opens none.
-    const from_file = try exhibitFromArguments(init);
+    const from_file = if (arguments.len == 1) try exhibitFrom(init, arguments[0], complaints) else null;
     defer if (from_file) |exhibit| exhibit.species.deinit();
 
     rl.setConfigFlags(.{ .msaa_4x_hint = true, .window_resizable = true });
@@ -124,21 +130,28 @@ pub fn main(init: std.process.Init) !void {
     }
 }
 
-/// The species of the file the command line names, or null when it names none. Bad arguments and a
-/// file that can't be used end the client here, with the reasons on stderr.
-fn exhibitFromArguments(init: std.process.Init) !?Exhibit {
+/// Draws every species file in `arguments` from all sides, into one picture each.
+fn takeSnapshots(init: std.process.Init, arguments: []const [:0]const u8, complaints: *std.Io.Writer) !void {
     const arena = init.arena.allocator();
-    const arguments = try init.minimal.args.toSlice(arena);
-    if (arguments.len <= 1) return null;
-    var stderr_buffer: [1024]u8 = undefined;
-    var stderr = std.Io.File.stderr().writer(init.io, &stderr_buffer);
-    const complaints = &stderr.interface;
-    if (arguments.len > 2) {
-        try complaints.print("{s}\n", .{usage});
-        try exitAfter(complaints, exit_usage);
-    }
-    const path = arguments[1];
-    const json = std.Io.Dir.cwd().readFileAlloc(init.io, path, arena, file_size_max) catch |problem| {
+    if (arguments.len < 4) try exitWithUsage(complaints);
+    const turns = std.fmt.parseInt(u8, arguments[1], 10) catch 0;
+    const size = std.fmt.parseInt(u16, arguments[2], 10) catch 0;
+    if (turns == 0 or size == 0) try exitWithUsage(complaints);
+
+    // Every file is read before the first picture, so one with mistakes stops the run at once.
+    const shots = try arena.alloc(snapshots.Shot, arguments.len - 3);
+    for (shots, arguments[3..]) |*shot, path| shot.* = .{
+        .exhibit = try exhibitFrom(init, path, complaints),
+        .picture_path = try std.fmt.allocPrintSentinel(arena, "{s}/{s}.png", .{ arguments[0], std.fs.path.stem(path) }, 0),
+    };
+    defer for (shots) |shot| shot.exhibit.species.deinit();
+    try snapshots.take(shots, turns, size);
+}
+
+/// The species of the file at `path`. A file that can't be used ends the client here, with the
+/// reasons on stderr.
+fn exhibitFrom(init: std.process.Init, path: []const u8, complaints: *std.Io.Writer) !Exhibit {
+    const json = std.Io.Dir.cwd().readFileAlloc(init.io, path, init.arena.allocator(), file_size_max) catch |problem| {
         try complaints.print("cannot read {s}: {t}.\n", .{ path, problem });
         try exitAfter(complaints, exit_invalid);
     };
@@ -146,6 +159,11 @@ fn exhibitFromArguments(init: std.process.Init) !?Exhibit {
         error.Refused => try exitAfter(complaints, exit_invalid),
         else => problem,
     };
+}
+
+fn exitWithUsage(complaints: *std.Io.Writer) std.Io.Writer.Error!noreturn {
+    try complaints.print("{s}\n", .{usage});
+    try exitAfter(complaints, exit_usage);
 }
 
 /// Ends the client once the complaints are out on stderr.
@@ -161,47 +179,13 @@ fn stepped(species: *flora.Species, field: flora.Field, step: f64) bool {
     return true;
 }
 
-/// A grown plant on the graphics card: its wood, its foliage, and how high it reaches.
-const Drawing = struct {
-    wood: rl.Model,
-    foliage: cards.CardBatch,
-    height: f32,
-
-    fn of(exhibit: Exhibit) !Drawing {
-        const mesh = exhibit.species.generate();
-        defer mesh.deinit();
-        return .{
-            .wood = try modelOf(mesh, if (exhibit.class == .herb) herb_stem_rgba else wood_stem_rgba),
-            .foliage = .init(mesh.cards()),
-            .height = heightOf(mesh),
-        };
-    }
-
-    fn deinit(drawing: Drawing) void {
-        rl.unloadModel(drawing.wood);
-        drawing.foliage.deinit();
-    }
-};
-
 /// The plant turned `yaw` degrees around +Y, with its wires, its foliage and a grid on the ground.
 fn drawPlant(camera: rl.Camera3D, drawing: Drawing, card_shader: cards.CardShader, yaw: f32) void {
     rl.beginMode3D(camera);
     defer rl.endMode3D();
-    const origin: rl.Vector3 = .{ .x = 0, .y = 0, .z = 0 };
-    const one: rl.Vector3 = .{ .x = 1, .y = 1, .z = 1 };
-    rl.drawModelEx(drawing.wood, origin, up_axis, yaw, one, .white);
-    rl.drawModelWiresEx(drawing.wood, origin, up_axis, yaw, one, rl.getColor(wire_rgba));
+    drawing.draw(card_shader, yaw);
+    drawing.drawWires(yaw);
     rl.drawGrid(grid_slices, grid_spacing);
-    drawing.foliage.draw(card_shader, rl.math.matrixRotate(up_axis, std.math.degreesToRadians(yaw)));
-}
-
-/// How high `mesh` reaches, wood and foliage.
-fn heightOf(mesh: flora.Mesh) f32 {
-    const positions = mesh.positions();
-    var top: f32 = 0;
-    for (0..positions.len / 3) |vertex| top = @max(top, positions[vertex * 3 + 1]);
-    for (mesh.cards()) |card| top = @max(top, card.tip[1]);
-    return top;
 }
 
 /// A camera that frames a plant this high: it looks at half its height from out on the diagonal.
@@ -209,52 +193,8 @@ fn cameraFor(plant_height: f32) rl.Camera3D {
     return .{
         .position = .{ .x = plant_height * camera_back, .y = plant_height * camera_up, .z = plant_height * camera_back },
         .target = .{ .x = 0, .y = plant_height / 2, .z = 0 },
-        .up = up_axis,
+        .up = drawings.up_axis,
         .fovy = camera_fovy,
         .projection = .perspective,
     };
-}
-
-/// Copies the triangles of `mesh` into raylib's own memory and uploads them, the stems in `stem_rgba`.
-/// Every triangle gets three vertices of its own: raylib's indices are u16, and a big plant has more
-/// vertices than they can name.
-fn modelOf(mesh: flora.Mesh, stem_rgba: u32) !rl.Model {
-    const positions = mesh.positions();
-    const parts = mesh.parts();
-    const indices = mesh.indices();
-    const vertices = raylibArray(f32, indices.len * 3);
-    const normals = raylibArray(f32, indices.len * 3);
-    const colors = raylibArray(u8, indices.len * 4);
-    for (indices, 0..) |from, to| {
-        vertices[to * 3 ..][0..3].* = positions[from * 3 ..][0..3].*;
-        normals[to * 3 ..][0..3].* = mesh.normals()[from * 3 ..][0..3].*;
-        std.mem.writeInt(u32, colors[to * 4 ..][0..4], partRgba(parts[from], stem_rgba), .big);
-    }
-
-    var raylib_mesh = std.mem.zeroInit(rl.Mesh, .{
-        .vertexCount = @as(c_int, @intCast(indices.len)),
-        .triangleCount = @as(c_int, @intCast(indices.len / 3)),
-        .vertices = vertices.ptr,
-        .normals = normals.ptr,
-        .colors = colors.ptr,
-    });
-    rl.uploadMesh(&raylib_mesh, false);
-    return rl.loadModelFromMesh(raylib_mesh);
-}
-
-/// The colour of a part that has triangles; a part this build doesn't know gets `unknown_part_rgba`.
-fn partRgba(part: flora.Part, stem_rgba: u32) u32 {
-    return switch (part) {
-        .stem => stem_rgba,
-        .head => head_rgba,
-        // Cards: no triangle is one.
-        .needle, .leaf, .bud => unknown_part_rgba,
-        _ => unknown_part_rgba,
-    };
-}
-
-/// `count` items in memory raylib owns, so `unloadModel` frees them.
-fn raylibArray(comptime T: type, count: usize) []T {
-    const items: [*]T = @ptrCast(@alignCast(rl.memAlloc(@intCast(count * @sizeOf(T)))));
-    return items[0..count];
 }

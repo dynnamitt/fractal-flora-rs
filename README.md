@@ -143,6 +143,16 @@ cd client && zig build run -- ../examples/every-field.json
 Sliders set the droop (`world.gravity`) and how much foliage grows: `foliage.density` for needles,
 `foliage.perTip` for leaves.
 
+It also takes pictures without opening a window, one PNG per species with a row of side views:
+
+```sh
+cd client && zig build run -- --snapshots /tmp 24 256 ../examples/sunflower.json   # 24 views, 256 pixels each
+```
+
+In [Claude Code](https://claude.com/claude-code), `/botanist photo.jpg` uses those to grow a species toward a
+profile photo of a plant: it traces the photo, tunes seeds and fields until the gain falls off, and says what
+the library lacks to get closer.
+
 It needs Zig 0.17, Rust, and raylib's X11 and OpenGL headers. On Fedora those are `libX11-devel`,
 `libXrandr-devel`, `libXinerama-devel`, `libXi-devel`, `libXcursor-devel` and `libglvnd-devel`. It runs as a
 native app only, and has been run on Linux.
