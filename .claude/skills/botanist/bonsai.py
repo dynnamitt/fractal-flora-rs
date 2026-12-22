@@ -232,6 +232,17 @@ def field_of(species, path):
     return species.get(module, {}).get(key)
 
 
+def open_mistake(open_fields):
+    """Why these fields can't be open, or None."""
+    wrong = [path for path in open_fields if path.count(".") != 1 or path == "foliage.kind"]
+    return f"{', '.join(wrong)} can't be open: make it another design." if wrong else None
+
+
+def at_the_ends(species, open_fields):
+    """`species` with each open field at each end of its range, or at each of its choices."""
+    return [with_field(species, path, value) for path, allowed in open_fields.items() for value in allowed]
+
+
 def is_range(allowed):
     return len(allowed) == 2 and all(type(end) in (int, float) for end in allowed)
 
@@ -285,10 +296,15 @@ def is_spent(bests):
     return len(bests) > WINDOW and bests[-1] - bests[-1 - WINDOW] < ROUND_GAIN
 
 
-def design_gains(history):
-    """How much each design raised the best score of all, in order; the first counts from 0."""
+def finished_designs(folder):
+    return {int(file.stem.removeprefix("design-")) for file in folder.glob("design-*.json")}
+
+
+def design_gains(history, finished):
+    """How much each design in `finished` raised the best score, in order; the first counts from 0. One
+    that was cut short says nothing about the falloff."""
     ends = [max(row["best"] for row in history if row["design"] == design)
-            for design in sorted({row["design"] for row in history})]
+            for design in sorted({row["design"] for row in history} & set(finished))]
     highest = [0.0, *np.maximum.accumulate(ends).tolist()] if ends else [0.0]
     return [after - before for before, after in zip(highest, highest[1:])]
 
@@ -308,6 +324,12 @@ def tune(folder, rounds):
     first = {"seed": 7} | design["species"]
     open_fields = design.get("open", {})
 
+    if mistake := open_mistake(open_fields):
+        sys.exit(mistake)
+    # A range past the hard one stops here, before it costs a round.
+    with tempfile.TemporaryDirectory() as scratch:
+        snapshots([first, *at_the_ends(first, open_fields)], Path(scratch), turns=1, size=16)
+
     # The first round is the design as it stands, over many seeds.
     species = [first] + [first | {"seed": chance.randrange(SEEDS)} for _ in range(CANDIDATES - 1)]
     parents, bests = [], []
@@ -317,6 +339,8 @@ def tune(folder, rounds):
             found = [{"scores": s, "turn": t, "species": one} for one, (s, t) in zip(species, judged)]
             parents = fittest(parents + found)
             bests.append(parents[0]["scores"]["total"])
+            # Kept every round, so a run that is cut short loses nothing.
+            keep_best(folder, parents[0], number)
             with (folder / "history.jsonl").open("a") as file:
                 file.write(json.dumps({
                     "design": number, "round": round_number, "best": round(bests[-1], 3),
@@ -327,11 +351,10 @@ def tune(folder, rounds):
                 break
             species = [child(chance.choice(parents)["species"], open_fields, chance) for _ in range(CANDIDATES)]
 
-    keep_best(folder, parents[0], number)
     (folder / f"design-{number}.json").write_text(json.dumps(design | {"found": parents[0]}, indent=2) + "\n")
     history = read_history(folder)
     draw_falloff(history, folder / "falloff.png")
-    gains = design_gains(history)
+    gains = design_gains(history, finished_designs(folder))
     print(f"\nDesign {number} {'is spent' if is_spent(bests) else 'ran out of rounds'} at {bests[-1]:.1f}. "
           f"It raised the best of all by {gains[-1]:.1f}.")
     print("Gain of each design:", ", ".join(f"{gain:.1f}" for gain in gains))

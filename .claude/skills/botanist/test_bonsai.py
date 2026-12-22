@@ -78,12 +78,30 @@ class Tuning(unittest.TestCase):
         self.assertTrue(bonsai.is_spent([10, 40] + [40.05] * 7))
 
     def test_the_curve_falls_off_after_two_designs_without_a_gain(self):
+        def gains(*bests, finished=(1, 2, 3, 4)):
+            return bonsai.design_gains(history(*bests), finished)
+
         def history(*bests):
             return [{"design": number, "best": best} for number, best in enumerate(bests, 1)]
 
-        self.assertEqual(bonsai.design_gains(history(40, 55, 50)), [40, 15, 0])
-        self.assertFalse(bonsai.has_fallen_off(bonsai.design_gains(history(40, 55, 50))))
-        self.assertTrue(bonsai.has_fallen_off(bonsai.design_gains(history(40, 55, 50, 55.5))))
+        self.assertEqual(gains(40, 55, 50), [40, 15, 0])
+        self.assertFalse(bonsai.has_fallen_off(gains(40, 55, 50)))
+        self.assertTrue(bonsai.has_fallen_off(gains(40, 55, 50, 55.5)))
+
+    def test_a_design_cut_short_does_not_count_toward_the_falloff(self):
+        history = [{"design": 1, "best": 50}, {"design": 2, "best": 28}, {"design": 3, "best": 50.5}]
+        self.assertEqual(bonsai.design_gains(history, {1, 3}), [50, 0.5])
+        self.assertEqual(bonsai.design_gains(history, set()), [])
+
+    def test_only_fields_of_a_module_can_be_open_and_not_the_foliage_kind(self):
+        self.assertIsNone(bonsai.open_mistake({"form.angle": [30.0, 90.0], "wood.domes": [True, False]}))
+        for path in ("class", "seed", "foliage.kind"):
+            self.assertIn(path, bonsai.open_mistake({path: ["a", "b"]}))
+
+    def test_every_end_of_an_open_field_is_tried(self):
+        ends = bonsai.at_the_ends({"class": "herb"}, {"form.angle": [30.0, 90.0], "form.phyllo": ["golden", "planar"]})
+        self.assertEqual([one["form"] for one in ends],
+                         [{"angle": 30.0}, {"angle": 90.0}, {"phyllo": "golden"}, {"phyllo": "planar"}])
 
 
 if __name__ == "__main__":

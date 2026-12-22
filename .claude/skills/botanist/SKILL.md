@@ -58,13 +58,14 @@ line, the branch that matters, the pads. Then turn it into `<folder>/design.json
   `crates/flora-core/src/species/fields.rs`; the choices are in `kinds.rs`, the classes in `classes.rs`.
 - `open` is what the tuning may move: a range, inside the hard one, or a list of choices. Whole
   numbers at both ends keep the field whole, so write `30.0` for a field that isn't. The seed is always open.
+  Another `class` or `foliage.kind` can't be opened: it's another design.
 - Open what the photo leaves in doubt, and close what it settles. A dozen fields is plenty.
 
 ## 3. Tune, look, redesign
 
 `bonsai.py tune <folder>` grows 32 plants a round, has the client draw each from 24 sides, and keeps the
-closest. It stops by itself when a design is spent. A design may take a few minutes, so run it in the
-background if you have something else to do. Then:
+closest. It stops by itself when a design is spent. A design takes several minutes, so run it in the
+background. One that is cut short keeps its best plant, but doesn't count toward the falloff. Then:
 
 1. Read `best.png` (photo, trace, plant, and what's missing or too much) and the printed proportions.
 2. Judge it as a grower, not as a pixel counter: is the trunk's line there? Is the first branch on the
