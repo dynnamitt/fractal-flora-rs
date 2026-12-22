@@ -66,6 +66,12 @@ class Tuning(unittest.TestCase):
             self.assertIn(one["form"].get("phyllo", "golden"), ("golden", "random"))
         self.assertEqual(len(one["form"]), 4)
 
+    def test_the_parents_are_the_best_of_different_seeds(self):
+        found = [{"scores": {"total": total}, "species": {"seed": seed}}
+                 for total, seed in ((50, 1), (60, 1), (55, 1), (40, 2), (30, 3), (20, 4), (10, 5))]
+        parents = [(one["scores"]["total"], one["species"]["seed"]) for one in bonsai.fittest(found)]
+        self.assertEqual(parents, [(60, 1), (40, 2), (30, 3), (20, 4)])
+
     def test_a_design_is_spent_when_its_last_rounds_gain_nothing(self):
         self.assertFalse(bonsai.is_spent([10, 20, 30]))
         self.assertFalse(bonsai.is_spent([10, 20, 30, 40, 50, 60, 70]))

@@ -264,6 +264,14 @@ def child(parent, open_fields, chance):
     return species
 
 
+def fittest(found):
+    """The best plants, the best first, and only one of each seed: a seed decides how the branches lie,
+    so without that all of them would soon be one plant with small changes."""
+    ranked = sorted(found, key=lambda one: one["scores"]["total"])
+    by_seed = {one["species"]["seed"]: one for one in ranked}
+    return sorted(by_seed.values(), key=lambda one: -one["scores"]["total"])[:PARENTS]
+
+
 # --- The falloff -------------------------------------------------------------------------------
 
 
@@ -307,7 +315,7 @@ def tune(folder, rounds):
         for round_number in range(1, rounds + 1):
             judged = judge(pool, species, target)
             found = [{"scores": s, "turn": t, "species": one} for one, (s, t) in zip(species, judged)]
-            parents = sorted(parents + found, key=lambda one: -one["scores"]["total"])[:PARENTS]
+            parents = fittest(parents + found)
             bests.append(parents[0]["scores"]["total"])
             with (folder / "history.jsonl").open("a") as file:
                 file.write(json.dumps({
