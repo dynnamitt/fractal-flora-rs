@@ -1,0 +1,42 @@
+{
+  "id": "odd-snake",
+  "name": "Odd snake pine, grown by /botanist after bonsai-refs/ref-pine-snake.png, with more droop",
+  "class": "conifer",
+  "seed": 185,
+  "form": {
+    "depth": 4,
+    "kids": 4,
+    "trunkLen": 38,
+    "baseR": 0.815,
+    "minR": 0.02,
+    "angle": 48.101,
+    "lenLead": 0.339,
+    "lenSide": 0.314,
+    "radSide": 0.45,
+    "phyllo": "golden",
+    "curl": 0,
+    "trunkLean": 10.773,
+    "trunkBend": 109.047,
+    "trunkBends": 4.118,
+    "trunkBendRatio": 1.142
+  },
+  "world": {
+    "gravity": 1.1,
+    "light": 0.99,
+    "prune": 0
+  },
+  "noise": {
+    "death": 0.0,
+    "jitter": 8,
+    "wobble": 0.0,
+    "lenNoise": 0.1
+  },
+  "foliage": {
+    "kind": "needles",
+    "len": 7.206,
+    "density": 8.198,
+    "years": 1,
+    "fascicle": 3,
+    "spread": 34.229
+  }
+}
