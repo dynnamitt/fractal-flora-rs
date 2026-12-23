@@ -53,7 +53,7 @@ reference. Its fields sit in five modules:
 
 | Module | What it sets |
 |---|---|
-| `form` | the branching: depth, angles, lengths, thickness |
+| `form` | the branching: depth, angles, lengths, thickness, and how the trunk leans and bends |
 | `world` | gravity, light and self-pruning |
 | `noise` | how far each plant strays from the rule |
 | `wood` | how branches taper and end |
