@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/logo.png" width="360" alt="A pine bonsai with a trunk that winds like a snake, grown from examples/odd-snake.json">
+</p>
+
 # fractal-flora-rs
 
 A Rust library that grows plants. You describe a species, it grows one plant of that species, and you
@@ -53,7 +57,7 @@ reference. Its fields sit in five modules:
 
 | Module | What it sets |
 |---|---|
-| `form` | the branching: depth, angles, lengths, thickness |
+| `form` | the branching: depth, angles, lengths, thickness, and how the trunk leans and bends |
 | `world` | gravity, light and self-pruning |
 | `noise` | how far each plant strays from the rule |
 | `wood` | how branches taper and end |

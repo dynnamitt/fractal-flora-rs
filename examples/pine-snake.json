@@ -1,0 +1,41 @@
+{
+  "id": "pine-snake",
+  "name": "Snake pine bonsai, grown by /botanist after bonsai-refs/ref-pine-snake.png",
+  "class": "conifer",
+  "seed": 4317,
+  "form": {
+    "depth": 5,
+    "kids": 4,
+    "trunkLen": 8.273,
+    "baseR": 1.132,
+    "minR": 0.02,
+    "angle": 45,
+    "lenLead": 0.879,
+    "lenSide": 0.6,
+    "radSide": 0.45,
+    "phyllo": "planar",
+    "curl": 20.999,
+    "trunkLean": 0.0,
+    "trunkBend": 101.063,
+    "trunkBends": 3.391
+  },
+  "world": {
+    "gravity": 0.05,
+    "light": 0.8,
+    "prune": 0.545
+  },
+  "noise": {
+    "death": 0.0,
+    "jitter": 8,
+    "wobble": 0.03,
+    "lenNoise": 0.1
+  },
+  "foliage": {
+    "kind": "needles",
+    "len": 7.206,
+    "density": 4.137,
+    "years": 1,
+    "fascicle": 3,
+    "spread": 30
+  }
+}

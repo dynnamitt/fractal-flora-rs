@@ -1,0 +1,32 @@
+{
+  "id": "maple",
+  "name": "Maple bonsai, grown by /botanist after bonsai-refs/ref-maple-01.png",
+  "class": "broadleaf",
+  "seed": 1844,
+  "form": {
+    "depth": 7,
+    "kids": 3,
+    "trunkLen": 13.254,
+    "baseR": 3.5,
+    "angle": 74.022,
+    "lenSide": 0.59,
+    "lenLead": 0.726,
+    "trunkLean": 6.282,
+    "trunkBend": 25.0,
+    "trunkBends": 2.476,
+    "deflect": 0.599,
+    "phyllo": "golden"
+  },
+  "world": {
+    "gravity": 0.328,
+    "light": 0.688,
+    "prune": 0.017
+  },
+  "noise": {
+    "wobble": 0.104
+  },
+  "foliage": {
+    "perTip": 7,
+    "size": 2.284
+  }
+}

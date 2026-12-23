@@ -1,0 +1,34 @@
+{
+  "id": "pine",
+  "name": "Pine bonsai, grown by /botanist after bonsai-refs/ref-pine-01.png",
+  "class": "conifer",
+  "seed": 9183,
+  "form": {
+    "depth": 7,
+    "kids": 2,
+    "trunkLen": 11.505,
+    "baseR": 3.789,
+    "angle": 76.424,
+    "lenSide": 0.635,
+    "lenLead": 0.753,
+    "trunkLean": 3.702,
+    "trunkBend": -27.614,
+    "trunkBends": 2.382,
+    "phyllo": "golden",
+    "deflect": 0.14
+  },
+  "world": {
+    "gravity": 0.236,
+    "light": 0.353,
+    "prune": 0.191
+  },
+  "noise": {
+    "wobble": 0.394
+  },
+  "foliage": {
+    "len": 5.663,
+    "density": 10.828,
+    "years": 4,
+    "fascicle": 4
+  }
+}

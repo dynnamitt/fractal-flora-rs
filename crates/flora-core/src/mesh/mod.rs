@@ -3,7 +3,7 @@
 //! `f32`, Y up, centimetres, counter-clockwise front faces. No colours: every vertex carries the
 //! [`Part`] it belongs to, and the viewer picks a colour per part.
 
-use crate::growth::grow;
+use crate::growth::trunk::shaped;
 use crate::species::Resolved;
 use crate::species::kinds::Choice;
 use serde::Serialize;
@@ -74,14 +74,14 @@ impl Mesh {
     }
 }
 
-/// The mesh of a species: grown, then drawn. What grows changes from part to part of the book,
+/// The mesh of a species: grown, posed, then drawn. What grows changes from part to part of the book,
 /// this signature doesn't.
 ///
 /// - `resolved`: the species.
 ///
 /// Returns its mesh.
 pub fn generate(resolved: &Resolved) -> Mesh {
-    tree::of_tree(&grow(resolved), resolved)
+    tree::of_tree(&shaped(resolved), resolved)
 }
 
 /// A vertex count or position as a mesh index.
@@ -117,6 +117,20 @@ pub(crate) mod tests {
         let top = mesh.positions.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
         // The stem alone is trunkLen, 40 cm; the branches reach past it.
         assert!(top > 60.0, "{top}");
+    }
+
+    #[test]
+    fn generate_leans_the_trunk() {
+        let lean = |degrees: u32| {
+            let species = format!(
+                r#"{{"class":"conifer","form":{{"trunkLen":40,"kids":3,"depth":1,"trunkLean":{degrees}}},"foliage":{{"kind":"none"}}}}"#
+            );
+            let mesh = generate(&crate::species::load(&species).unwrap());
+            assert_well_formed(&mesh);
+            mesh.positions.iter().map(|p| p[0]).fold(f32::MIN, f32::max)
+        };
+        // The trunk and its leader are 73 cm together, and half of that is how far 30° reaches.
+        assert!(lean(30) > lean(0) + 25.0, "{} and {}", lean(0), lean(30));
     }
 
     /// Asserts `got` is `want` within [`TOLERANCE`].

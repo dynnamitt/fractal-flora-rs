@@ -15,7 +15,7 @@ struct Function {
 }
 
 /// Every function in `portable`, with inputs from the ranges growth uses.
-const FUNCTIONS: [Function; 5] = [
+const FUNCTIONS: [Function; 6] = [
     Function {
         name: "sin",
         ranges: &[(-10.0, 10.0)],
@@ -40,6 +40,11 @@ const FUNCTIONS: [Function; 5] = [
         name: "pow",
         ranges: &[(0.0, 4.0), (-3.0, 3.0)],
         apply: |x| portable::pow(x[0], x[1]),
+    },
+    Function {
+        name: "ln",
+        ranges: &[(0.01, 1.0)],
+        apply: |x| portable::ln(x[0]),
     },
 ];
 

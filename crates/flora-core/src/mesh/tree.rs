@@ -14,17 +14,18 @@ const SPARE: f64 = 0.08;
 /// An axis that starts under this share of the trunk's radius is a twig, with fewer sides.
 const TWIG: f64 = 0.15;
 
+/// How far past a fork whose leader died the wood goes on at least, over its radius there.
+const SNAG: f64 = 0.9;
+
 /// How an axis ends: the outline's points from its last joint on, as shares of the radius there:
 /// how far past the joint, and how thick.
-type End = &'static [(f64, f64)];
+type End = [(f64, f64)];
 /// Narrowed to nothing at the last joint.
-const POINT: End = &[(0.0, 0.0)];
+const POINT: &End = &[(0.0, 0.0)];
 /// Cut straight off at the last joint.
-const FLAT: End = &[(0.0, 1.0)];
-/// Cut off past a fork whose leader died, by enough to cover where the side branches start.
-const SNAG: End = &[(0.9, 1.0)];
+const FLAT: &End = &[(0.0, 1.0)];
 /// Rounded off past the last joint, as half a ball.
-const DOME: End = &[(0.0, 1.0), (FRAC_1_SQRT_2, FRAC_1_SQRT_2), (1.0, 0.0)];
+const DOME: &End = &[(0.0, 1.0), (FRAC_1_SQRT_2, FRAC_1_SQRT_2), (1.0, 0.0)];
 
 /// A point of an axis' outline: where the axis runs, and how thick the wood is there. A last
 /// radius of 0 is a tip.
@@ -44,20 +45,32 @@ struct Outline {
 ///
 /// Returns every axis as one mesh, all of it [`Part::Stem`], with the tree's foliage as its cards.
 pub fn of_tree(tree: &Tree, resolved: &Resolved) -> Mesh {
-    let trunk_radius = tree.nodes[0].start_radius;
-    let tubes = tree.axes().map(|axis| {
-        let last = axis[axis.len() - 1];
-        let outline = without_spares(&outline(&axis, end_of(last, tree, resolved)));
-        let rings = rings(&outline, axis[0].joints[0].frame);
-        tube(
-            &rings,
-            profile_of(axis[0].start_radius, trunk_radius),
-            Part::Stem,
-        )
-    });
+    let tubes = tree.axes().map(|axis| tube_of(&axis, tree, resolved));
     Mesh {
         cards: cards_of(tree, resolved),
         ..Mesh::concat(tubes)
+    }
+}
+
+/// The tube along one axis of a tree.
+///
+/// - `axis`: its branches, from the first out; at least 1.
+/// - `tree`: the tree.
+/// - `resolved`: the species it grew from.
+fn tube_of(axis: &[&Node], tree: &Tree, resolved: &Resolved) -> Mesh {
+    let profile = profile_of(axis[0].start_radius, tree.nodes[0].start_radius);
+    tube(&rings_of(axis, tree, resolved), profile, Part::Stem)
+}
+
+/// The rings of the tube along one axis: the same arguments as [`tube_of`].
+fn rings_of(axis: &[&Node], tree: &Tree, resolved: &Resolved) -> Vec<(Joint, f64)> {
+    let last = axis[axis.len() - 1];
+    let start = axis[0].joints[0].frame;
+    let outline = without_spares(&outline(axis, &end_of(last, tree, resolved)));
+    let rings = rings(&outline, start);
+    match axis[0].parent {
+        None => resting_on_the_ground(rings, start.tangent),
+        Some(_) => rings,
     }
 }
 
@@ -66,13 +79,55 @@ pub fn of_tree(tree: &Tree, resolved: &Resolved) -> Mesh {
 /// - `last`: the axis' last branch.
 /// - `tree`: the tree.
 /// - `resolved`: the species it grew from.
-fn end_of(last: &Node, tree: &Tree, resolved: &Resolved) -> End {
-    match (resolved.wood.domes, last.stub, tree.kids(last)) {
+fn end_of(last: &Node, tree: &Tree, resolved: &Resolved) -> Vec<(f64, f64)> {
+    let end = match (resolved.wood.domes, last.stub, tree.kids(last)) {
         (true, _, _) => DOME,
         (_, true, _) => FLAT,
         (_, _, []) => POINT,
-        (_, _, [_, ..]) => SNAG,
-    }
+        (_, _, sides) => return vec![(snag_past(last, sides), 1.0)],
+    };
+    end.to_vec()
+}
+
+/// How far past its fork a snag is cut off, over its radius: far enough to cover where its side
+/// branches start. One that stands square to it takes the most, as it may on a trunk that bends.
+///
+/// - `last`: the branch whose leader died.
+/// - `sides`: the side branches it has.
+fn snag_past(last: &Node, sides: &[Node]) -> f64 {
+    let along = last.end().frame.tangent;
+    let reach = |side: &Node| {
+        let lean = side.joints[0].frame.tangent.dot(along);
+        side.start_radius * (1.0 - lean * lean).max(0.0).sqrt()
+    };
+    let farthest = sides.iter().map(reach).fold(0.0, f64::max);
+    SNAG.max(farthest / last.end_radius)
+}
+
+/// A trunk's rings, each one that would dip into the ground tilted until it rests on it. A thick
+/// trunk has them where it leaves the ground at a slant.
+///
+/// - `rings`: the rings, the first one on the ground.
+/// - `up`: the way straight up from the ground.
+fn resting_on_the_ground(rings: Vec<(Joint, f64)>, up: Vec3) -> Vec<(Joint, f64)> {
+    let ground = rings[0].0.position;
+    let rested = |(joint, radius): (Joint, f64)| {
+        let height = (joint.position - ground).dot(up);
+        // How far the ring may stand from level: the sine of that angle.
+        let most = (height / radius.max(f64::MIN_POSITIVE)).clamp(0.0, 1.0);
+        let tangent = joint.frame.tangent;
+        let rise = tangent.dot(up);
+        let sideways = tangent - up * rise;
+        let frame = match sideways.normalized() {
+            Some(side) if sideways.length() > most => {
+                let level = up * (1.0 - most * most).sqrt().copysign(rise);
+                Frame::along(level + side * most, joint.frame.normal)
+            }
+            _ => joint.frame,
+        };
+        (Joint { frame, ..joint }, radius)
+    };
+    rings.into_iter().map(rested).collect()
 }
 
 /// What the tube of an axis looks like cut across.
@@ -91,7 +146,7 @@ fn profile_of(radius: f64, trunk_radius: f64) -> Profile {
 ///
 /// - `axis`: its branches, from the first out; at least 1.
 /// - `end`: how it ends.
-fn outline(axis: &[&Node], end: End) -> Vec<Outline> {
+fn outline(axis: &[&Node], end: &End) -> Vec<Outline> {
     let first = Outline {
         position: axis[0].joints[0].position,
         radius: axis[0].start_radius,
@@ -199,10 +254,11 @@ fn frames(outline: &[Outline], start: Frame) -> Vec<Frame> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::growth::grow;
     use crate::growth::tests::{species_of, still_tree_of, stubs, tree_of};
+    use crate::growth::trunk::shaped;
     use crate::mesh::obj::to_obj;
-    use crate::mesh::tests::{assert_close, assert_well_formed, triangles};
+    use crate::mesh::tests::{TOLERANCE, assert_close, assert_well_formed, triangles};
+    use crate::species::fields::Form;
     use crate::species::load;
     use std::collections::HashSet;
 
@@ -212,7 +268,7 @@ mod tests {
     }
 
     /// The outline of a tree's trunk axis, every joint in it.
-    fn trunk_outline(tree: &Tree, end: End) -> Vec<Outline> {
+    fn trunk_outline(tree: &Tree, end: &End) -> Vec<Outline> {
         outline(&tree.axes().next().unwrap(), end)
     }
 
@@ -325,30 +381,128 @@ mod tests {
         tips.for_each(|(stub, tip)| assert_eq!(mesh.positions.contains(&tip), !stub));
     }
 
+    /// A species grown from each of many seeds.
+    fn seeded(species: &Resolved, seeds: u32) -> impl Iterator<Item = Resolved> {
+        (0..seeds).map(|seed| Resolved {
+            seed,
+            ..species.clone()
+        })
+    }
+
+    /// How far each snag of a species reaches past the first rings of its side branches, over the
+    /// snag's radius.
+    fn snag_clearances(species: &Resolved) -> Vec<f64> {
+        let tree = shaped(species);
+        let snags = tree.axes().filter_map(|axis| {
+            let last = axis[axis.len() - 1];
+            let outline = without_spares(&outline(&axis, &end_of(last, &tree, species)));
+            let (cap, _) = *rings(&outline, axis[0].joints[0].frame).last()?;
+            let fork = last.end();
+            let past = (cap.position - fork.position).dot(fork.frame.tangent);
+            let highest = highest_base(last, &tree);
+            (!tree.kids(last).is_empty()).then(|| (past - highest) / last.end_radius)
+        });
+        snags.collect()
+    }
+
     #[test]
     fn a_dead_leaders_snag_covers_where_the_side_branches_start() {
         let maple = load(include_str!("../../tests/species/maple.json")).unwrap();
-        let clearances: Vec<f64> = (0..32)
-            .map(|seed| Resolved {
-                seed,
-                ..maple.clone()
-            })
-            .flat_map(|species| {
-                let tree = grow(&species);
-                let snags = tree.axes().filter_map(|axis| {
-                    let last = axis[axis.len() - 1];
-                    let outline = without_spares(&outline(&axis, end_of(last, &tree, &species)));
-                    let (cap, _) = *rings(&outline, axis[0].joints[0].frame).last()?;
-                    let fork = last.end();
-                    let past = (cap.position - fork.position).dot(fork.frame.tangent);
-                    let highest = highest_base(last, &tree);
-                    (!tree.kids(last).is_empty()).then(|| (past - highest) / last.end_radius)
+        // Three children, so a side branch is thicker than the leader, and a trunk that bends away
+        // from under its side branches until they stand square to it.
+        let shrub =
+            r#"{"class":"shrub","form":{"trunkLean":20,"trunkBend":30},"noise":{"death":0.6}}"#;
+        [maple, load(shrub).unwrap()].iter().for_each(|species| {
+            let clearances: Vec<f64> = seeded(species, 32)
+                .flat_map(|species| snag_clearances(&species))
+                .collect();
+            assert!(clearances.len() > 100);
+            let least = clearances.iter().copied().fold(f64::MAX, f64::min);
+            assert!(least >= -TOLERANCE, "{least}");
+        });
+    }
+
+    /// A species with its trunk leaned and bent, from many seeds.
+    fn bent(json: &str, line: [f64; 4], seeds: u32) -> impl Iterator<Item = Resolved> {
+        let plain = load(json).unwrap();
+        let [trunk_lean, trunk_bend, trunk_bends, trunk_bend_ratio] = line;
+        let form = Form {
+            trunk_lean,
+            trunk_bend,
+            trunk_bends,
+            trunk_bend_ratio,
+            ..plain.form
+        };
+        let species = Resolved { form, ..plain };
+        (0..seeds).map(move |seed| Resolved {
+            seed,
+            ..species.clone()
+        })
+    }
+
+    /// The bent trunks to try: natural ones, and the ends of the hard ranges.
+    const LINES: [[f64; 4]; 7] = [
+        [30.0, 50.0, 1.0, 0.618],
+        [30.0, 40.0, 2.0, 0.618],
+        [30.0, 50.0, 2.0, 1.0],
+        [0.0, -50.0, 3.0, 1.5],
+        [60.0, -110.0, 3.0, 1.0],
+        [60.0, 110.0, 6.0, 2.0],
+        [60.0, 110.0, 2.0, 0.618],
+    ];
+    const THICK: [&str; 3] = [
+        include_str!("../../../../examples/pine.json"),
+        include_str!("../../../../examples/cherry.json"),
+        include_str!("../../../../examples/elm.json"),
+    ];
+
+    /// How far a point lies from the line through a tube's rings.
+    fn from_the_middle(rings: &[(Joint, f64)], point: Vec3) -> f64 {
+        let off = |pair: &[(Joint, f64)]| {
+            let (from, run) = (pair[0].0.position, pair[1].0.position - pair[0].0.position);
+            let share = ((point - from).dot(run) / run.dot(run)).clamp(0.0, 1.0);
+            (point - (from + run * share)).length()
+        };
+        rings.windows(2).map(off).fold(f64::MAX, f64::min)
+    }
+
+    #[test]
+    fn every_side_branch_starts_in_the_middle_of_a_bent_trunk() {
+        THICK.iter().for_each(|json| {
+            LINES.iter().for_each(|&line| {
+                bent(json, line, 48).for_each(|species| {
+                    let tree = shaped(&species);
+                    let axis = tree.axes().next().unwrap();
+                    let rings = rings_of(&axis, &tree, &species);
+                    let forks = axis
+                        .iter()
+                        .filter(|node| tree.kids(node).iter().any(|kid| !kid.leads));
+                    forks.for_each(|node| {
+                        let off = from_the_middle(&rings, node.end().position) / node.end_radius;
+                        assert!(off < 2.0 * SPARE, "{line:?}, seed {}: {off}", species.seed);
+                    });
                 });
-                snags.collect::<Vec<f64>>()
-            })
-            .collect();
-        assert!(clearances.len() > 100);
-        assert!(clearances.iter().all(|&clearance| clearance >= 0.0));
+            });
+        });
+    }
+
+    #[test]
+    fn a_bent_trunk_never_runs_into_the_ground() {
+        THICK.iter().for_each(|json| {
+            LINES.iter().for_each(|&line| {
+                bent(json, line, 48).for_each(|species| {
+                    let tree = shaped(&species);
+                    let axis = tree.axes().next().unwrap();
+                    let trunk = tube_of(&axis, &tree, &species);
+                    let lowest = trunk
+                        .positions
+                        .iter()
+                        .map(|p| p[1])
+                        .fold(f32::MAX, f32::min);
+                    assert!(lowest > -1e-4, "{line:?}, seed {}: {lowest}", species.seed);
+                });
+            });
+        });
     }
 
     /// How far past a fork the first rings of its branches reach, along the branch below it.

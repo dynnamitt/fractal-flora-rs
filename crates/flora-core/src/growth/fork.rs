@@ -141,6 +141,8 @@ fn kid_draws(key: BranchKey) -> impl Iterator<Item = KidDraws> {
 pub struct Bud {
     /// Which child.
     pub kid: Kid,
+    /// Its number among the fork's buds, the leader 0.
+    pub child: u32,
     /// The branch it would become.
     pub key: BranchKey,
     /// Its azimuth around its parent, in radians.
@@ -168,13 +170,14 @@ pub fn buds(
         Phyllo::Planar => 0.0,
         _ => species.noise.jitter,
     };
-    let keys = (0..).map(move |index| key.child(index));
+    let keys = (0..).map(move |child| (child, key.child(child)));
     kids.iter()
         .zip(keys)
         .zip(azimuths(roll(phyllo, last, key), species.form.kids))
         .zip(kid_draws(key))
-        .map(move |(((&kid, key), around), draws)| Bud {
+        .map(move |(((&kid, (child, key)), around), draws)| Bud {
             kid,
+            child,
             key,
             azimuth: around + (draws.azimuth * jitter).to_radians(),
             draws,
