@@ -139,10 +139,11 @@ fn takeSnapshots(init: std.process.Init, arguments: []const [:0]const u8, compla
     const turns = std.fmt.parseInt(u8, arguments[1], 10) catch 0;
     const size = std.fmt.parseInt(u16, arguments[2], 10) catch 0;
     if (turns == 0 or size == 0) try exitWithUsage(complaints);
-    const thins = std.mem.eql(u8, arguments[3], cards_flag);
-    if (thins and arguments.len < 7) try exitWithUsage(complaints);
-    const paths = arguments[if (thins) 6 else 3..];
-    const thinning = if (thins) Thinning.parse(arguments[4], arguments[5]) orelse try exitWithUsage(complaints) else Thinning{};
+    const rest = arguments[3..];
+    const thins = std.mem.eql(u8, rest[0], cards_flag);
+    const paths = if (thins) rest[@min(3, rest.len)..] else rest;
+    if (paths.len == 0) try exitWithUsage(complaints);
+    const thinning: Thinning = if (thins) Thinning.parse(rest[1], rest[2]) orelse try exitWithUsage(complaints) else .{};
 
     // Every file is read before the first picture, so one with mistakes stops the run at once.
     const shots = try arena.alloc(snapshots.Shot, paths.len);

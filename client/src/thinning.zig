@@ -10,7 +10,7 @@ pub const Thinning = struct {
     /// How many times as wide each kept card is.
     widen: f32 = 1,
 
-    /// The thinning that two arguments give, or null when one of them is no number above 0.
+    /// The thinning that two arguments give, or null unless both are finite numbers above 0.
     pub fn parse(one_in: []const u8, widen: []const u8) ?Thinning {
         const thinning: Thinning = .{
             .one_in = std.fmt.parseInt(u32, one_in, 10) catch return null,
@@ -21,7 +21,7 @@ pub const Thinning = struct {
     }
 
     /// The kept cards of `cards`, widened. The caller frees them.
-    pub fn of(thinning: Thinning, gpa: std.mem.Allocator, cards: []const flora.Card) std.mem.Allocator.Error![]flora.Card {
+    pub fn thinned(thinning: Thinning, gpa: std.mem.Allocator, cards: []const flora.Card) std.mem.Allocator.Error![]flora.Card {
         const kept = try gpa.alloc(flora.Card, @divCeil(cards.len, thinning.one_in));
         for (kept, 0..) |*card, index| {
             card.* = cards[index * thinning.one_in];
@@ -31,45 +31,39 @@ pub const Thinning = struct {
     }
 };
 
-test "one card in N is kept, by index from the first, and nothing but its width changes" {
-    const conifer = flora.Species.init(.conifer);
-    defer conifer.deinit();
-    const mesh = conifer.generate();
-    defer mesh.deinit();
-    const all = mesh.cards();
-    const thinning: Thinning = .{ .one_in = 4, .widen = 2.5 };
-    const kept = try thinning.of(std.testing.allocator, all);
-    defer std.testing.allocator.free(kept);
-    // 7309 cards: the last one's index is a multiple of 4 too.
-    try std.testing.expectEqual(1828, kept.len);
-    for (kept, 0..) |card, index| {
-        var expected = all[index * 4];
-        expected.width *= 2.5;
-        try std.testing.expectEqual(expected, card);
+/// Nine cards, told apart by their year; each is as wide as its year and one more.
+const nine_cards = cards: {
+    var cards: [9]flora.Card = @splat(std.mem.zeroes(flora.Card));
+    for (&cards, 0..) |*card, year| {
+        card.year = year;
+        card.width = year + 1;
+    }
+    break :cards cards;
+};
+
+test "one card in N is kept, by index from the first, and widened" {
+    const cases = [_]struct { thinning: Thinning, cards: []const flora.Card, years: []const u8, widths: []const f32 }{
+        .{ .thinning = .{ .one_in = 4, .widen = 2.5 }, .cards = &nine_cards, .years = &.{ 0, 4, 8 }, .widths = &.{ 2.5, 12.5, 22.5 } },
+        // The last card's index is no multiple of 4.
+        .{ .thinning = .{ .one_in = 4 }, .cards = nine_cards[0..8], .years = &.{ 0, 4 }, .widths = &.{ 1, 5 } },
+        .{ .thinning = .{ .one_in = std.math.maxInt(u32) }, .cards = &nine_cards, .years = &.{0}, .widths = &.{1} },
+        .{ .thinning = .{ .one_in = 4 }, .cards = &.{}, .years = &.{}, .widths = &.{} },
+    };
+    for (cases) |case| {
+        const kept = try case.thinning.thinned(std.testing.allocator, case.cards);
+        defer std.testing.allocator.free(kept);
+        try std.testing.expectEqual(case.years.len, kept.len);
+        for (kept, case.years, case.widths) |card, year, width| {
+            try std.testing.expectEqual(year, card.year);
+            try std.testing.expectEqual(width, card.width);
+        }
     }
 }
 
 test "without numbers of its own a thinning leaves every card as it is" {
-    const herb = flora.Species.init(.herb);
-    defer herb.deinit();
-    const mesh = herb.generate();
-    defer mesh.deinit();
-    const kept = try (Thinning{}).of(std.testing.allocator, mesh.cards());
+    const kept = try (Thinning{}).thinned(std.testing.allocator, &nine_cards);
     defer std.testing.allocator.free(kept);
-    try std.testing.expectEqualSlices(flora.Card, mesh.cards(), kept);
-}
-
-test "thinning by more than there are keeps the first card, and no cards stay none" {
-    const herb = flora.Species.init(.herb);
-    defer herb.deinit();
-    const mesh = herb.generate();
-    defer mesh.deinit();
-    const thinning: Thinning = .{ .one_in = std.math.maxInt(u32) };
-    for ([_][]const flora.Card{ mesh.cards(), &.{} }, [_]usize{ 1, 0 }) |cards, count| {
-        const kept = try thinning.of(std.testing.allocator, cards);
-        defer std.testing.allocator.free(kept);
-        try std.testing.expectEqual(count, kept.len);
-    }
+    try std.testing.expectEqualSlices(flora.Card, &nine_cards, kept);
 }
 
 test "a thinning is read from two numbers" {

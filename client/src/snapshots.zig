@@ -15,7 +15,8 @@ const camera_back = 2;
 
 /// Writes one picture for every shot: a row of `turns` square views, `size` pixels a side, each turned
 /// one step further around. In every view the plant stands in the middle, and the view reaches as far
-/// as the plant does, so a view doesn't tell how big the plant is. `thinning` leaves the view as it is.
+/// as the plant does, so a view doesn't tell how big the plant is. A thinned plant is framed like
+/// the whole one.
 pub fn take(gpa: std.mem.Allocator, shots: []const Shot, turns: u8, size: u16, thinning: Thinning) !void {
     rl.setTraceLogLevel(.warning);
     rl.setConfigFlags(.{ .window_hidden = true });

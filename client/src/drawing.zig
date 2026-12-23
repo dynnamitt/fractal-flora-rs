@@ -34,7 +34,7 @@ pub const Drawing = struct {
     pub fn of(gpa: std.mem.Allocator, exhibit: Exhibit, thinning: Thinning) !Drawing {
         const mesh = exhibit.species.generate();
         defer mesh.deinit();
-        const kept = try thinning.of(gpa, mesh.cards());
+        const kept = try thinning.thinned(gpa, mesh.cards());
         defer gpa.free(kept);
         return .{
             .wood = try modelOf(mesh, if (exhibit.class == .herb) herb_stem_rgba else wood_stem_rgba),
