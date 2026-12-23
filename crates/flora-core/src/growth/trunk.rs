@@ -295,7 +295,7 @@ mod tests {
 
     #[test]
     fn a_bend_swings_to_both_sides_of_the_lean() {
-        let line = line(r#""trunkLean":10,"trunkBend":30"#);
+        let line = line(r#""trunkLean":10,"trunkBend":30,"trunkBendRatio":1"#);
         let swings = [(0.0, 40.0), (0.5, -20.0), (1.0, 40.0)];
         swings.iter().for_each(|&(share, want)| {
             let got = line.heading(share).to_degrees();

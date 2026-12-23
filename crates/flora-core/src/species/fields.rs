@@ -187,7 +187,7 @@ fields! {
         trunk_lean "trunkLean": f64 = 0.0, 0..=60;
         trunk_bend "trunkBend": f64 = 0.0, -110..=110;
         trunk_bends "trunkBends": f64 = 2.0, 1..=6;
-        trunk_bend_ratio "trunkBendRatio": f64 = 1.0, 0.5..=2;
+        trunk_bend_ratio "trunkBendRatio": f64 = 0.618, 0.5..=2;
     }
 }
 
@@ -290,7 +290,7 @@ mod tests {
     fn a_trunk_stands_straight_unless_a_species_bends_it() {
         let f = Form::default();
         assert_eq!((f.trunk_lean, f.trunk_bend, f.trunk_bends), (0.0, 0.0, 2.0));
-        assert_eq!(f.trunk_bend_ratio, 1.0);
+        assert_eq!(f.trunk_bend_ratio, 0.618);
         let sparse: SparseForm = serde_json::from_str(
             r#"{"trunkLean":-1,"trunkBend":-111,"trunkBends":0.5,"trunkBendRatio":3}"#,
         )
