@@ -58,16 +58,20 @@ pub fn of_tree(tree: &Tree, resolved: &Resolved) -> Mesh {
 /// - `tree`: the tree.
 /// - `resolved`: the species it grew from.
 fn tube_of(axis: &[&Node], tree: &Tree, resolved: &Resolved) -> Mesh {
+    let profile = profile_of(axis[0].start_radius, tree.nodes[0].start_radius);
+    tube(&rings_of(axis, tree, resolved), profile, Part::Stem)
+}
+
+/// The rings of the tube along one axis: the same arguments as [`tube_of`].
+fn rings_of(axis: &[&Node], tree: &Tree, resolved: &Resolved) -> Vec<(Joint, f64)> {
     let last = axis[axis.len() - 1];
     let start = axis[0].joints[0].frame;
     let outline = without_spares(&outline(axis, &end_of(last, tree, resolved)));
-    let outline = match axis[0].parent {
-        None => clear_of_the_ground(outline, start),
-        Some(_) => outline,
-    };
     let rings = rings(&outline, start);
-    let profile = profile_of(axis[0].start_radius, tree.nodes[0].start_radius);
-    tube(&rings, profile, Part::Stem)
+    match axis[0].parent {
+        None => resting_on_the_ground(rings, start.tangent),
+        Some(_) => rings,
+    }
 }
 
 /// How the axis of a tree ends.
@@ -100,21 +104,30 @@ fn snag_past(last: &Node, sides: &[Node]) -> f64 {
     SNAG.max(farthest / last.end_radius)
 }
 
-/// A trunk's outline without the points so low that the ring there would dip into the ground, as it
-/// may where a thick trunk leaves the ground at a slant.
+/// A trunk's rings, each one that would dip into the ground tilted until it rests on it. A thick
+/// trunk has them where it leaves the ground at a slant.
 ///
-/// - `outline`: at least 2 points, the first on the ground.
-/// - `start`: the frame there, square to the ground.
-fn clear_of_the_ground(outline: Vec<Outline>, start: Frame) -> Vec<Outline> {
-    let from = |second: usize| [&outline[..1], &outline[second..]].concat();
-    let is_clear = |lifted: &Vec<Outline>| {
-        let (ring, frame) = (lifted[1], frames(lifted, start)[1]);
-        let height = (ring.position - lifted[0].position).dot(start.tangent);
-        let slant = frame.tangent.dot(start.tangent);
-        height >= ring.radius * (1.0 - slant * slant).max(0.0).sqrt()
+/// - `rings`: the rings, the first one on the ground.
+/// - `up`: the way straight up from the ground.
+fn resting_on_the_ground(rings: Vec<(Joint, f64)>, up: Vec3) -> Vec<(Joint, f64)> {
+    let ground = rings[0].0.position;
+    let rested = |(joint, radius): (Joint, f64)| {
+        let height = (joint.position - ground).dot(up);
+        // How far the ring may stand from level: the sine of that angle.
+        let most = (height / radius.max(f64::MIN_POSITIVE)).clamp(0.0, 1.0);
+        let tangent = joint.frame.tangent;
+        let rise = tangent.dot(up);
+        let sideways = tangent - up * rise;
+        let frame = match sideways.normalized() {
+            Some(side) if sideways.length() > most => {
+                let level = up * (1.0 - most * most).sqrt().copysign(rise);
+                Frame::along(level + side * most, joint.frame.normal)
+            }
+            _ => joint.frame,
+        };
+        (Joint { frame, ..joint }, radius)
     };
-    let lifted = (1..outline.len()).map(from).find(is_clear);
-    lifted.unwrap_or(outline)
+    rings.into_iter().map(rested).collect()
 }
 
 /// What the tube of an axis looks like cut across.
@@ -409,31 +422,86 @@ mod tests {
         });
     }
 
+    /// A species with its trunk leaned and bent, from many seeds.
+    fn bent(json: &str, line: [f64; 4], seeds: u32) -> impl Iterator<Item = Resolved> {
+        let plain = load(json).unwrap();
+        let [trunk_lean, trunk_bend, trunk_bends, trunk_bend_ratio] = line;
+        let form = Form {
+            trunk_lean,
+            trunk_bend,
+            trunk_bends,
+            trunk_bend_ratio,
+            ..plain.form
+        };
+        let species = Resolved { form, ..plain };
+        (0..seeds).map(move |seed| Resolved {
+            seed,
+            ..species.clone()
+        })
+    }
+
+    /// The bent trunks to try: natural ones, and the ends of the hard ranges.
+    const LINES: [[f64; 4]; 7] = [
+        [30.0, 50.0, 1.0, 0.618],
+        [30.0, 40.0, 2.0, 0.618],
+        [30.0, 50.0, 2.0, 1.0],
+        [0.0, -50.0, 3.0, 1.5],
+        [60.0, -110.0, 3.0, 1.0],
+        [60.0, 110.0, 6.0, 2.0],
+        [60.0, 110.0, 2.0, 0.618],
+    ];
+    const THICK: [&str; 3] = [
+        include_str!("../../../../examples/pine.json"),
+        include_str!("../../../../examples/cherry.json"),
+        include_str!("../../../../examples/elm.json"),
+    ];
+
+    /// How far a point lies from the line through a tube's rings.
+    fn from_the_middle(rings: &[(Joint, f64)], point: Vec3) -> f64 {
+        let off = |pair: &[(Joint, f64)]| {
+            let (from, run) = (pair[0].0.position, pair[1].0.position - pair[0].0.position);
+            let share = ((point - from).dot(run) / run.dot(run)).clamp(0.0, 1.0);
+            (point - (from + run * share)).length()
+        };
+        rings.windows(2).map(off).fold(f64::MAX, f64::min)
+    }
+
     #[test]
-    fn a_thick_bent_trunk_stays_above_the_ground_at_its_foot() {
-        let cherry = include_str!("../../../../examples/cherry.json");
-        let elm = include_str!("../../../../examples/elm.json");
-        [cherry, elm].iter().for_each(|json| {
-            [(20.0, 30.0), (30.0, 50.0), (0.0, -50.0), (60.0, 110.0)]
-                .iter()
-                .for_each(|&(trunk_lean, trunk_bend)| {
-                    let plain = load(json).unwrap();
-                    let species = Resolved {
-                        form: Form {
-                            trunk_lean,
-                            trunk_bend,
-                            ..plain.form
-                        },
-                        ..plain
-                    };
+    fn every_side_branch_starts_in_the_middle_of_a_bent_trunk() {
+        THICK.iter().for_each(|json| {
+            LINES.iter().for_each(|&line| {
+                bent(json, line, 48).for_each(|species| {
+                    let tree = shaped(&species);
+                    let axis = tree.axes().next().unwrap();
+                    let rings = rings_of(&axis, &tree, &species);
+                    let forks = axis
+                        .iter()
+                        .filter(|node| tree.kids(node).iter().any(|kid| !kid.leads));
+                    forks.for_each(|node| {
+                        let off = from_the_middle(&rings, node.end().position) / node.end_radius;
+                        assert!(off < 2.0 * SPARE, "{line:?}, seed {}: {off}", species.seed);
+                    });
+                });
+            });
+        });
+    }
+
+    #[test]
+    fn a_bent_trunk_never_runs_into_the_ground() {
+        THICK.iter().for_each(|json| {
+            LINES.iter().for_each(|&line| {
+                bent(json, line, 48).for_each(|species| {
                     let tree = shaped(&species);
                     let axis = tree.axes().next().unwrap();
                     let trunk = tube_of(&axis, &tree, &species);
-                    // The first ring lies on the ground, the second is the lowest above it.
-                    let second = &trunk.positions[Profile::WOOD.sides()..2 * Profile::WOOD.sides()];
-                    let lowest = second.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
-                    assert!(lowest >= 0.0, "{trunk_lean}, {trunk_bend}: {lowest}");
+                    let lowest = trunk
+                        .positions
+                        .iter()
+                        .map(|p| p[1])
+                        .fold(f32::MAX, f32::min);
+                    assert!(lowest > -1e-4, "{line:?}, seed {}: {lowest}", species.seed);
                 });
+            });
         });
     }
 

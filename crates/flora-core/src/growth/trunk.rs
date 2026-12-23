@@ -14,6 +14,10 @@ use std::f64::consts::{FRAC_PI_3, PI};
 const EVEN: f64 = 1e-9;
 /// The farthest a trunk is turned where it leaves the ground, however strong its lean and bend.
 const FOOT_LIMIT: f64 = FRAC_PI_3;
+/// How much of its length a trunk has risen at least, until it is its own radius above the ground.
+/// A little less than one at [`FOOT_LIMIT`] rises, so that only a trunk that already grew toward
+/// the ground is held up.
+const LEAST_RISE: f64 = 0.4;
 /// How sharply a bent trunk may turn from one step to the next before its steps are split, in
 /// radians: 15°.
 const SHARPEST: f64 = PI / 12.0;
@@ -151,10 +155,35 @@ impl Line {
         }
     }
 
+    /// The bones of a trunk's axis, one for each step, turned back up where the way the trunk grew and
+    /// this line together would take it into the ground.
+    ///
+    /// - `tree`: the tree.
+    fn bones_above_ground(&self, tree: &Tree) -> Vec<Bone> {
+        let steps = trunk_axis(tree).into_iter().flat_map(|node| {
+            let narrowing = (node.end_radius - node.start_radius) / node.steps() as f64;
+            let ends = node.joints.windows(2).zip(1..);
+            ends.map(move |(pair, step)| {
+                let radius = node.start_radius + narrowing * f64::from(step);
+                (pair[1].position - pair[0].position, radius)
+            })
+        });
+        let held_up = |(height, length): &mut (f64, f64),
+                       (bone, (run, radius)): (Bone, (Vec3, f64))| {
+            *length += run.length();
+            let lowest = f64::min(radius, *length * LEAST_RISE);
+            let heading = held_up(bone.heading, run, lowest - *height);
+            *height += run.y * portable::cos(heading) - run.x * portable::sin(heading);
+            Some(Bone { heading, ..bone })
+        };
+        let bones = self.bones(tree, 1).into_iter().zip(steps);
+        bones.scan((0.0, 0.0), held_up).collect()
+    }
+
     /// The pose that bends a tree's trunk along this line. Every side branch turns back where it
     /// starts, so it goes with the trunk and still points the way it has grown.
     fn pose(&self, tree: &Tree) -> Pose {
-        let bones = self.bones(tree, 1);
+        let bones = self.bones_above_ground(tree);
         let turn = |branch: BranchPath, share: f64, angle: f64| Turn {
             branch,
             share,
@@ -176,6 +205,25 @@ impl Line {
         Pose {
             turns: along.chain(back).collect(),
         }
+    }
+}
+
+/// A step's heading, turned no farther from upright than lets the step rise enough.
+///
+/// - `heading`: how far the step is turned from the way it grew, in radians; toward +X is positive.
+/// - `run`: the step as it grew.
+/// - `rise`: how far up it must go at least; below 0 it may go down.
+fn held_up(heading: f64, run: Vec3, rise: f64) -> f64 {
+    // The turn keeps the step's depth, so only what the viewer sees of it can rise.
+    let seen = (run.x * run.x + run.y * run.y).sqrt();
+    if seen == 0.0 {
+        return heading;
+    }
+    let grown = portable::acos((run.y / seen).clamp(-1.0, 1.0)).copysign(run.x);
+    let slant = grown + heading;
+    match seen * portable::cos(slant) >= rise {
+        true => heading,
+        false => portable::acos((rise / seen).clamp(-1.0, 1.0)).copysign(slant) - grown,
     }
 }
 
@@ -414,6 +462,22 @@ mod tests {
             .iter()
             .zip(trunk(&grown))
             .for_each(|(new, old)| assert!((new - old).abs() < TOLERANCE, "{new} not {old}"));
+    }
+
+    #[test]
+    fn a_step_is_held_up_only_as_far_as_it_must() {
+        let run = Vec3::new(1.0, 1.0, 5.0);
+        let rise = |heading: f64| run.rotated(AWAY, heading).y;
+        // It grew 45° toward +X: it still rises after 30° more, but not after 60° or 170°.
+        assert_eq!(held_up(PI / 6.0, run, 0.2), PI / 6.0);
+        [PI / 3.0, 17.0 * PI / 18.0].iter().for_each(|&heading| {
+            let held = held_up(heading, run, 0.2);
+            assert!((rise(held) - 0.2).abs() < TOLERANCE && held < heading);
+        });
+        // One that can't rise enough goes straight up, and one that may sink is left alone.
+        assert!((rise(held_up(0.0, run, 9.0)) - 2.0_f64.sqrt()).abs() < TOLERANCE);
+        assert_eq!(held_up(3.0, run, -9.0), 3.0);
+        assert_eq!(held_up(1.0, Vec3::new(0.0, 0.0, 1.0), 1.0), 1.0);
     }
 
     #[test]
