@@ -3,4 +3,4 @@
 //! one implementation in Rust that every target compiles the same way. Clippy refuses the std
 //! versions (`clippy.toml`, denied in the workspace's `[lints]`). Only the functions growth uses are passed on.
 
-pub use libm::{acos, cos, exp, pow, sin};
+pub use libm::{acos, cos, exp, log as ln, pow, sin};
