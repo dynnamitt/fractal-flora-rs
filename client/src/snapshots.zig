@@ -1,6 +1,8 @@
 //! Pictures of plants for a program to measure: straight from the side, with no perspective, menu, wires
 //! or grid, on a transparent background.
+const std = @import("std");
 const rl = @import("raylib");
+const Thinning = @import("thinning").Thinning;
 const cards = @import("cards.zig");
 const drawings = @import("drawing.zig");
 const species_file = @import("species_file");
@@ -13,8 +15,9 @@ const camera_back = 2;
 
 /// Writes one picture for every shot: a row of `turns` square views, `size` pixels a side, each turned
 /// one step further around. In every view the plant stands in the middle, and the view reaches as far
-/// as the plant does, so a view doesn't tell how big the plant is.
-pub fn take(shots: []const Shot, turns: u8, size: u16) !void {
+/// as the plant does, so a view doesn't tell how big the plant is. A thinned plant is framed like
+/// the whole one, by the tips of its cards: very wide cards can be cut off at the edge of the view.
+pub fn take(gpa: std.mem.Allocator, shots: []const Shot, turns: u8, size: u16, thinning: Thinning) !void {
     rl.setTraceLogLevel(.warning);
     rl.setConfigFlags(.{ .window_hidden = true });
     rl.initWindow(size, size, "flora-client");
@@ -25,7 +28,7 @@ pub fn take(shots: []const Shot, turns: u8, size: u16) !void {
     defer rl.unloadRenderTexture(canvas);
 
     for (shots) |shot| {
-        const drawing = try drawings.Drawing.of(shot.exhibit);
+        const drawing = try drawings.Drawing.of(gpa, shot.exhibit, thinning);
         defer drawing.deinit();
         const picture = rl.genImageColor(@as(i32, turns) * size, size, .blank);
         defer rl.unloadImage(picture);

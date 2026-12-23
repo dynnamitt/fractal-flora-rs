@@ -5,6 +5,7 @@ const sim = @import("sim");
 const flora = @import("flora");
 const sliders = @import("sliders");
 const species_file = @import("species_file");
+const Thinning = @import("thinning").Thinning;
 const cards = @import("cards.zig");
 const drawings = @import("drawing.zig");
 const keys = @import("keys.zig");
@@ -31,9 +32,10 @@ const Exhibit = species_file.Exhibit;
 
 const usage =
     \\usage: flora-client [species.json]
-    \\       flora-client --snapshots <folder> <turns> <size> <species.json>...
+    \\       flora-client --snapshots <folder> <turns> <size> [--cards <one-in> <widen>] <species.json>...
 ;
 const snapshots_flag = "--snapshots";
+const cards_flag = "--cards";
 // The exit codes `sampler` has for the same mistakes.
 const exit_invalid = 1;
 const exit_usage = 2;
@@ -82,7 +84,7 @@ pub fn main(init: std.process.Init) !void {
 
     const card_shader = try cards.CardShader.init();
     defer card_shader.deinit();
-    var drawing = try Drawing.of(exhibits[on_show].?);
+    var drawing = try Drawing.of(init.gpa, exhibits[on_show].?, .{});
     defer drawing.deinit();
     var camera = cameraFor(drawing.height);
 
@@ -114,7 +116,7 @@ pub fn main(init: std.process.Init) !void {
         if (held) |index| grew = sliders.all[index].moveTo(shown.species, overlay.mouseAlong(index, shown.species)) or grew;
 
         if (switched or grew) {
-            const next = try Drawing.of(shown);
+            const next = try Drawing.of(init.gpa, shown, .{});
             drawing.deinit();
             drawing = next;
         }
@@ -137,15 +139,20 @@ fn takeSnapshots(init: std.process.Init, arguments: []const [:0]const u8, compla
     const turns = std.fmt.parseInt(u8, arguments[1], 10) catch 0;
     const size = std.fmt.parseInt(u16, arguments[2], 10) catch 0;
     if (turns == 0 or size == 0) try exitWithUsage(complaints);
+    const rest = arguments[3..];
+    const thins = std.mem.eql(u8, rest[0], cards_flag);
+    const paths = if (thins) rest[@min(3, rest.len)..] else rest;
+    if (paths.len == 0) try exitWithUsage(complaints);
+    const thinning: Thinning = if (thins) Thinning.parse(rest[1], rest[2]) orelse try exitWithUsage(complaints) else .{};
 
     // Every file is read before the first picture, so one with mistakes stops the run at once.
-    const shots = try arena.alloc(snapshots.Shot, arguments.len - 3);
-    for (shots, arguments[3..]) |*shot, path| shot.* = .{
+    const shots = try arena.alloc(snapshots.Shot, paths.len);
+    for (shots, paths) |*shot, path| shot.* = .{
         .exhibit = try exhibitFrom(init, path, complaints),
         .picture_path = try std.fmt.allocPrintSentinel(arena, "{s}/{s}.png", .{ arguments[0], std.fs.path.stem(path) }, 0),
     };
     defer for (shots) |shot| shot.exhibit.species.deinit();
-    try snapshots.take(shots, turns, size);
+    try snapshots.take(init.gpa, shots, turns, size, thinning);
 }
 
 /// The species of the file at `path`. A file that can't be used ends the client here, with the

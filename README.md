@@ -147,6 +147,7 @@ It also takes pictures without opening a window, one PNG per species with a row 
 
 ```sh
 cd client && zig build run -- --snapshots /tmp 24 256 ../examples/sunflower.json   # 24 views, 256 pixels each
+cd client && zig build run -- --snapshots /tmp 24 256 --cards 4 3 ../examples/cherry.json # one card in 4, 3 times as wide
 ```
 
 In [Claude Code](https://claude.com/claude-code), `/botanist photo.jpg` uses those to grow a species toward a
