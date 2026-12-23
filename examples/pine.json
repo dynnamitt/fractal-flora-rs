@@ -14,6 +14,7 @@
     "trunkLean": 3.702,
     "trunkBend": -27.614,
     "trunkBends": 2.382,
+    "trunkBendRatio": 0.618033988749895,
     "phyllo": "golden",
     "deflect": 0.14
   },

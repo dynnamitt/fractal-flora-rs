@@ -1,5 +1,5 @@
-//! The trunk's line: how `form.trunkLean`, `trunkBend` and `trunkBends` shape the trunk and the
-//! leaders that carry it on, as a pose of the grown tree.
+//! The trunk's line: how `form.trunkLean`, `trunkBend`, `trunkBends` and `trunkBendRatio` shape the
+//! trunk and the leaders that carry it on, as a pose of the grown tree.
 
 use super::pose::{BranchPath, Pose, Turn};
 use super::{Node, Tree, grow};
@@ -10,8 +10,8 @@ use crate::species::Resolved;
 use crate::species::fields::Form;
 use std::f64::consts::{FRAC_PI_3, PI};
 
-/// The length of each bend over the one below it: 1/φ, the golden ratio's share.
-const NEXT_BEND: f64 = 0.618_033_988_749_894_9;
+/// A `trunkBendRatio` this near to 1 makes even bends: its logarithm is too small to divide by.
+const EVEN: f64 = 1e-9;
 /// The farthest a trunk is turned where it leaves the ground, however strong its lean and bend.
 const FOOT_LIMIT: f64 = FRAC_PI_3;
 /// How sharply a bent trunk may turn from one step to the next before its steps are split, in
@@ -49,6 +49,8 @@ struct Line {
     bend: f64,
     /// How many times it bows out on its way up.
     bends: f64,
+    /// The length of each bend over the one below it.
+    ratio: f64,
 }
 
 /// One step of the trunk's axis.
@@ -68,17 +70,23 @@ impl Line {
             lean: form.trunk_lean.to_radians(),
             bend: form.trunk_bend.to_radians(),
             bends: form.trunk_bends,
+            ratio: form.trunk_bend_ratio,
         };
         (line.lean != 0.0 || line.bend != 0.0).then_some(line)
     }
 
     /// How many bends lie below a point of the trunk. The bends' lengths are a geometric series, so
-    /// their number is a logarithm of the length.
+    /// their number is a logarithm of the length, unless they are even.
     ///
     /// - `share`: how far up the trunk's whole length, from 0 to 1.
     fn bends_below(&self, share: f64) -> f64 {
-        let past_the_top = portable::pow(NEXT_BEND, self.bends);
-        portable::ln(1.0 - share * (1.0 - past_the_top)) / portable::ln(NEXT_BEND)
+        match (self.ratio - 1.0).abs() < EVEN {
+            true => share * self.bends,
+            false => {
+                let past_the_top = portable::pow(self.ratio, self.bends);
+                portable::ln(1.0 - share * (1.0 - past_the_top)) / portable::ln(self.ratio)
+            }
+        }
     }
 
     /// How far the trunk is turned from the way it grew, in radians; toward +X is positive.
@@ -260,23 +268,35 @@ mod tests {
             .for_each(|heading| assert!((heading - 25.0).abs() < 1e-6, "{headings:?}"));
     }
 
-    #[test]
-    fn each_bend_is_shorter_than_the_one_below_by_the_golden_ratio() {
-        let line = line(r#""trunkBend":30,"trunkBends":3"#);
-        let golden = (5.0_f64.sqrt() - 1.0) / 2.0;
-        let first = 1.0 / (1.0 + golden + golden * golden);
-        let ends = [0.0, first, first * (1.0 + golden), 1.0];
+    /// Checks where each of three bends ends, as shares of the trunk's length.
+    fn assert_bends_end_at(ratio: &str, ends: [f64; 4]) {
+        let line = line(&format!(
+            r#""trunkBend":30,"trunkBends":3,"trunkBendRatio":{ratio}"#
+        ));
         (0..).zip(ends).for_each(|(bends, share)| {
             let below = line.bends_below(share);
-            assert!((below - f64::from(bends)).abs() < TOLERANCE, "{below}");
+            assert!(
+                (below - f64::from(bends)).abs() < 1e-6,
+                "{below} at {share}"
+            );
         });
+    }
+
+    #[test]
+    fn each_bend_is_as_much_longer_than_the_one_below_as_the_ratio_says() {
+        let even = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0];
+        assert_bends_end_at("0.5", [0.0, 4.0 / 7.0, 6.0 / 7.0, 1.0]);
+        assert_bends_end_at("1", even);
+        assert_bends_end_at("2", [0.0, 1.0 / 7.0, 3.0 / 7.0, 1.0]);
+        // Next to 1, where the logarithm gives out, it is as good as even.
+        assert_bends_end_at("1.0000000000000002", even);
+        assert_bends_end_at("1.00000001", even);
     }
 
     #[test]
     fn a_bend_swings_to_both_sides_of_the_lean() {
         let line = line(r#""trunkLean":10,"trunkBend":30"#);
-        let golden = (5.0_f64.sqrt() - 1.0) / 2.0;
-        let swings = [(0.0, 40.0), (golden, -20.0), (1.0, 40.0)];
+        let swings = [(0.0, 40.0), (0.5, -20.0), (1.0, 40.0)];
         swings.iter().for_each(|&(share, want)| {
             let got = line.heading(share).to_degrees();
             assert!((got - want).abs() < 1e-6, "{got} at {share}");

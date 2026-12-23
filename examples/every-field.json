@@ -17,7 +17,8 @@
     "minR": 0.06,
     "trunkLean": 0.0,
     "trunkBend": 0.0,
-    "trunkBends": 2.0
+    "trunkBends": 2.0,
+    "trunkBendRatio": 1.0
   },
   "world": {
     "gravity": 0.9,
