@@ -33,6 +33,8 @@ const CONIFER: ClassRules = ClassRules {
         ("world.gravity", 0.2, 1.5),
         ("world.light", 0.0, 1.2),
         ("form.depth", 4.0, 10.0),
+        ("form.trunkLean", 0.0, 30.0),
+        ("form.trunkBend", -50.0, 50.0),
     ],
     foliage_kinds: &[FoliageKind::Needles, FoliageKind::None],
 };
@@ -48,6 +50,8 @@ const BROADLEAF: ClassRules = ClassRules {
         ("world.gravity", 0.0, 1.2),
         ("world.light", 0.0, 1.2),
         ("form.depth", 5.0, 12.0),
+        ("form.trunkLean", 0.0, 30.0),
+        ("form.trunkBend", -50.0, 50.0),
     ],
     foliage_kinds: &[FoliageKind::Leaves, FoliageKind::None],
 };
@@ -63,6 +67,8 @@ const SHRUB: ClassRules = ClassRules {
         ("world.gravity", 0.0, 1.0),
         ("world.light", 0.0, 1.2),
         ("form.trunkLen", 2.0, 10.0),
+        ("form.trunkLean", 0.0, 45.0),
+        ("form.trunkBend", -50.0, 50.0),
     ],
     foliage_kinds: &[FoliageKind::Leaves, FoliageKind::None],
 };
@@ -79,6 +85,8 @@ const HERB: ClassRules = ClassRules {
         ("world.light", 0.0, 1.5),
         ("form.baseR", 0.1, 1.5),
         ("form.depth", 2.0, 8.0),
+        ("form.trunkLean", 0.0, 45.0),
+        ("form.trunkBend", -50.0, 50.0),
     ],
     foliage_kinds: &[FoliageKind::Leaves, FoliageKind::None],
 };
@@ -285,6 +293,22 @@ mod tests {
             advice.warnings,
             ["form.curl = 20 is outside the natural conifer range -5 – 5."]
         );
+    }
+
+    #[test]
+    fn a_strongly_bent_trunk_warns_in_every_natural_class() {
+        ["conifer", "broadleaf", "shrub", "herb"]
+            .iter()
+            .for_each(|class| {
+                let bent = |lean, bend| {
+                    let form = format!(r#"{{"trunkLean":{lean},"trunkBend":{bend}}}"#);
+                    load(&format!(r#"{{"class":"{class}","form":{form}}}"#)).unwrap()
+                };
+                assert_eq!(advise(&bent(30, -50)), Advice::default(), "{class}");
+                let advice = advise(&bent(50, 60));
+                assert_eq!(advice.warnings.len(), 2, "{class}: {advice:?}");
+                assert_eq!(advice.alien.len(), 2, "{class}: {advice:?}");
+            });
     }
 
     #[test]

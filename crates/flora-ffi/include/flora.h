@@ -63,45 +63,51 @@ typedef uint32_t FloraField;
 #define FloraField_FORM_CURL 10
 // `form.minR`
 #define FloraField_FORM_MIN_R 11
+// `form.trunkLean`
+#define FloraField_FORM_TRUNK_LEAN 12
+// `form.trunkBend`
+#define FloraField_FORM_TRUNK_BEND 13
+// `form.trunkBends`
+#define FloraField_FORM_TRUNK_BENDS 14
 // `world.gravity`
-#define FloraField_WORLD_GRAVITY 12
+#define FloraField_WORLD_GRAVITY 15
 // `world.light`
-#define FloraField_WORLD_LIGHT 13
+#define FloraField_WORLD_LIGHT 16
 // `world.prune`
-#define FloraField_WORLD_PRUNE 14
+#define FloraField_WORLD_PRUNE 17
 // `noise.jitter`
-#define FloraField_NOISE_JITTER 15
+#define FloraField_NOISE_JITTER 18
 // `noise.death`
-#define FloraField_NOISE_DEATH 16
+#define FloraField_NOISE_DEATH 19
 // `noise.lenNoise`
-#define FloraField_NOISE_LEN_NOISE 17
+#define FloraField_NOISE_LEN_NOISE 20
 // `noise.wobble`
-#define FloraField_NOISE_WOBBLE 18
+#define FloraField_NOISE_WOBBLE 21
 // `wood.domes`
-#define FloraField_WOOD_DOMES 19
+#define FloraField_WOOD_DOMES 22
 // `wood.taper`
-#define FloraField_WOOD_TAPER 20
+#define FloraField_WOOD_TAPER 23
 // `foliage.years`
-#define FloraField_FOLIAGE_YEARS 21
+#define FloraField_FOLIAGE_YEARS 24
 // `foliage.fascicle`
-#define FloraField_FOLIAGE_FASCICLE 22
+#define FloraField_FOLIAGE_FASCICLE 25
 // `foliage.len`
-#define FloraField_FOLIAGE_LEN 23
+#define FloraField_FOLIAGE_LEN 26
 // `foliage.density`
-#define FloraField_FOLIAGE_DENSITY 24
+#define FloraField_FOLIAGE_DENSITY 27
 // `foliage.spread`
-#define FloraField_FOLIAGE_SPREAD 25
+#define FloraField_FOLIAGE_SPREAD 28
 // `foliage.buds`
-#define FloraField_FOLIAGE_BUDS 26
+#define FloraField_FOLIAGE_BUDS 29
 // `foliage.perTip`
-#define FloraField_FOLIAGE_PER_TIP 27
+#define FloraField_FOLIAGE_PER_TIP 30
 // `foliage.size`
-#define FloraField_FOLIAGE_SIZE 28
+#define FloraField_FOLIAGE_SIZE 31
 // `seed`: which plant of the species to grow, a whole number.
-#define FloraField_SEED 29
+#define FloraField_SEED 32
 // `foliage.kind`: which foliage fields the species has. Refused while the species sets a field
 // that the new kind doesn't have; `flora_species_unset` takes such a field out.
-#define FloraField_FOLIAGE_KIND 30
+#define FloraField_FOLIAGE_KIND 33
 
 // What a choice field holds. The ids are shared by every choice field, so a taper set on
 // `form.phyllo` is refused.

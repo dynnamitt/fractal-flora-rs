@@ -85,45 +85,51 @@ impl FloraField {
     pub const FORM_CURL: FloraField = FloraField(10);
     /// `form.minR`
     pub const FORM_MIN_R: FloraField = FloraField(11);
+    /// `form.trunkLean`
+    pub const FORM_TRUNK_LEAN: FloraField = FloraField(12);
+    /// `form.trunkBend`
+    pub const FORM_TRUNK_BEND: FloraField = FloraField(13);
+    /// `form.trunkBends`
+    pub const FORM_TRUNK_BENDS: FloraField = FloraField(14);
     /// `world.gravity`
-    pub const WORLD_GRAVITY: FloraField = FloraField(12);
+    pub const WORLD_GRAVITY: FloraField = FloraField(15);
     /// `world.light`
-    pub const WORLD_LIGHT: FloraField = FloraField(13);
+    pub const WORLD_LIGHT: FloraField = FloraField(16);
     /// `world.prune`
-    pub const WORLD_PRUNE: FloraField = FloraField(14);
+    pub const WORLD_PRUNE: FloraField = FloraField(17);
     /// `noise.jitter`
-    pub const NOISE_JITTER: FloraField = FloraField(15);
+    pub const NOISE_JITTER: FloraField = FloraField(18);
     /// `noise.death`
-    pub const NOISE_DEATH: FloraField = FloraField(16);
+    pub const NOISE_DEATH: FloraField = FloraField(19);
     /// `noise.lenNoise`
-    pub const NOISE_LEN_NOISE: FloraField = FloraField(17);
+    pub const NOISE_LEN_NOISE: FloraField = FloraField(20);
     /// `noise.wobble`
-    pub const NOISE_WOBBLE: FloraField = FloraField(18);
+    pub const NOISE_WOBBLE: FloraField = FloraField(21);
     /// `wood.domes`
-    pub const WOOD_DOMES: FloraField = FloraField(19);
+    pub const WOOD_DOMES: FloraField = FloraField(22);
     /// `wood.taper`
-    pub const WOOD_TAPER: FloraField = FloraField(20);
+    pub const WOOD_TAPER: FloraField = FloraField(23);
     /// `foliage.years`
-    pub const FOLIAGE_YEARS: FloraField = FloraField(21);
+    pub const FOLIAGE_YEARS: FloraField = FloraField(24);
     /// `foliage.fascicle`
-    pub const FOLIAGE_FASCICLE: FloraField = FloraField(22);
+    pub const FOLIAGE_FASCICLE: FloraField = FloraField(25);
     /// `foliage.len`
-    pub const FOLIAGE_LEN: FloraField = FloraField(23);
+    pub const FOLIAGE_LEN: FloraField = FloraField(26);
     /// `foliage.density`
-    pub const FOLIAGE_DENSITY: FloraField = FloraField(24);
+    pub const FOLIAGE_DENSITY: FloraField = FloraField(27);
     /// `foliage.spread`
-    pub const FOLIAGE_SPREAD: FloraField = FloraField(25);
+    pub const FOLIAGE_SPREAD: FloraField = FloraField(28);
     /// `foliage.buds`
-    pub const FOLIAGE_BUDS: FloraField = FloraField(26);
+    pub const FOLIAGE_BUDS: FloraField = FloraField(29);
     /// `foliage.perTip`
-    pub const FOLIAGE_PER_TIP: FloraField = FloraField(27);
+    pub const FOLIAGE_PER_TIP: FloraField = FloraField(30);
     /// `foliage.size`
-    pub const FOLIAGE_SIZE: FloraField = FloraField(28);
+    pub const FOLIAGE_SIZE: FloraField = FloraField(31);
     /// `seed`: which plant of the species to grow, a whole number.
-    pub const SEED: FloraField = FloraField(29);
+    pub const SEED: FloraField = FloraField(32);
     /// `foliage.kind`: which foliage fields the species has. Refused while the species sets a field
     /// that the new kind doesn't have; `flora_species_unset` takes such a field out.
-    pub const FOLIAGE_KIND: FloraField = FloraField(30);
+    pub const FOLIAGE_KIND: FloraField = FloraField(33);
 
     /// The field's path, or `None` for an id no field has.
     fn path(self) -> Option<&'static str> {
@@ -132,7 +138,7 @@ impl FloraField {
 }
 
 /// Each field's path, by its `FloraField` id: `FIELD_PATHS[8]` is `form.trunkLen`, `FORM_TRUNK_LEN`.
-const FIELD_PATHS: [&str; 31] = [
+const FIELD_PATHS: [&str; 34] = [
     "form.depth",
     "form.kids",
     "form.phyllo",
@@ -145,6 +151,9 @@ const FIELD_PATHS: [&str; 31] = [
     "form.baseR",
     "form.curl",
     "form.minR",
+    "form.trunkLean",
+    "form.trunkBend",
+    "form.trunkBends",
     "world.gravity",
     "world.light",
     "world.prune",

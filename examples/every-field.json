@@ -14,7 +14,10 @@
     "trunkLen": 16.0,
     "baseR": 4.0,
     "curl": 0.0,
-    "minR": 0.06
+    "minR": 0.06,
+    "trunkLean": 0.0,
+    "trunkBend": 0.0,
+    "trunkBends": 2.0
   },
   "world": {
     "gravity": 0.9,
