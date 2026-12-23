@@ -12,11 +12,13 @@ use std::f64::consts::{FRAC_PI_3, PI};
 
 /// The length of each bend over the one below it: 1/φ, the golden ratio's share.
 const NEXT_BEND: f64 = 0.618_033_988_749_894_9;
-/// The farthest a trunk leans where it leaves the ground, however strong its lean and bend.
+/// The farthest a trunk is turned where it leaves the ground, however strong its lean and bend.
 const FOOT_LIMIT: f64 = FRAC_PI_3;
-/// The sharpest a bent trunk turns from one step to the next, in radians: 15°.
+/// How sharply a bent trunk may turn from one step to the next before its steps are split, in
+/// radians: 15°.
 const SHARPEST: f64 = PI / 12.0;
-/// The most pieces a step of a bent trunk is split into to stay under [`SHARPEST`].
+/// The most pieces a step of a bent trunk is split into. Every natural bend stays under
+/// [`SHARPEST`] with fewer; many strong bends on a short trunk keep some corners.
 const MOST_PIECES: usize = 8;
 /// What a trunk turns around: straight away from the viewer, so that a positive angle goes toward +X.
 const AWAY: Vec3 = Vec3::new(0.0, 0.0, -1.0);
@@ -55,7 +57,7 @@ struct Bone {
     branch: BranchPath,
     /// Its middle, as a share of that branch's length.
     share: f64,
-    /// Which way it points, off from upright, in radians.
+    /// How far it is turned from the way it grew, in radians; toward +X is positive.
     heading: f64,
 }
 
@@ -79,7 +81,7 @@ impl Line {
         portable::ln(1.0 - share * (1.0 - past_the_top)) / portable::ln(NEXT_BEND)
     }
 
-    /// How far the trunk points off from upright, in radians; toward +X is positive.
+    /// How far the trunk is turned from the way it grew, in radians; toward +X is positive.
     ///
     /// - `share`: how far up the trunk's whole length, from 0 to 1.
     fn heading(&self, share: f64) -> f64 {
@@ -120,7 +122,8 @@ impl Line {
         axis.iter().zip(starts).flat_map(on_branch).collect()
     }
 
-    /// A tree whose trunk has enough steps to follow this line without a sharp corner.
+    /// A tree whose trunk has enough steps to follow this line without a sharp corner, as far as
+    /// [`MOST_PIECES`] goes.
     fn smoothed(&self, tree: Tree) -> Tree {
         let is_smooth = |&pieces: &usize| {
             let bones = self.bones(&tree, pieces);
@@ -198,6 +201,7 @@ impl Node {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::growth::MAX_NODES;
     use crate::growth::tests::species_of;
 
     /// Lengths, coordinates and angles agree within this.
@@ -316,6 +320,49 @@ mod tests {
                 assert!((new.frame.normal - old.frame.normal).length() < TOLERANCE);
             });
         });
+    }
+
+    #[test]
+    fn side_branches_keep_their_direction_where_the_leader_died() {
+        let species = |fields: &str| {
+            species_of(&format!(
+                r#""form":{{"depth":6,"kids":3{fields}}},"noise":{{"death":0.9}}"#
+            ))
+        };
+        let leaderless = |seed| {
+            let tree = grow(&Resolved {
+                seed,
+                ..species("")
+            });
+            let axis = trunk_axis(&tree);
+            !tree.kids(axis[axis.len() - 1]).is_empty()
+        };
+        let seeds: Vec<u32> = (0..64).filter(|&seed| leaderless(seed)).collect();
+        assert!(seeds.len() > 5);
+        seeds.iter().for_each(|&seed| {
+            let of = |fields| Resolved {
+                seed,
+                ..species(fields)
+            };
+            let bent = shaped(&of(r#","trunkLean":20,"trunkBend":60"#));
+            let grown = grow(&of(""));
+            sides(&bent)
+                .iter()
+                .zip(sides(&grown))
+                .for_each(|(new, old)| {
+                    let turned = new.joints[0].frame.tangent - old.joints[0].frame.tangent;
+                    assert!(turned.length() < TOLERANCE, "seed {seed}");
+                });
+        });
+    }
+
+    #[test]
+    fn a_tree_cut_off_at_the_cap_still_says_so_when_it_is_bent() {
+        let tree = shaped(&species_of(
+            r#""form":{"depth":12,"kids":8,"baseR":8,"minR":0.02,"trunkBend":40}"#,
+        ));
+        assert!(tree.capped);
+        assert_eq!(tree.nodes.len(), MAX_NODES);
     }
 
     #[test]
