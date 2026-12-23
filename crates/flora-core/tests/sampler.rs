@@ -1,5 +1,8 @@
 //! `sampler` end to end: arguments in, stdout, stderr and the exit code out.
 
+use flora_core::mesh::generate;
+use flora_core::mesh::obj::to_obj;
+use flora_core::species::load;
 use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::process::Command;
@@ -40,6 +43,16 @@ fn copy_to_tmp(folder: &str, source: &str, name: &str) -> PathBuf {
     let copy = folder.join(name);
     std::fs::copy(source, &copy).expect("copy input");
     copy
+}
+
+#[test]
+fn the_mesh_file_has_the_bent_trunk() {
+    let species = copy_to_tmp("leaning", &input("leaning.json"), "leaning.json");
+    let (code, _, err) = run(&[&species]);
+    assert_eq!(code, 0, "{err}");
+    let resolved = load(&std::fs::read_to_string(&species).unwrap()).unwrap();
+    let written = std::fs::read_to_string(species.with_extension("obj")).unwrap();
+    assert!(written == to_obj(&generate(&resolved).with_flat_cards()));
 }
 
 #[test]

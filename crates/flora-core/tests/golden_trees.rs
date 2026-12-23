@@ -5,6 +5,7 @@ mod common;
 use common::species;
 use flora_core::foliage::{MAX_CARDS, cards_of};
 use flora_core::growth::bounds::Bounds;
+use flora_core::growth::trunk::shaped;
 use flora_core::growth::{MAX_NODES, Node, Tree, grow};
 use flora_core::maths::frame::Joint;
 use flora_core::mesh::card::Card;
@@ -44,7 +45,7 @@ struct Summary {
 
 /// A tree and its mesh.
 fn grown(resolved: &Resolved) -> (Tree, Mesh) {
-    let tree = grow(resolved);
+    let tree = shaped(resolved);
     let mesh = of_tree(&tree, resolved);
     (tree, mesh)
 }
@@ -88,7 +89,7 @@ struct FoliageSummary {
 }
 
 fn foliage_summary(resolved: &Resolved) -> FoliageSummary {
-    let cards = cards_of(&grow(resolved), resolved);
+    let cards = cards_of(&shaped(resolved), resolved);
     let count = |part| cards.iter().filter(|card| card.part == part).count();
     FoliageSummary {
         needles: count(Part::Needle),

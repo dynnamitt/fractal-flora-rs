@@ -6,6 +6,7 @@ pub(crate) mod fork;
 pub mod pose;
 mod prune;
 pub mod rank;
+pub mod trunk;
 pub mod world;
 
 use crate::maths::frame::{Frame, Joint};

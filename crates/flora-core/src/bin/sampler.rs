@@ -2,7 +2,8 @@
 //! writes its mesh as `.obj` beside it.
 
 use flora_core::foliage::MAX_CARDS;
-use flora_core::growth::{MAX_NODES, grow};
+use flora_core::growth::MAX_NODES;
+use flora_core::growth::trunk::shaped;
 use flora_core::mesh::obj::to_obj;
 use flora_core::mesh::tree::of_tree;
 use flora_core::species::classes::advise;
@@ -70,7 +71,7 @@ fn run(args: &[OsString]) -> Result<Sampled, (u8, String)> {
         .map_err(|e| (EXIT_INVALID, format!("cannot read {shown}: {e}.")))?;
     let resolved = load(&json).map_err(|e| (EXIT_INVALID, e.to_string()))?;
     let advice = advise(&resolved);
-    let tree = grow(&resolved);
+    let tree = shaped(&resolved);
     let grown = of_tree(&tree, &resolved);
     let foliage_cut_off = (grown.cards.len() == MAX_CARDS).then(|| {
         format!(
