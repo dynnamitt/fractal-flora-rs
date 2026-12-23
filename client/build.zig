@@ -80,6 +80,12 @@ pub fn build(b: *std.Build) !void {
         .optimize = optimize,
         .imports = flora_import,
     });
+    const thinning_module = b.createModule(.{
+        .root_source_file = b.path("src/thinning.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = flora_import,
+    });
     // The species files its tests read, which `@embedFile` can't reach outside src/.
     for ([_][]const u8{ "sunflower.json", "every-field.json", "mistakes.json" }) |example| {
         species_file_module.addAnonymousImport(example, .{ .root_source_file = b.path(b.fmt("../examples/{s}", .{example})) });
@@ -97,6 +103,7 @@ pub fn build(b: *std.Build) !void {
     app_module.addImport("flora", flora_module);
     app_module.addImport("species_file", species_file_module);
     app_module.addImport("sliders", sliders_module);
+    app_module.addImport("thinning", thinning_module);
 
     const exe = b.addExecutable(.{ .name = "flora-client", .root_module = app_module });
     b.installArtifact(exe);
@@ -108,7 +115,7 @@ pub fn build(b: *std.Build) !void {
     // Filters are compile-time in Zig: zig build test -Dtest-filter="<substring>"
     const test_filters = b.option([]const []const u8, "test-filter", "Only run tests whose name contains this") orelse &.{};
     const test_step = b.step("test", "Run unit tests (headless)");
-    for ([_]*std.Build.Module{ sim_module, flora_module, species_file_module, sliders_module }) |module| {
+    for ([_]*std.Build.Module{ sim_module, flora_module, species_file_module, sliders_module, thinning_module }) |module| {
         const tests = b.addTest(.{ .root_module = module, .filters = test_filters });
         test_step.dependOn(&b.addRunArtifact(tests).step);
     }

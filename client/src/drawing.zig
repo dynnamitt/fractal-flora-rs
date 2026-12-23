@@ -3,6 +3,7 @@ const std = @import("std");
 const rl = @import("raylib");
 const flora = @import("flora");
 const species_file = @import("species_file");
+const Thinning = @import("thinning").Thinning;
 const cards = @import("cards.zig");
 
 const Exhibit = species_file.Exhibit;
@@ -28,12 +29,16 @@ pub const Drawing = struct {
     /// How far it reaches from where it stands: up, down, or out to a side.
     reach: f32,
 
-    pub fn of(exhibit: Exhibit) !Drawing {
+    /// Grows the exhibit and uploads it, with its cards thinned. `height` and `reach` are the whole
+    /// plant's, so a thinned one is seen at the same scale.
+    pub fn of(gpa: std.mem.Allocator, exhibit: Exhibit, thinning: Thinning) !Drawing {
         const mesh = exhibit.species.generate();
         defer mesh.deinit();
+        const kept = try thinning.of(gpa, mesh.cards());
+        defer gpa.free(kept);
         return .{
             .wood = try modelOf(mesh, if (exhibit.class == .herb) herb_stem_rgba else wood_stem_rgba),
-            .foliage = .init(mesh.cards()),
+            .foliage = .init(kept),
             .height = heightOf(mesh),
             .reach = reachOf(mesh),
         };
