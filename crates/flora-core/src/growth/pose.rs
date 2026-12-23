@@ -79,38 +79,32 @@ impl Tree {
         if turns.is_empty() {
             return self.clone();
         }
-        let count = self.nodes.len();
-        let start = (Vec::with_capacity(count), Vec::with_capacity(count));
         // A parent comes before its children, so the motion at its end is always known first.
-        let (nodes, _) = self.nodes.iter().enumerate().fold(
-            start,
-            |(mut nodes, mut ends): (Vec<Node>, Vec<Motion>), (index, node)| {
-                let carried = node
-                    .parent
-                    .map_or(Motion::STILL, |NodeId(parent)| ends[parent]);
+        let posed = self.nodes.iter().enumerate().fold(
+            Vec::with_capacity(self.nodes.len()),
+            |mut posed: Vec<(Node, Motion)>, (index, node)| {
+                let carried = match node.parent {
+                    Some(NodeId(parent)) => posed[parent].1,
+                    None => Motion::STILL,
+                };
                 let turns = turns.get(&NodeId(index)).map_or(&[][..], Vec::as_slice);
-                let (joints, end) = node.posed(carried, turns);
-                nodes.push(Node {
-                    joints,
-                    ..node.clone()
-                });
-                ends.push(end);
-                (nodes, ends)
+                posed.push(node.posed(carried, turns));
+                posed
             },
         );
         Tree {
-            nodes,
+            nodes: posed.into_iter().map(|(node, _)| node).collect(),
             capped: self.capped,
         }
     }
 }
 
 impl Node {
-    /// Its joints when its bones are turned, and the motion of its end.
+    /// This branch with its bones turned, and the motion of its end.
     ///
     /// - `carried`: the motion of its parent's end.
     /// - `turns`: the turns on this branch.
-    fn posed(&self, carried: Motion, turns: &[&Turn]) -> (Vec<Joint>, Motion) {
+    fn posed(&self, carried: Motion, turns: &[&Turn]) -> (Node, Motion) {
         let motions: Vec<Motion> = (0..self.steps())
             .scan(carried, |motion, step| {
                 let pivot = self.joints[step].position;
@@ -135,7 +129,11 @@ impl Node {
             .zip(&self.joints[1..])
             .map(|(motion, &joint)| motion.joint(joint));
         let joints = std::iter::once(Joint { frame, ..start }).chain(steps);
-        (joints.collect(), motions[motions.len() - 1])
+        let posed = Node {
+            joints: joints.collect(),
+            ..self.clone()
+        };
+        (posed, motions[motions.len() - 1])
     }
 }
 
@@ -191,30 +189,23 @@ mod tests {
         let posed = tree.posed(&pose(&[turn(&branch.0, 0.6, axis, FRAC_PI_3)]));
         let pivot = tree[id].joints[step].position;
         let turned = |point: Vec3| pivot + (point - pivot).rotated(axis, FRAC_PI_3);
-        let mut carried = 0;
-        tree.nodes.iter().zip(&posed.nodes).for_each(|(old, new)| {
-            old.joints
-                .iter()
-                .zip(&new.joints)
-                .enumerate()
-                .for_each(|(joint, (from, to))| {
-                    let beyond = match std::ptr::eq(old, &tree[id]) {
-                        true => joint > step,
-                        false => grows_on(&tree, old, id),
-                    };
-                    let (place, way) = match beyond {
-                        true => (
-                            turned(from.position),
-                            from.frame.tangent.rotated(axis, FRAC_PI_3),
-                        ),
-                        false => (from.position, from.frame.tangent),
-                    };
-                    carried += usize::from(beyond);
-                    assert!((to.position - place).length() < TOLERANCE, "{old:?}");
-                    assert!((to.frame.tangent - way).length() < TOLERANCE, "{old:?}");
-                });
+        // Every joint before and after, and whether it lies beyond the bone's start.
+        let joints = tree.nodes.iter().zip(&posed.nodes).flat_map(|(old, new)| {
+            let (on_it, carried) = (std::ptr::eq(old, &tree[id]), grows_on(&tree, old, id));
+            let pairs = old.joints.iter().zip(&new.joints).enumerate();
+            pairs.map(move |(joint, (from, to))| (from, to, carried && (!on_it || joint > step)))
         });
-        assert!(carried > 10);
+        let (beyond, below): (Vec<_>, Vec<_>) = joints.partition(|&(_, _, beyond)| beyond);
+        assert!(beyond.len() > 10 && below.len() > 10);
+        beyond.iter().for_each(|(from, to, _)| {
+            let way = from.frame.tangent.rotated(axis, FRAC_PI_3);
+            assert!((to.position - turned(from.position)).length() < TOLERANCE);
+            assert!((to.frame.tangent - way).length() < TOLERANCE);
+        });
+        below.iter().for_each(|(from, to, _)| {
+            assert!((to.position - from.position).length() < TOLERANCE);
+            assert!((to.frame.tangent - from.frame.tangent).length() < TOLERANCE);
+        });
     }
 
     #[test]
