@@ -3,6 +3,7 @@
 
 pub mod bounds;
 pub(crate) mod fork;
+pub mod pose;
 mod prune;
 pub mod rank;
 pub mod world;
@@ -33,6 +34,8 @@ pub struct Node {
     pub parent: Option<NodeId>,
     /// Its place in the streams: what grows on it draws from here.
     pub(crate) key: BranchKey,
+    /// Which child of its parent it is, the leader 0; dead buds keep their numbers. The trunk is 0.
+    pub child: u32,
     /// Whether it carries its parent's axis on. The trunk and every side branch start an axis.
     pub leads: bool,
     /// How many forks lie between it and the ground.
@@ -62,12 +65,17 @@ impl Node {
         self.joints.len() - 1
     }
 
+    /// The step that a share of the way along lies in, counted from 0.
+    fn step_at(&self, share: f64) -> usize {
+        ((share * self.steps() as f64) as usize).min(self.steps() - 1)
+    }
+
     /// A point on its axis, with the frame of the step it lies in.
     ///
     /// - `share`: how far along, 0 at its start and 1 at its end.
     pub fn at(&self, share: f64) -> Joint {
         let steps = share * self.steps() as f64;
-        let step = (steps as usize).min(self.steps() - 1);
+        let step = self.step_at(share);
         let (from, to) = (self.joints[step], self.joints[step + 1]);
         Joint {
             position: from.position + (to.position - from.position) * (steps - step as f64),
@@ -123,6 +131,8 @@ impl Index<NodeId> for Tree {
 struct Shoot {
     parent: Option<NodeId>,
     key: BranchKey,
+    /// Which child of its parent it is.
+    child: u32,
     /// Whether it carries its parent's axis on.
     leads: bool,
     generation: u32,
@@ -149,6 +159,7 @@ impl Habit<'_> {
         Shoot {
             parent: None,
             key: BranchKey::root(self.species.seed),
+            child: 0,
             leads: false,
             generation: 0,
             start: Joint {
@@ -213,6 +224,7 @@ impl Habit<'_> {
         Shoot {
             parent: Some(id),
             key: bud.key,
+            child: bud.child,
             leads: bud.kid.leads,
             generation: parent.generation + 1,
             start: Joint {
@@ -265,6 +277,7 @@ pub fn grow(resolved: &Resolved) -> Tree {
         nodes.push(Node {
             parent: shoot.parent,
             key: shoot.key,
+            child: shoot.child,
             leads: shoot.leads,
             generation: shoot.generation,
             length: shoot.length,

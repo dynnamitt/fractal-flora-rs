@@ -2,6 +2,7 @@
 //! one stream per branch, and functions that give the same bits on every platform.
 
 pub mod frame;
+pub mod motion;
 pub mod portable;
 pub mod random;
 pub mod streams;
